@@ -26,6 +26,9 @@ export type Context = {
     signedUpAt: string | null;
     timezone: string | null;
     unsubscribed: boolean;
+    /** P4a: blocked, and whether this teammate may block or unblock. */
+    blocked?: boolean;
+    canBlock?: boolean;
     name?: string;
     externalId?: string | null;
     /** P1a: their custom data, by attribute name (shown to who may see personal data). */
@@ -342,6 +345,7 @@ export function ContextSidebar({
               )}
               {customer.unsubscribed && <dd>Unsubscribed from messages</dd>}
             </dl>
+            <BlockControl key={customer.id + ":" + String(customer.blocked)} contactId={customer.id} name={(c.personalData && customer.name) || "this customer"} blocked={customer.blocked === true} canBlock={customer.canBlock === true} />
             {c.personalData && customer.tags && (
               <PersonTags key={customer.id + ":" + (data?.receivedAt ?? 0)} target={{ contactId: customer.id }} name={customer.name || "this customer"} tags={customer.tags} />
             )}
@@ -525,5 +529,65 @@ function AiAudit({ conversationId, refresh }: { conversationId: string; refresh:
         {copied ? "Copied" : "Copy log"}
       </button>
     </section>
+  );
+}
+
+/**
+ * P4a: blocking a person. A blocked person is marked; who works on conversations blocks (after
+ * confirming, since it closes their open conversations) or unblocks them.
+ */
+function BlockControl({ contactId, name, blocked: initial, canBlock }: { contactId: string; name: string; blocked: boolean; canBlock: boolean }) {
+  const [blocked, setBlocked] = useState(initial);
+  const [confirming, setConfirming] = useState(false);
+  const [state, setState] = useState("");
+  const [busy, setBusy] = useState(false);
+  const change = async (next: boolean) => {
+    setBusy(true);
+    setState("");
+    try {
+      const r = await api<{ blocked: boolean; closed: number }>("contact-block", { contactId, blocked: next });
+      setBlocked(r.blocked);
+      setConfirming(false);
+      setState(next ? `Blocked ${name}${r.closed ? `; closed ${r.closed} ${r.closed === 1 ? "conversation" : "conversations"}` : ""}.` : `Unblocked ${name}.`);
+    } catch (e) {
+      setState(e instanceof Error ? e.message : "That couldn't be saved.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!blocked && !canBlock) return null;
+  return (
+    <div className="pg-block">
+      {blocked && (
+        <p className="pg-block-badge" role="note">
+          Blocked: they can&apos;t message you in the messenger, and anything they send elsewhere is filed away.
+        </p>
+      )}
+      {canBlock &&
+        (blocked ? (
+          <button type="button" className="pg-link-button" aria-label={`Unblock ${name}`} disabled={busy} onClick={() => void change(false)}>
+            Unblock
+          </button>
+        ) : confirming ? (
+          <div className="pg-block-confirm" role="group" aria-label={`Block ${name}?`}>
+            <p>Block them? They won&apos;t be able to message you in the messenger, what they send elsewhere is filed away, and their open conversations are closed.</p>
+            <button type="button" className="pg-block-danger" disabled={busy} onClick={() => void change(true)}>
+              Block
+            </button>
+            <button type="button" className="pg-link-button" onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="pg-link-button pg-block-start" aria-label={`Block ${name}`} onClick={() => setConfirming(true)}>
+            Block this person
+          </button>
+        ))}
+      {state && (
+        <p role="status" className="pg-muted">
+          {state}
+        </p>
+      )}
+    </div>
   );
 }

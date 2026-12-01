@@ -419,6 +419,7 @@ export const SPEC: Spec = {
           external_id: { type: ["string", "null"] },
           custom_attributes: ref("CustomAttributes"),
           tags: { type: "array", items: ref("Tag"), description: "Their tags (phase 01 P1c)." },
+          blocked: { type: "boolean", description: "Blocked by a teammate: they can't send through the messenger or the portal (phase 01 P4a)." },
           first_seen_at: time,
           last_seen_at: time,
           signed_up_at: { type: ["string", "null"], format: "date-time" },

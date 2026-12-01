@@ -67,7 +67,12 @@ Custom objects (P3, `docs/PEOPLE_STEP6.md`, migration 0111, `custom_objects_v1`)
 `server/custom-objects.ts` (types and fields from Settings, records only from the API) and record
 values only by `setObjectAttributes`; a test fails on another writer (erasure's cascade is the one
 other deleter). A record's reference is checked before anything is written; a type's fields are
-declared, never defined by a write.
+declared, never defined by a write. A blocked person (P4a, `docs/PEOPLE_STEP7.md`, migration 0112) is
+decided once, in `command` (`blockedIdentity`): refused in the messenger and portal, filed away on
+any other channel (`fileAway`); anything new that acts on a conversation (workflows, Zoe, webhooks
+do) skips one with `filed_away_at`. A merge moves events (and its reversal moves them back); keep
+`tests/merge-proof.test.ts`'s schema-wide orphan check and `tests/isolation-people.test.ts`'s
+operation list passing — a new phase 01 operation joins that list.
 
 ## Build plan
 

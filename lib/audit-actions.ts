@@ -122,6 +122,9 @@ export const EXPLICIT_ACTIONS = {
   "company.deleted": { label: "Company deleted", area: "Customer records" },
   // Phase 01 P3.
   "custom_object.record_deleted": { label: "Custom object record deleted", area: "Customer records" },
+  // Phase 01 P4a.
+  "contact.blocked": { label: "Person blocked", area: "Customer records" },
+  "contact.unblocked": { label: "Person unblocked", area: "Customer records" },
   // Phase 16 C7b.
   "support.signed_in": { label: "Relay support signed in", area: "Security" },
   "support.sign_in_refused": { label: "Relay support sign-in refused", area: "Security" },

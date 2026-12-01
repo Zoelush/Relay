@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased: Blocking people
+
+- **Block a person** from a conversation's details: they can't message you in the messenger or the
+  portal, and their open conversations are closed.
+- **Nothing is lost:** what they send by email or another channel is kept, filed away, without
+  notifying anyone or starting Zoe, workflows or SLAs. Unblock them and the next message is ordinary.
+- **On the record:** every block and unblock is in the audit log.
+- **Merges keep events too:** when a visitor signs in, the events they did as a visitor are now
+  theirs, in their history, People and segments.
+- **Details:** `docs/PEOPLE_STEP7.md`.
+
 ## Unreleased: Custom objects
 
 - **Your own kinds of record:** define orders, subscriptions, shipments or anything else in

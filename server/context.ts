@@ -51,9 +51,10 @@ export async function conversationContext(
           signed_up_at: string | null;
           origin_timezone: string | null;
           global_unsubscribe: boolean;
+          blocked_at: string | null;
         }>(
           // P1a: the sidebar reads custom attributes from the typed store.
-          `SELECT c.id,c.role,c.name,c.external_id,${contactAttributesJson("c")} AS profile,c.first_seen_at,c.last_seen_at,c.signed_up_at,c.origin_timezone,c.global_unsubscribe
+          `SELECT c.id,c.role,c.name,c.external_id,${contactAttributesJson("c")} AS profile,c.first_seen_at,c.last_seen_at,c.signed_up_at,c.origin_timezone,c.global_unsubscribe,c.blocked_at
            FROM contacts c WHERE c.workspace_id=$1 AND c.id=$2`,
           [w, contactId],
         )
@@ -153,6 +154,9 @@ export async function conversationContext(
           signedUpAt: contact.signed_up_at,
           timezone: contact.origin_timezone,
           unsubscribed: contact.global_unsubscribe,
+          // P4a: whether they're blocked, and whether this teammate may block or unblock them.
+          blocked: contact.blocked_at !== null,
+          canBlock: await can(db, w, principal, "conversations.manage"),
           ...(personal
             ? {
                 name: contact.name,

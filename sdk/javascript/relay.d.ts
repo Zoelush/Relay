@@ -60,6 +60,7 @@ export type Contact = {
   external_id?: string | null;
   custom_attributes?: CustomAttributes;
   tags?: Tag[];
+  blocked?: boolean;
   first_seen_at?: string;
   last_seen_at?: string;
   signed_up_at?: string | null;

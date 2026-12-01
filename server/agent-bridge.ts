@@ -202,6 +202,7 @@ const routes = {
     "people-settings",
     "people-tags",
     "object-types",
+    "contact-block",
     "events-settings",
     "subscription-settings",
     "outbound-message",

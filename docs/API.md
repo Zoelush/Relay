@@ -1718,6 +1718,7 @@ Your own facts about them: up to 50, each a string (up to 255), a number, a bool
 | `external_id` | string or null | no |  |
 | `custom_attributes` | CustomAttributes | no | Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. |
 | `tags` | array of Tag | no | Their tags (phase 01 P1c). |
+| `blocked` | boolean | no | Blocked by a teammate: they can't send through the messenger or the portal (phase 01 P4a). |
 | `first_seen_at` | string (date-time) | no |  |
 | `last_seen_at` | string (date-time) | no |  |
 | `signed_up_at` | string or null (date-time) | no |  |

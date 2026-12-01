@@ -493,6 +493,8 @@ export async function queueAiReply(
   // Phase 12: only on a channel that lets Zoe answer, and (E4) this message on it (its adapter says so).
   if (!(await channelLetsZoe(db, w, c, partId))) return null;
   if (c.visibility === "internal") return null;
+  // P4a: never for a blocked person's conversation, filed away.
+  if (c.filed_away_at) return null;
   if (!(await aiEnabled(db, w))) return null;
   const agent = await agentOf(db, w);
   if (!agent.enabled || (await teammateInvolved(db, w, c))) return null;
