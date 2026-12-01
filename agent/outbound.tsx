@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PersonTags, type PersonTag } from "./sidebar-tags";
 import { ArrowLeft, Megaphone, MessageSquare, Pause, Play, Plus, Send, Trash2 } from "lucide-react";
 import { api } from "./api";
 import { ShowMenuButton, SideMenu, useSideMenu } from "./shell";
@@ -39,6 +40,8 @@ type Choices = {
 type List = { messages: Row[]; choices: Choices };
 type Detail = {
   message: { id: string; title: string; type: "chat" | "banner"; state: string; liveVersion: number | null };
+  /** Phase 01 P4c: its tags, which apply at once (they aren't part of a version). */
+  tags: PersonTag[];
   draft: OutboundDefinition;
   problems: string[];
   versions: { version: number; effectiveAt: string; publishedBy: string }[];
@@ -338,6 +341,10 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
             ))}
           </ul>
         )}
+        <section className="pg-outbound-tags" aria-label="Tags">
+          <h3>Tags</h3>
+          <PersonTags key={m.id} target={{ kind: "outbound", id: m.id }} name="this message" tags={d.tags} route="content-tags" choices={choices.tags ?? []} />
+        </section>
         <div className="pg-outbound-columns">
           <div className="pg-settings-stack">
             <Section title="Content">

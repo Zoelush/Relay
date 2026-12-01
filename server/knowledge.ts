@@ -1,4 +1,5 @@
 import { assert, DomainError, type Sql } from "./db";
+import { articleTagsOf, tagChoices } from "./content-tags";
 import { SLUG, SLUG_MAX, slugify } from "../lib/help-paths";
 import { feedbackSummary, indexRecord, normalize } from "./help-search";
 import { authorize, can } from "./policy";
@@ -417,6 +418,9 @@ export async function readKnowledge(
     file: r.source === "file" ? await fileSummary(db, w, r.id) : null,
     // Phase 07 C1b: the website a synced page comes from.
     page: r.source === "external_page" ? await pageSummary(db, w, r.id) : null,
+    // Phase 01 P4c: an article's tags, and what can be put on it (decision 28: articles only).
+    tags: r.source === "article" || r.source === "internal_article" ? (await articleTagsOf(db, w, [r.id]))[r.id] : null,
+    tagChoices: manage && (r.source === "article" || r.source === "internal_article") ? await tagChoices(db, w) : null,
     canManage: manage,
   };
 }

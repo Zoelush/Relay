@@ -866,6 +866,41 @@ Change the draft's title or text. What's live doesn't change until it's publishe
 
 **Returns:** `200`, Article.
 
+### Tag an article
+
+`POST /articles/{id}/tags`
+
+Add a tag to the article (phase 01 P4c). It applies at once: tags aren't drafted or published. An archived tag isn't added.
+
+**Scope:** `knowledge.manage`.
+
+| Parameter | In | Type | Required | About |
+|---|---|---|---|---|
+| `id` | path | string | yes | The article's id. up to 100 characters |
+
+**Body:**
+
+| Field | Type | Required | About |
+|---|---|---|---|
+| `tag_id` | string | yes | The tag's id. up to 100 characters |
+
+**Returns:** `200`, Article.
+
+### Remove a tag from an article
+
+`DELETE /articles/{id}/tags/{tag_id}`
+
+Take a tag off the article (phase 01 P4c).
+
+**Scope:** `knowledge.manage`.
+
+| Parameter | In | Type | Required | About |
+|---|---|---|---|---|
+| `id` | path | string | yes | The article's id. up to 100 characters |
+| `tag_id` | path | string | yes | The tag's id. up to 100 characters |
+
+**Returns:** `200`, Article.
+
 ### Publish an article
 
 `POST /articles/{id}/publish`
@@ -1813,6 +1848,7 @@ Your own facts about them: up to 50, each a string (up to 255), a number, a bool
 | `published_body` | string or null | no |  |
 | `locale` | string | no |  |
 | `audience` | string: `public`, `signed_in`, `internal` | no |  |
+| `tags` | array of Tag | no | Its tags (phase 01 P4c): they organise it and apply at once, never drafted or published. |
 | `updated_at` | string (date-time) | no |  |
 | `published_at` | string or null (date-time) | no |  |
 
@@ -1883,6 +1919,7 @@ Your own facts about them: up to 50, each a string (up to 255), a number, a bool
 | `kind` | string: `chat`, `banner` | yes |  |
 | `state` | string: `draft`, `live`, `paused`, `archived` | yes |  |
 | `live_version` | integer or null | no |  |
+| `tags` | array of Tag | no | Its tags (phase 01 P4c), added in the Outbound editor. |
 | `stats` | object | no |  |
 | `updated_at` | string (date-time) | no |  |
 

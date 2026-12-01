@@ -82,6 +82,10 @@ no foreign key (one who leaves stays as the value); it's checked against the wor
 only when written (`currentTeammate`), by the typed writer and `command`'s `attribute_set` — a new way
 to write one asks it too. The messenger never writes one (a database check), and it's never a custom
 object field or a ticket field.
+Tags on articles, internal articles and outbound messages (P4c, `docs/PEOPLE_STEP10.md`, migration
+0115) are written only by `server/content-tags.ts` (a test fails on another writer); a tag belongs to
+the item, never to a draft or version, so publishing never touches it. Other knowledge (snippets,
+files, synced pages) takes no tags. Phase 01's plan (`docs/PEOPLE_PLAN.md`) is complete with P4c.
 
 ## Build plan
 

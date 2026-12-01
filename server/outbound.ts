@@ -1,4 +1,5 @@
 import { pausedFor } from "./limits";
+import { outboundTagsOf } from "./content-tags";
 import { assert, DomainError, once, tenant, type Connect, type Sql } from "./db";
 import { enqueueJob, type Job } from "./jobs";
 import { authorize } from "./policy";
@@ -512,6 +513,8 @@ export async function readOutboundMessage(db: Sql, w: string, principal: string,
   const live = m.live_version ? await versionOf(db, w, m.id, m.live_version) : null;
   return {
     message: { id: m.id, title: m.title, type: m.type, state: m.state, liveVersion: m.live_version },
+    // Phase 01 P4c: its tags (the choices are `readOutbound`'s `choices.tags`).
+    tags: (await outboundTagsOf(db, w, [m.id]))[m.id],
     draft: m.draft,
     problems: await problemsHere(db, w, m.draft),
     versions: (

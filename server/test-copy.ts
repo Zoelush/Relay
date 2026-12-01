@@ -76,6 +76,8 @@ export const COPIED: { table: string; why?: string; uploads?: true }[] = [
   // What customers read, and what Zoe answers from.
   { table: "knowledge_records" },
   { table: "knowledge_locales" },
+  // P4c: an article's tags come with it (the tags themselves are copied above).
+  { table: "article_tags" },
   { table: "help_centers" },
   { table: "help_nodes" },
   { table: "help_node_locales" },
@@ -128,7 +130,7 @@ export const NOT_COPIED: Record<string, string> = {
       "jobs", "job_events", "outbox", "idempotency_receipts", "inbox_counters", "inbox_filter_sets",
       "inbox_filter_members", "inbox_projection_dirty", "inbox_views", "inbox_view_folders",
       "inbox_view_memberships", "ticket_counters", "workflow_runs", "workflow_run_steps", "workflow_ticks",
-      "workflow_alerts", "outbound_messages", "outbound_versions", "outbound_entries", "outbound_occurrences",
+      "workflow_alerts", "outbound_messages", "outbound_message_tags", "outbound_versions", "outbound_entries", "outbound_occurrences",
       "outbound_contact_locks", "bulk_operations", "bulk_items", "knowledge_index_dirty",
       "knowledge_index_generations", "knowledge_chunks", "knowledge_chunk_vectors", "knowledge_search",
       "knowledge_revisions", "knowledge_duplicate_runs", "knowledge_duplicate_pairs",

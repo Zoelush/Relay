@@ -146,6 +146,7 @@ export type Article = {
   published_body?: string | null;
   locale?: string;
   audience?: "public" | "signed_in" | "internal";
+  tags?: Tag[];
   updated_at?: string;
   published_at?: string | null;
 };
@@ -200,6 +201,7 @@ export type OutboundMessage = {
   kind: "chat" | "banner";
   state: "draft" | "live" | "paused" | "archived";
   live_version?: number | null;
+  tags?: Tag[];
   stats?: {
     sent?: number;
     seen?: number;
@@ -578,6 +580,12 @@ export declare class Relay {
     title?: string;
     body?: string;
   }, options?: RequestOptions<never>): Promise<Article>;
+  /** Tag an article. */
+  tagArticle(id: string, body: {
+    tag_id: string;
+  }, options?: RequestOptions<never>): Promise<Article>;
+  /** Remove a tag from an article. */
+  untagArticle(id: string, tagId: string, options?: RequestOptions<never>): Promise<Article>;
   /** Publish an article. */
   publishArticle(id: string, options?: RequestOptions<never>): Promise<Article>;
   /** List knowledge. */

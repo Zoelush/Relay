@@ -2384,6 +2384,9 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 /* Phase 01 P1c: tags on a customer and their companies in the details sidebar. */
 .pg-person-tags { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:10px; }
 .pg-company .pg-person-tags { margin-top:0; }
+/* Phase 01 P4c: tags on an article and on an outbound message, in their editors. */
+.pg-knowledge-tags, .pg-outbound-tags { margin:14px 0; }
+.pg-knowledge-tags h3, .pg-outbound-tags h3 { margin:0; font-size:13px; font-weight:600; }
 .pg-tag-chip { display:inline-flex; align-items:center; gap:2px; padding:2px 4px 2px 9px; border:1px solid var(--pg-border); border-radius:999px; background:var(--pg-hover); color:var(--pg-text-2); font-size:12px; }
 .pg-tag-chip[data-archived] { border-style:dashed; color:var(--pg-muted); }
 .pg-tag-chip button { display:grid; place-items:center; width:18px; height:18px; border:0; border-radius:50%; background:none; color:inherit; font-size:13px; line-height:1; cursor:pointer; }

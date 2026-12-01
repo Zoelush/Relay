@@ -93,6 +93,17 @@ the messenger never sets a teammate attribute (a database check); it isn't a tic
 can reach the customer's portal form) or a custom object's field; the workflow builder doesn't offer
 it; segments compare it as text (the teammate's id) until the rules editor gets a picker.
 
+## Decisions for P4c (asked, 1 December 2026)
+
+28. **Articles and internal articles take tags;** snippets, files and synced pages don't.
+29. **Tags are added and removed in the article editor and the outbound editor, and by the API**:
+    the API reads tags on articles and outbound messages, and tags and untags articles (the outbound
+    API stays read-only, as it is). Filtering lists by tag, per-type counts and webhooks aren't part
+    of P4c.
+30. **A tag belongs to the item, not to a version:** it applies at once and isn't drafted or
+    published, as in Intercom; tags organise, they don't change what customers see.
+31. **Tags on Zoe's answers and hiding tags for yourself come after phase 01.**
+
 ## The steps
 
 - **P1a (merged, #122) — typed values for contacts** (`docs/PEOPLE_STEP1.md`): a value table apart from the
@@ -110,7 +121,7 @@ it; segments compare it as text (the teammate's id) until the rules editor gets 
 - **P3 (merged, #127) — custom objects** (`docs/PEOPLE_STEP6.md`): object types with typed attributes, instances, references from contacts,
   companies and conversations, lookup by external id, in the API and the sidebar.
 - **P4a (merged, #128) — blocked contacts and the proofs** (`docs/PEOPLE_STEP7.md`), **P4b1 (merged, #129) — protections**
-  (`docs/PEOPLE_STEP8.md`), **P4b2 (done) — teammate attributes** (`docs/PEOPLE_STEP9.md`), **P4c — tags on articles and outbound** (decision 20). Together, the rest
+  (`docs/PEOPLE_STEP8.md`), **P4b2 (merged, #130) — teammate attributes** (`docs/PEOPLE_STEP9.md`), **P4c (done) — tags on articles and outbound** (`docs/PEOPLE_STEP10.md`; decisions 20, 28 to 31). Together, the rest
   of the audit items: blocked contacts, attribute write sources, the teammate
   attribute type, tags on articles and outbound messages, and the merge and isolation proofs the
   brief asks for.

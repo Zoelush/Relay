@@ -569,6 +569,29 @@ Object.assign(SPEC.paths, {
       [pathId("id", "article")],
     ),
   },
+  "/articles/{id}/tags": {
+    post: op({
+      operationId: "tagArticle",
+      summary: "Tag an article",
+      description: "Add a tag to the article (phase 01 P4c). It applies at once: tags aren't drafted or published. An archived tag isn't added.",
+      tags: ["Help centers and articles"],
+      "x-relay-scope": "knowledge.manage",
+      parameters: [pathId("id", "article")],
+      requestBody: body({ type: "object", additionalProperties: false, required: ["tag_id"], properties: { tag_id: id("tag") } }),
+      ok: ok(ref("Article")),
+    }),
+  },
+  "/articles/{id}/tags/{tag_id}": {
+    delete: op({
+      operationId: "untagArticle",
+      summary: "Remove a tag from an article",
+      description: "Take a tag off the article (phase 01 P4c).",
+      tags: ["Help centers and articles"],
+      "x-relay-scope": "knowledge.manage",
+      parameters: [pathId("id", "article"), pathId("tag_id", "tag")],
+      ok: ok(ref("Article")),
+    }),
+  },
   "/articles/{id}/publish": {
     post: op({
       operationId: "publishArticle",
@@ -689,6 +712,7 @@ Object.assign(SPEC.components.schemas, {
       published_body: { type: ["string", "null"] },
       locale: { type: "string" },
       audience: { type: "string", enum: ["public", "signed_in", "internal"] },
+      tags: { type: "array", items: ref("Tag"), description: "Its tags (phase 01 P4c): they organise it and apply at once, never drafted or published." },
       updated_at: time,
       published_at: { type: ["string", "null"], format: "date-time" },
     },
@@ -723,6 +747,7 @@ Object.assign(SPEC.components.schemas, {
       kind: { type: "string", enum: ["chat", "banner"] },
       state: { type: "string", enum: ["draft", "live", "paused", "archived"] },
       live_version: { type: ["integer", "null"] },
+      tags: { type: "array", items: ref("Tag"), description: "Its tags (phase 01 P4c), added in the Outbound editor." },
       stats: { type: "object", properties: { sent: { type: "integer" }, seen: { type: "integer" }, replied: { type: "integer" }, clicked: { type: "integer" }, dismissed: { type: "integer" } } },
       updated_at: time,
     },

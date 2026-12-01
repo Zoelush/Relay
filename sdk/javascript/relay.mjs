@@ -340,6 +340,16 @@ export class Relay {
     return this.request("PATCH", `/articles/${e(id)}`, { ...options, body });
   }
 
+  /** Tag an article. Add a tag to the article (phase 01 P4c). It applies at once: tags aren't drafted or published. An archived tag isn't added. */
+  tagArticle(id, body, options = {}) {
+    return this.request("POST", `/articles/${e(id)}/tags`, { ...options, body });
+  }
+
+  /** Remove a tag from an article. Take a tag off the article (phase 01 P4c). */
+  untagArticle(id, tagId, options = {}) {
+    return this.request("DELETE", `/articles/${e(id)}/tags/${e(tagId)}`, { ...options });
+  }
+
   /** Publish an article. Put the draft live (wherever it's placed: help centers, Zoe, the inbox). */
   publishArticle(id, options = {}) {
     return this.request("POST", `/articles/${e(id)}/publish`, { ...options });

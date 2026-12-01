@@ -1,4 +1,6 @@
 import { featureOn } from "./plans";
+import { tagArticle, untagArticle } from "./content-tags";
+import { articleTagsJson, outboundTagsJson } from "./people-sql";
 import { assert, DomainError, tenant, type Connect, type Sql } from "./db";
 import { scopeSql, type Teammate } from "./policy";
 import { command } from "./conversations";
@@ -94,8 +96,8 @@ async function ticketTypes(db: Sql, w: string, id?: string) {
 }
 
 // Articles and knowledge.
-type ArticleRow = { id: string; source: string; audience: string; for_ai: boolean; for_help_center: boolean; for_inbox: boolean; updated_at: Date; locale: string; status: string; draft_title: string; draft_body: unknown; draft_version: string; published_title: string | null; published_text: string | null; published_at: Date | null };
-const KNOWLEDGE = `SELECT r.id,r.source,r.audience,r.for_ai,r.for_help_center,r.for_inbox,r.updated_at,l.locale,l.status,l.draft_title,l.draft_body,l.draft_version::text AS draft_version,l.published_title,l.published_text,l.published_at
+type ArticleRow = { tags: unknown[]; id: string; source: string; audience: string; for_ai: boolean; for_help_center: boolean; for_inbox: boolean; updated_at: Date; locale: string; status: string; draft_title: string; draft_body: unknown; draft_version: string; published_title: string | null; published_text: string | null; published_at: Date | null };
+const KNOWLEDGE = `SELECT ${articleTagsJson("r")} AS tags,r.id,r.source,r.audience,r.for_ai,r.for_help_center,r.for_inbox,r.updated_at,l.locale,l.status,l.draft_title,l.draft_body,l.draft_version::text AS draft_version,l.published_title,l.published_text,l.published_at
   FROM knowledge_records r JOIN LATERAL (SELECT * FROM knowledge_locales x WHERE x.workspace_id=r.workspace_id AND x.record_id=r.id ORDER BY x.status='published' DESC,x.locale LIMIT 1) l ON true`;
 export const articleOut = (a: ArticleRow) => ({
   type: "article",
@@ -107,6 +109,8 @@ export const articleOut = (a: ArticleRow) => ({
   published_body: a.published_text,
   locale: a.locale,
   audience: a.audience,
+  // Phase 01 P4c.
+  tags: a.tags,
   updated_at: iso(a.updated_at),
   published_at: iso(a.published_at),
 });
@@ -143,8 +147,8 @@ const macroOut = (m: MacroRow) => ({ type: "macro", id: m.id, name: m.name, mode
 const MACROS = "SELECT id,name,mode,shared,body,actions FROM macros WHERE workspace_id=$1 AND NOT archived AND (shared OR owner_id=$2)";
 type WorkflowRow = { id: string; name: string; trigger: string; state: string; updated_at: Date };
 const workflowOut = (r: WorkflowRow) => ({ type: "workflow", id: r.id, name: r.name, trigger: r.trigger, state: r.state, updated_at: iso(r.updated_at) });
-type OutboundRow = { id: string; title: string; kind: string; state: string; live_version: number | null; updated_at: Date; sent: number; seen: number; replied: number; clicked: number; dismissed: number };
-const OUTBOUND = `SELECT m.id,m.title,m.type AS kind,m.state,m.live_version,m.updated_at,
+type OutboundRow = { tags: unknown[]; id: string; title: string; kind: string; state: string; live_version: number | null; updated_at: Date; sent: number; seen: number; replied: number; clicked: number; dismissed: number };
+const OUTBOUND = `SELECT ${outboundTagsJson("m")} AS tags,m.id,m.title,m.type AS kind,m.state,m.live_version,m.updated_at,
   count(e.*) FILTER (WHERE e.status='sent')::int AS sent,count(e.seen_at)::int AS seen,count(e.replied_at)::int AS replied,count(e.clicked_at)::int AS clicked,count(e.dismissed_at)::int AS dismissed
   FROM outbound_messages m LEFT JOIN outbound_entries e ON e.workspace_id=m.workspace_id AND e.message_id=m.id`;
 const outboundOut = (m: OutboundRow) => ({
@@ -154,6 +158,7 @@ const outboundOut = (m: OutboundRow) => ({
   kind: m.kind,
   state: m.state,
   live_version: m.live_version,
+  tags: m.tags,
   stats: { sent: m.sent, seen: m.seen, replied: m.replied, clicked: m.clicked, dismissed: m.dismissed },
   updated_at: iso(m.updated_at),
 });
@@ -334,6 +339,19 @@ export const MORE_HANDLERS: Record<string, (x: Context) => Promise<unknown>> = {
       title: x.body.title ?? a.draft_title,
       body: x.body.body !== undefined ? docOf(String(x.body.body)) : a.draft_body,
     });
+    return articleOut(await readRecord(x.db, x.w, a.id, true));
+  },
+  // Phase 01 P4c: tags on an article, as on contacts.
+  async tagArticle(x) {
+    await requireKnowledge(x.db, x.w);
+    const a = await readRecord(x.db, x.w, String(x.params.id), true);
+    await tagArticle(x.db, x.w, a.id, String(x.body.tag_id), "api", x.token.teammateId);
+    return articleOut(await readRecord(x.db, x.w, a.id, true));
+  },
+  async untagArticle(x) {
+    await requireKnowledge(x.db, x.w);
+    const a = await readRecord(x.db, x.w, String(x.params.id), true);
+    await untagArticle(x.db, x.w, a.id, String(x.params.tag_id));
     return articleOut(await readRecord(x.db, x.w, a.id, true));
   },
   async publishArticle(x) {

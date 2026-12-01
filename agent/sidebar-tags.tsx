@@ -6,17 +6,24 @@ export type PersonTag = { id: string; name: string; archived?: boolean };
 /**
  * Tags on a customer or one of their companies, in the details sidebar (phase 01 P1c): each tag
  * with a button to take it off, and a picker of the workspace's tags (archived ones left out, as on
- * conversations) to put one on.
+ * conversations) to put one on. P4c: the same for an article or an outbound message, through
+ * `content-tags`, with the choices its editor already has.
  */
 export function PersonTags({
   target,
   name,
   tags: initial,
+  route = "people-tags",
+  choices: given,
 }: {
-  target: { contactId: string } | { companyId: string };
+  target: { contactId: string } | { companyId: string } | { kind: "article" | "outbound"; id: string };
   /** Who or what is tagged, for the buttons' names ("Jill Valentine", "Umbrella Corp"). */
   name: string;
   tags: PersonTag[];
+  /** P4c: where changes go, when not a person's or company's. */
+  route?: string;
+  /** P4c: the tags that can be put on, when the page already has them. */
+  choices?: PersonTag[];
 }) {
   const [tags, setTags] = useState(initial);
   const [options, setOptions] = useState<PersonTag[] | null>(null);
@@ -26,7 +33,7 @@ export function PersonTags({
     setBusy(true);
     setError("");
     try {
-      setTags((await api<{ tags: PersonTag[] }>("people-tags", { action, tagId, ...target })).tags);
+      setTags((await api<{ tags: PersonTag[] }>(route, { action, tagId, ...target })).tags);
       if (action === "add") setOptions(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "That couldn't be saved.");
@@ -35,6 +42,7 @@ export function PersonTags({
     }
   };
   const open = async () => {
+    if (given) return setOptions(given);
     try {
       setOptions((await api<{ tags: PersonTag[] }>("people-tags")).tags);
     } catch (e) {

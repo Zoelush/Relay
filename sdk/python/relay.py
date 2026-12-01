@@ -321,6 +321,14 @@ class Relay:
         """Update an article's draft. Change the draft's title or text. What's live doesn't change until it's published again."""
         return self.request("PATCH", f"/articles/{_e(id)}", query=None, body=body, idempotency_key=idempotency_key)
 
+    def tag_article(self, id, body, *, idempotency_key=None):
+        """Tag an article. Add a tag to the article (phase 01 P4c). It applies at once: tags aren't drafted or published. An archived tag isn't added."""
+        return self.request("POST", f"/articles/{_e(id)}/tags", query=None, body=body, idempotency_key=idempotency_key)
+
+    def untag_article(self, id, tag_id, *, idempotency_key=None):
+        """Remove a tag from an article. Take a tag off the article (phase 01 P4c)."""
+        return self.request("DELETE", f"/articles/{_e(id)}/tags/{_e(tag_id)}", query=None, idempotency_key=idempotency_key)
+
     def publish_article(self, id, *, idempotency_key=None):
         """Publish an article. Put the draft live (wherever it's placed: help centers, Zoe, the inbox)."""
         return self.request("POST", f"/articles/{_e(id)}/publish", query=None, idempotency_key=idempotency_key)
