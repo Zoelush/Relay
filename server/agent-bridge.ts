@@ -203,6 +203,7 @@ const routes = {
     "people-tags",
     "object-types",
     "contact-block",
+    "attribute-edit",
     "events-settings",
     "subscription-settings",
     "outbound-message",

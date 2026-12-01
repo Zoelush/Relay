@@ -18,6 +18,8 @@ import { applyCompanyClaim, changeCompanies, changePeopleSettings, findCompanies
 import { changePeopleTags, readPeopleTags } from "./people-tags";
 import { changeObjectTypes, readObjectTypes } from "./custom-objects";
 import { changeBlock } from "./blocking";
+import { editAttribute } from "./attribute-edits";
+import { applyMessengerAttributes } from "./contact-attributes";
 import {
   command,
   timeline,
@@ -1363,8 +1365,12 @@ export async function handleApi(
                     );
                   // P1b: their companies, only from the signed token (never a legacy HMAC proof or
                   // an unsigned field), and only while the workspace allows it.
-                  if (p.user.jwt)
-                    await applyCompanyClaim(db, p.workspaceId, identity.contactId, decodeJwt(p.user.jwt).companies);
+                  if (p.user.jwt) {
+                    const claims = decodeJwt(p.user.jwt);
+                    await applyCompanyClaim(db, p.workspaceId, identity.contactId, claims.companies);
+                    // P4b1: and their attributes, each only where the messenger may write it.
+                    await applyMessengerAttributes(db, p.workspaceId, identity.contactId, claims.attributes);
+                  }
                 }
                 const sessionId = crypto.randomUUID(),
                   proofExpiry = verified
@@ -1534,6 +1540,7 @@ export async function handleApi(
             "/v1/agent/people-tags",
             "/v1/agent/object-types",
             "/v1/agent/contact-block",
+            "/v1/agent/attribute-edit",
             "/v1/agent/events-settings",
             "/v1/agent/subscription-settings",
             "/v1/agent/outbound",
@@ -1669,6 +1676,7 @@ export async function handleApi(
               "/v1/agent/people-tags",
               "/v1/agent/object-types",
               "/v1/agent/contact-block",
+              "/v1/agent/attribute-edit",
               "/v1/agent/events-settings",
               "/v1/agent/subscription-settings",
               "/v1/agent/outbound-message",
@@ -2243,6 +2251,9 @@ export async function handleApi(
         if (url.pathname === "/v1/agent/people-settings")
           // Phase 01 P1b: whether the messenger may set a verified user's companies.
           return json(await tenant(env.connect, workspace, (db) => changePeopleSettings(db, workspace, principal, p)));
+        if (url.pathname === "/v1/agent/attribute-edit")
+          // Phase 01 P4b1: a customer's or company's attribute, set inline where the inbox may write it.
+          return json(await tenant(env.connect, workspace, (db) => editAttribute(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
         if (url.pathname === "/v1/agent/contact-block")
           // Phase 01 P4a: a person blocked (their open conversations closed) or unblocked.
           return json(await tenant(env.connect, workspace, (db) => changeBlock(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));

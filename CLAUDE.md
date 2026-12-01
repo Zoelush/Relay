@@ -72,7 +72,11 @@ decided once, in `command` (`blockedIdentity`): refused in the messenger and por
 any other channel (`fileAway`); anything new that acts on a conversation (workflows, Zoe, webhooks
 do) skips one with `filed_away_at`. A merge moves events (and its reversal moves them back); keep
 `tests/merge-proof.test.ts`'s schema-wide orphan check and `tests/isolation-people.test.ts`'s
-operation list passing — a new phase 01 operation joins that list.
+operation list passing — a new phase 01 operation joins that list. An attribute's protections (P4b1,
+`docs/PEOPLE_STEP8.md`, migration 0113) are enforced by the one writer from the `source` it's given
+("api", "messenger", "inbox"): a new way for the API, the messenger or the inbox to write an attribute
+passes its source; workflows and merges pass none (decision 26). The messenger writes attributes only
+from the signed JWT's `attributes` claim (`applyMessengerAttributes`), never from HMAC proofs.
 
 ## Build plan
 

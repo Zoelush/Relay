@@ -1058,7 +1058,7 @@ The workspace's attributes for conversations and contacts.
 
 | Parameter | In | Type | Required | About |
 |---|---|---|---|---|
-| `model` | query | string: `conversation`, `contact` | no | Only conversation or contact attributes. |
+| `model` | query | string: `conversation`, `contact`, `company` | no | Only conversation, contact or company attributes. |
 
 **Returns:** `200`, object.
 
@@ -1893,10 +1893,11 @@ Your own facts about them: up to 50, each a string (up to 255), a number, a bool
 | `type` | string: `data_attribute` | yes |  |
 | `id` | string | yes |  |
 | `name` | string | yes |  |
-| `model` | string: `conversation`, `contact` | yes |  |
+| `model` | string: `conversation`, `contact`, `company` | yes |  |
 | `value_type` | string | yes |  |
 | `options` | array of string | no |  |
 | `archived` | boolean | no |  |
+| `writable_by` | object | no | Its protections (phase 01 P4b1): whether the API, a signed-in customer's messenger and teammates in the inbox may write it. Set in Settings › Attributes. |
 
 ### Segment
 

@@ -17,7 +17,14 @@ import { DomainError, type Sql } from "./db";
  * (`contactAttributesJson`). A test fails if anything else writes `profile`.
  */
 export type ValueType = "string" | "integer" | "float" | "boolean" | "date" | "options";
-type Definition = { id: string; name: string; value_type: ValueType; options: string[] | null; archived_at: Date | null };
+type Definition = { id: string; name: string; value_type: ValueType; options: string[] | null; archived_at: Date | null; api_writes?: boolean; messenger_writes?: boolean; inbox_writes?: boolean };
+/**
+ * P4b1 (docs/PEOPLE_STEP8.md): who is writing. An attribute's protections say whether the API, the
+ * messenger and the inbox may write it; anything else (workflows, merges and their reversal, the
+ * demo seed) is the workspace's own and isn't bound (decision 26).
+ */
+export type WriteSource = "api" | "messenger" | "inbox";
+const SOURCE_WORDS: Record<WriteSource, string> = { api: "the API", messenger: "the messenger", inbox: "the inbox" };
 type Typed = { text_value: string | null; number_value: string | null; bool_value: boolean | null; date_value: string | null };
 
 const KEY = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -107,7 +114,7 @@ export function typedValue(def: Pick<Definition, "name" | "value_type" | "option
 async function definitionOf(db: Sql, w: string, owner: Owner, key: string, typeId: string | null = null) {
   return (
     await db.query<Definition>(
-      "SELECT id,name,value_type,options,archived_at FROM attribute_definitions WHERE workspace_id=$1 AND owner_type=$2 AND lower(name)=lower($3) AND object_type_id IS NOT DISTINCT FROM $4",
+      "SELECT id,name,value_type,options,archived_at,api_writes,messenger_writes,inbox_writes FROM attribute_definitions WHERE workspace_id=$1 AND owner_type=$2 AND lower(name)=lower($3) AND object_type_id IS NOT DISTINCT FROM $4",
       [w, owner, key, typeId],
     )
   ).rows[0];
@@ -118,13 +125,13 @@ async function definitionOf(db: Sql, w: string, owner: Owner, key: string, typeI
  * first value when `define` is on (the API and workflows), and refused otherwise. An archived
  * attribute is refused: archived means nothing writes it any more.
  */
-export async function setContactAttributes(db: Sql, w: string, contactId: string, values: Record<string, unknown>, opts: { define: boolean }) {
+export async function setContactAttributes(db: Sql, w: string, contactId: string, values: Record<string, unknown>, opts: { define: boolean; source?: WriteSource }) {
   await setValues(db, w, "contact", contactId, values, opts);
   await syncProfile(db, w, contactId);
 }
 
 /** Sets some of a company's values, as `setContactAttributes` does a contact's (P1b). */
-export async function setCompanyAttributes(db: Sql, w: string, companyId: string, values: Record<string, unknown>, opts: { define: boolean }) {
+export async function setCompanyAttributes(db: Sql, w: string, companyId: string, values: Record<string, unknown>, opts: { define: boolean; source?: WriteSource }) {
   await setValues(db, w, "company", companyId, values, opts);
 }
 
@@ -140,12 +147,15 @@ export async function deleteObjectRecordValues(db: Sql, w: string, recordIds: st
   await db.query("DELETE FROM object_record_values WHERE workspace_id=$1 AND record_id=ANY($2::text[])", [w, recordIds]);
 }
 
-async function setValues(db: Sql, w: string, owner: Owner, ownerId: string, values: Record<string, unknown>, opts: { define: boolean; typeId?: string }) {
+async function setValues(db: Sql, w: string, owner: Owner, ownerId: string, values: Record<string, unknown>, opts: { define: boolean; typeId?: string; source?: WriteSource }) {
   const { table, column, noun } = OWNERS[owner];
   for (const [key, raw] of Object.entries(values)) {
     if (!KEY.test(key)) refuse(key, "Names are letters, digits, dots, dashes and underscores, up to 64.");
     let def = await definitionOf(db, w, owner, key, opts.typeId ?? null);
     if (def?.archived_at) refuse(key, `${def.name} is archived, so nothing writes it any more.`);
+    // P4b1: its protections, for the API, the messenger and the inbox.
+    if (def && opts.source && def[`${opts.source}_writes`] === false)
+      throw new DomainError("ATTRIBUTE_PROTECTED", `${def.name} is protected: ${SOURCE_WORDS[opts.source]} can't change it.`, 400, { field: `custom_attributes.${key}` });
     if (raw === null || raw === undefined) {
       if (def) await db.query(`DELETE FROM ${table} WHERE workspace_id=$1 AND ${column}=$2 AND attribute_id=$3`, [w, ownerId, def.id]);
       continue;
@@ -207,4 +217,29 @@ export async function readContactAttributes(db: Sql, w: string, contactIds: stri
 /** A company's values go with it when it's deleted (P1b). */
 export async function deleteCompanyAttributes(db: Sql, w: string, companyId: string) {
   await db.query("DELETE FROM company_attribute_values WHERE workspace_id=$1 AND company_id=$2", [w, companyId]);
+}
+
+/**
+ * P4b1: the signed identity token's `attributes` claim, for a verified user (decision 22). Each
+ * value is written only to an attribute that exists, isn't archived and lets the messenger write
+ * it (off by default for every attribute); anything else is skipped, never defined, and a value
+ * that doesn't fit its type is skipped too. Returns the names written.
+ */
+export async function applyMessengerAttributes(db: Sql, w: string, contactId: string, claim: unknown) {
+  if (!claim || typeof claim !== "object" || Array.isArray(claim)) return [];
+  const written: string[] = [];
+  for (const [key, value] of Object.entries(claim as Record<string, unknown>).slice(0, 50)) {
+    if (!KEY.test(key)) continue;
+    const def = await definitionOf(db, w, "contact", key);
+    if (!def || def.archived_at || !def.messenger_writes) continue;
+    try {
+      typedValue(def, value);
+    } catch {
+      continue;
+    }
+    await setValues(db, w, "contact", contactId, { [def.name]: value }, { define: false, source: "messenger" });
+    written.push(def.name);
+  }
+  if (written.length) await syncProfile(db, w, contactId);
+  return written;
 }

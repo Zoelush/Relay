@@ -77,6 +77,17 @@ event-name registry, subscription types and flat segments.
 23. **A teammate attribute is set by the API and the inbox,** on contacts, companies and
     conversations, to a current teammate; one who leaves stays as the value until it's changed.
 
+## Decisions for P4b (asked, 1 December 2026)
+
+24. **Protections are set in Settings › Attributes,** which gains Customer and Company sections
+    beside Conversation: each attribute's type and its switches, making new ones and archiving them.
+25. **The details panel edits customer and company attributes inline,** each only where its inbox
+    switch is on.
+26. **Workflows aren't bound by protections,** as in Intercom: they're the workspace's own
+    automation; protections govern the API, the messenger and the inbox.
+27. **Two steps:** P4b1 protections (with the Settings sections and inline editing), P4b2 the
+    teammate attribute type.
+
 ## The steps
 
 - **P1a (merged, #122) — typed values for contacts** (`docs/PEOPLE_STEP1.md`): a value table apart from the
@@ -93,8 +104,8 @@ event-name registry, subscription types and flat segments.
   attributes and 2 million events, with the plan and timing of the brief's segment under 500 ms.
 - **P3 (merged, #127) — custom objects** (`docs/PEOPLE_STEP6.md`): object types with typed attributes, instances, references from contacts,
   companies and conversations, lookup by external id, in the API and the sidebar.
-- **P4a (done) — blocked contacts and the proofs** (`docs/PEOPLE_STEP7.md`), **P4b — write sources and
-  teammate attributes**, **P4c — tags on articles and outbound** (decision 20). Together, the rest
+- **P4a (merged, #128) — blocked contacts and the proofs** (`docs/PEOPLE_STEP7.md`), **P4b1 (done) — protections**
+  (`docs/PEOPLE_STEP8.md`), **P4b2 — teammate attributes**, **P4c — tags on articles and outbound** (decision 20). Together, the rest
   of the audit items: blocked contacts, attribute write sources, the teammate
   attribute type, tags on articles and outbound messages, and the merge and isolation proofs the
   brief asks for.

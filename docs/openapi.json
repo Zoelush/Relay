@@ -5148,12 +5148,13 @@
           {
             "name": "model",
             "in": "query",
-            "description": "Only conversation or contact attributes.",
+            "description": "Only conversation, contact or company attributes.",
             "schema": {
               "type": "string",
               "enum": [
                 "conversation",
-                "contact"
+                "contact",
+                "company"
               ]
             }
           }
@@ -9879,7 +9880,8 @@
             "type": "string",
             "enum": [
               "conversation",
-              "contact"
+              "contact",
+              "company"
             ]
           },
           "value_type": {
@@ -9893,6 +9895,21 @@
           },
           "archived": {
             "type": "boolean"
+          },
+          "writable_by": {
+            "type": "object",
+            "description": "Its protections (phase 01 P4b1): whether the API, a signed-in customer's messenger and teammates in the inbox may write it. Set in Settings › Attributes.",
+            "properties": {
+              "api": {
+                "type": "boolean"
+              },
+              "messenger": {
+                "type": "boolean"
+              },
+              "inbox": {
+                "type": "boolean"
+              }
+            }
           }
         }
       },

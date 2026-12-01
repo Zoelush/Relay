@@ -31,6 +31,8 @@ type Attribute = {
   options: string[];
   archived: boolean;
   ticketTypes: string[];
+  /** P4b1: whether the API, the messenger and the inbox may write it. */
+  protections: { api: boolean; messenger: boolean; inbox: boolean };
 };
 const TYPES: [ValueType, string, string][] = [
   ["string", "Text", "Any text, such as an order number."],
@@ -43,6 +45,25 @@ const TYPES: [ValueType, string, string][] = [
 const typeName = (t: ValueType) => TYPES.find(([v]) => v === t)?.[1] ?? t;
 const plural = (n: number, one: string, many = one + "s") =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+/**
+ * P4b1: switches shown as chosen at once, and put back if the change is refused (the list itself
+ * reloads after each change).
+ */
+function useSwitches() {
+  const [chosen, setChosen] = useState<Record<string, boolean>>({});
+  const value = (key: string, saved: boolean) => chosen[key] ?? saved;
+  const flip = async (key: string, next: boolean, save: () => Promise<boolean>) => {
+    setChosen((c) => ({ ...c, [key]: next }));
+    if (!(await save()))
+      setChosen((c) => {
+        const rest = { ...c };
+        delete rest[key];
+        return rest;
+      });
+  };
+  return { value, flip };
+}
 
 /** The list, notice and error state every page here shares. */
 function useList<T>(path: string, key: string, onChanged?: () => void) {
@@ -289,6 +310,7 @@ export function AttributesPage({
 }) {
   const { items, error, notice, busy, run, load, setNotice } =
     useList<Attribute>("attributes", "attributes");
+  const switches = useSwitches();
   const [editing, setEditingState] = useState<Attribute | "new" | null>(null);
   // Opening an editor clears the last notice, so "Saved …" never describes an earlier save.
   const setEditing = (next: Attribute | "new" | null) => {
@@ -320,6 +342,21 @@ export function AttributesPage({
                 </small>
               </span>
               <span className="pg-settings-buttons">
+                <label className="pg-protect">
+                  <input
+                    type="checkbox"
+                    checked={switches.value(a.id + ":inbox", a.protections.inbox)}
+                    disabled={busy}
+                    aria-label={`Teammates can edit ${a.name}`}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      void switches.flip(a.id + ":inbox", next, () =>
+                        run({ id: a.id, action: "protect", inbox: next }, next ? `Teammates can edit ${a.name} again.` : `${a.name} is protected: teammates can't change it.`),
+                      );
+                    }}
+                  />
+                  Teammates can edit
+                </label>
                 <button
                   type="button"
                   aria-label={`Edit ${a.name}`}
@@ -394,7 +431,133 @@ export function AttributesPage({
           </ul>
         </Card>
       )}
+      <PeopleAttributes owner="contact" />
+      <PeopleAttributes owner="company" />
     </Frame>
+  );
+}
+/**
+ * P4b1 (docs/PEOPLE_STEP8.md): a customer's or a company's attributes, with who may write each —
+ * the API, the messenger (a customer's only, through the signed identity token) and the inbox —
+ * and making, archiving and restoring them. Their name is their key in the API.
+ */
+function PeopleAttributes({ owner }: { owner: "contact" | "company" }) {
+  const { items, error, notice, busy, run } = useList<Attribute>("attributes", owner === "contact" ? "customer" : "company");
+  const switches = useSwitches();
+  const [draft, setDraft] = useState({ name: "", valueType: "string" as ValueType, options: "" });
+  const noun = owner === "contact" ? "Customer" : "Company";
+  const live = (items ?? []).filter((a) => !a.archived);
+  const archived = (items ?? []).filter((a) => a.archived);
+  const sources: ["api" | "messenger" | "inbox", string][] =
+    owner === "contact"
+      ? [
+          ["api", "API"],
+          ["messenger", "Messenger"],
+          ["inbox", "Inbox"],
+        ]
+      : [
+          ["api", "API"],
+          ["inbox", "Inbox"],
+        ];
+  const words = { api: "the API", messenger: "the messenger", inbox: "the inbox" };
+  return (
+    <Card
+      title={`${noun} attributes`}
+      description={
+        owner === "contact"
+          ? "Facts about your customers, such as their plan. Choose who may change each: your server through the API, a signed-in customer's messenger (only with a signed identity token), and teammates in the inbox."
+          : "Facts about companies, such as their industry. Choose whether the API and teammates in the inbox may change each; the messenger never does."
+      }
+    >
+      <Messages error={error} notice={notice} />
+      {items && !live.length && <p className="pg-muted">No {noun.toLowerCase()} attributes yet.</p>}
+      <ul className="pg-settings-list" aria-label={`${noun} attributes`}>
+        {live.map((a) => (
+          <li key={a.id}>
+            <span>
+              <strong>{a.name}</strong>
+              <small className="pg-muted">
+                {typeName(a.valueType)}
+                {a.valueType === "options" && `: ${a.options.join(", ")}`}
+              </small>
+            </span>
+            <span className="pg-settings-buttons">
+              {sources.map(([source, label]) => (
+                <label key={source} className="pg-protect">
+                  <input
+                    type="checkbox"
+                    checked={switches.value(a.id + ":" + source, a.protections[source])}
+                    disabled={busy}
+                    aria-label={`${label} can write ${a.name}`}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      void switches.flip(a.id + ":" + source, next, () =>
+                        run({ id: a.id, action: "protect", [source]: next }, next ? `${words[source]} can write ${a.name} now.` : `${a.name} is protected from ${words[source]}.`),
+                      );
+                    }}
+                  />
+                  {label}
+                </label>
+              ))}
+              <button type="button" disabled={busy} aria-label={`Archive ${a.name}`} onClick={() => void run({ id: a.id, action: "archive" }, `Archived ${a.name}. Nothing reads or writes it any more.`)}>
+                Archive
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <form
+        className="pg-objects-form"
+        aria-label={`New ${noun.toLowerCase()} attribute`}
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const ok = await run(
+            { owner, name: draft.name, valueType: draft.valueType, ...(draft.valueType === "options" ? { options: draft.options.split(",").map((o) => o.trim()).filter(Boolean) } : {}) },
+            `Made ${draft.name}.`,
+          );
+          if (ok) setDraft({ name: "", valueType: "string", options: "" });
+        }}
+      >
+        <label>
+          <span>Name</span>
+          <input value={draft.name} maxLength={64} placeholder={owner === "contact" ? "plan" : "industry"} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+        </label>
+        <label>
+          <span>Type</span>
+          <select value={draft.valueType} onChange={(e) => setDraft({ ...draft, valueType: e.target.value as ValueType })}>
+            {TYPES.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        {draft.valueType === "options" && (
+          <label className="pg-objects-wide">
+            <span>Options, separated by commas</span>
+            <input value={draft.options} onChange={(e) => setDraft({ ...draft, options: e.target.value })} />
+          </label>
+        )}
+        <button type="submit" disabled={busy || !draft.name.trim()}>
+          Make attribute
+        </button>
+      </form>
+      {archived.length > 0 && (
+        <ul className="pg-settings-list" aria-label={`Archived ${noun.toLowerCase()} attributes`}>
+          {archived.map((a) => (
+            <li key={a.id}>
+              <span>
+                <strong>{a.name}</strong>
+                <small className="pg-muted">Archived · {typeName(a.valueType)}</small>
+              </span>
+              <button type="button" disabled={busy} aria-label={`Restore ${a.name}`} onClick={() => void run({ id: a.id, action: "restore" }, `Restored ${a.name}.`)}>
+                Restore
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
 

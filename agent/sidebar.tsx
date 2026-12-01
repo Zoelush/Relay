@@ -8,6 +8,7 @@ import { hueOf } from "./colour";
 import { CustomerCompanies, type CustomerCompany } from "./sidebar-companies";
 import { PersonTags, type PersonTag } from "./sidebar-tags";
 import { CustomerObjects, type ObjectRecords } from "./sidebar-objects";
+import { InlineAttributes, type AttributeField } from "./sidebar-attributes";
 
 export type Attribute = {
   id: string;
@@ -33,6 +34,8 @@ export type Context = {
     externalId?: string | null;
     /** P1a: their custom data, by attribute name (shown to who may see personal data). */
     customAttributes?: Record<string, string | number | boolean>;
+    /** P4b1: every customer attribute, with whether the inbox may edit it. */
+    attributeFields?: AttributeField[];
     /** P1b: the companies they're in, with their role in each (shown to who may see personal data). */
     companies?: CustomerCompany[];
     /** P1c: their tags. */
@@ -309,12 +312,17 @@ export function ContextSidebar({
                       <dd>{p.value}</dd>
                     </div>
                   ))}
-                  {Object.entries(customer.customAttributes ?? {}).map(([name, value]) => (
-                    <div key={name} className="pg-ctx-row">
-                      <dt>{name}</dt>
-                      <dd>{value === true ? "Yes" : value === false ? "No" : String(value)}</dd>
-                    </div>
-                  ))}
+                  {/* P4b1: every customer attribute; editable in place where the inbox may write it. */}
+                  {customer.attributeFields ? (
+                    <InlineAttributes key={customer.id + ":" + (data?.receivedAt ?? 0)} target={{ contactId: customer.id }} fields={customer.attributeFields} />
+                  ) : (
+                    Object.entries(customer.customAttributes ?? {}).map(([name, value]) => (
+                      <div key={name} className="pg-ctx-row">
+                        <dt>{name}</dt>
+                        <dd>{value === true ? "Yes" : value === false ? "No" : String(value)}</dd>
+                      </div>
+                    ))
+                  )}
                   {customer.externalId && (
                     <>
                       <dt>External ID</dt>
