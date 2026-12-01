@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased: Segments proven at scale
+
+- **Tested on a large workspace:** 50,000 people, 5,000 companies, 20 attributes and 2 million
+  events. A segment combining an attribute, a tag and an event count in the last 30 days answers in
+  under 100 ms, and checking one person takes under a millisecond.
+- **Kept that way:** the run is part of the PostgreSQL test suite and fails if that segment ever
+  takes more than 500 ms.
+- **Details:** `docs/PEOPLE_STEP5.md`.
+
 ## Unreleased: Segments with groups, tags and companies
 
 - **Group your rules:** match all of some and any of others, three levels deep, and see the count

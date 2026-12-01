@@ -61,8 +61,8 @@ event-name registry, subscription types and flat segments.
   the messenger's signed claim, merges, webhooks and the portal's company visibility.
 - **P1c (merged, #124) — tags on people** (`docs/PEOPLE_STEP3.md`): tags on contacts and companies, in
   the same namespace as conversations', with `contact.tagged` and its siblings.
-- **P2a (done) — segments: groups, tags, companies** (`docs/PEOPLE_STEP4.md`). **P2b — the acceptance
-  run.** Together: nested and/or groups, tags, company filters on people
+- **P2a (merged, #125) — segments: groups, tags, companies** (`docs/PEOPLE_STEP4.md`). **P2b (done)
+  — the acceptance run** (`docs/PEOPLE_STEP5.md`: the brief's segment in 58 ms). Together: nested and/or groups, tags, company filters on people
   (any one company matching), segments over companies; then 50,000 contacts, 5,000 companies, 20
   attributes and 2 million events, with the plan and timing of the brief's segment under 500 ms.
 - **P3 — custom objects:** object types with typed attributes, instances, references from contacts,

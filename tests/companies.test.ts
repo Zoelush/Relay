@@ -262,6 +262,8 @@ test("companies: typed, written by the API, teammates and (when allowed) a signe
       for (const f of files.filter((x) => /\.(ts|tsx)$/.test(x))) {
         const source = await readFile(`${dir}/${f}`, "utf8");
         const path = `${dir}/${f}`;
+        // P2b: the acceptance run seeds 5,000 companies with SQL on purpose; through the writer it would take minutes.
+        if (path === "tests/postgres/people-scale.test.ts") continue;
         if (path !== "server/companies.ts" && path !== "tests/companies.test.ts" && /(INSERT INTO|UPDATE|DELETE FROM) (companies|contact_companies)\b/.test(source)) offenders.push(path);
         if (path !== "server/contact-attributes.ts" && /(INSERT INTO|UPDATE|DELETE FROM) company_attribute_values\b/.test(source)) offenders.push(path);
       }
