@@ -423,8 +423,9 @@ teammate.
   `npm test` (Node), `npm run test:e2e` (Playwright; builds the messenger, agent
   and portal bundles first, so do not call `npx playwright test` directly),
   `npm run typecheck`, and `npm run test:postgres` (assignment under real
-  concurrency on a throwaway PostgreSQL 17; about a minute, so not part of
-  `npm test`).
+  concurrency, outbound's burst and phase 01's 50,000-contact acceptance run on a throwaway
+  PostgreSQL 17; about a minute, its files side by side, so not part of `npm test`). A change to how segments compile
+  reruns it: the brief's segment must stay under 500 ms.
 
 ## Rules
 

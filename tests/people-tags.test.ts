@@ -133,7 +133,8 @@ test("tags on people: the API and the inbox, archived tags, webhooks, merges, de
       }
       for (const f of files.filter((x) => /\.(ts|tsx)$/.test(x))) {
         const path = `${dir}/${f}`;
-        if (path === "server/people-tags.ts" || path === "tests/people-tags.test.ts") continue;
+        // P2b: the acceptance run seeds tags with SQL on purpose; through the writer it would take minutes.
+        if (path === "server/people-tags.ts" || path === "tests/people-tags.test.ts" || path === "tests/postgres/people-scale.test.ts") continue;
         if (/(INSERT INTO|UPDATE|DELETE FROM) (contact_tags|company_tags)\b/.test(await readFile(path, "utf8"))) offenders.push(path);
       }
     }
