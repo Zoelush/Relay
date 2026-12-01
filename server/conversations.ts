@@ -58,6 +58,8 @@ export interface Conversation {
   primary_identity_id: string;
   /** "internal" for back-office and tracker tickets, which no customer can see. */
   visibility?: "customer" | "internal";
+  /** P4a: a blocked person's conversation, kept but filed away: it starts nothing. */
+  filed_away_at?: string | null;
   status: string;
   assigned: string;
   team_id: string | null;
@@ -638,7 +640,13 @@ export async function command(
       : actor.type === "workflow"
         ? "workflow:" + actor.runId
         : "teammate:" + actor.principal;
+  // P4a (docs/PEOPLE_STEP7.md): a blocked person is refused in the messenger and the portal; what
+  // they send on another channel is kept, filed away (`fileAway`).
+  const blocked = actor.type === "contact" && (p.action === "start" || p.action === "reply") && (await blockedIdentity(db, w, actor.identityId));
+  if (blocked && actor.type === "contact" && (!actor.channel || actor.channel === "messenger"))
+    throw new DomainError("CONTACT_BLOCKED", "You can't send messages here.", 403);
   const result = await once(db, w, scope, key, p, async () => {
+    if (blocked && actor.type === "contact") return fileAway(db, w, actor, p);
     if (p.action === "start") {
       assert(
         actor.type === "contact",
@@ -1832,4 +1840,46 @@ export async function wakeConversation(
     team_id: c.team_id,
   });
   return { woke: true };
+}
+
+/** Whether the person behind an identity (the contact it maps to, after merges) is blocked (P4a). */
+export async function blockedIdentity(db: Sql, w: string, identityId: string) {
+  const r = (
+    await db.query<{ blocked: boolean }>(
+      `WITH RECURSIVE up AS (
+         SELECT k.id,k.merged_into_contact_id,k.blocked_at,0 AS d FROM identity_contact_mappings m JOIN contacts k ON k.workspace_id=m.workspace_id AND k.id=m.contact_id
+         WHERE m.workspace_id=$1 AND m.identity_id=$2
+         UNION ALL SELECT k.id,k.merged_into_contact_id,k.blocked_at,u.d+1 FROM contacts k JOIN up u ON k.id=u.merged_into_contact_id WHERE k.workspace_id=$1 AND u.d<32
+       ) SELECT blocked_at IS NOT NULL AS blocked FROM up WHERE merged_into_contact_id IS NULL LIMIT 1`,
+      [w, identityId],
+    )
+  ).rows[0];
+  return r?.blocked === true;
+}
+
+/**
+ * A blocked person's message on a channel other than the messenger (P4a): kept, in a conversation
+ * filed away. A new one is made closed; an existing one isn't reopened. Nothing else happens — no
+ * workflow (it ignores a filed-away conversation), no Zoe, no SLA clock, no routing, nothing
+ * unread for teammates — and a note says why.
+ */
+async function fileAway(db: Sql, w: string, actor: Extract<Actor, { type: "contact" }>, p: Command) {
+  assert(typeof p.text === "string" && p.text.trim().length > 0 && p.text.length <= 5000, "INVALID_MESSAGE", "Write a message of up to 5,000 characters.");
+  let c: Conversation;
+  if (p.action === "start") {
+    c = (
+      await db.query<Conversation>(
+        `INSERT INTO conversations(workspace_id,id,brand_id,primary_identity_id,token_hash,name,email,title,channel,current_channel,status,filed_away_at,created_at,updated_at)
+         VALUES($1,$2,$3,$4,'','Customer','',$5,$6,$6,'closed',now(),now(),now()) RETURNING *`,
+        [w, crypto.randomUUID(), actor.brandId, actor.identityId, p.text.slice(0, 70), actor.channel ?? "messenger"],
+      )
+    ).rows[0];
+  } else {
+    assert(p.conversationId, "CONVERSATION_REQUIRED", "Choose a conversation.");
+    c = await conversation(db, w, p.conversationId, true);
+    if (!c.filed_away_at) c = (await db.query<Conversation>("UPDATE conversations SET filed_away_at=now() WHERE workspace_id=$1 AND id=$2 RETURNING *", [w, c.id])).rows[0];
+  }
+  const part = await append(db, w, c, { type: "contact", id: actor.identityId, originTimezone: actor.originTimezone }, "customer_message", p.text.trim(), actor.channel && p.channelData ? p.channelData : {});
+  await append(db, w, c, { type: "system", id: "relay" }, "system_event", "", { event: "filed_away", reason: "blocked" }, "internal");
+  return { conversationId: c.id, partId: part.id, filedAway: true };
 }

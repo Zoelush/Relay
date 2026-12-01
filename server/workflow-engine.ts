@@ -117,6 +117,8 @@ async function triggersOf(db: Sql, w: string, c: Conversation, part: PartLike): 
  */
 export async function workflowEvent(db: Sql, w: string, c: Conversation, part: PartLike) {
   if (c.visibility === "internal") return;
+  // P4a: a blocked person's conversation, filed away, starts nothing.
+  if (c.filed_away_at) return;
   if (!(await workflowsEnabled(db, w))) return;
   const events = await triggersOf(db, w, c, part);
   const live = events.length

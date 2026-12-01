@@ -309,6 +309,11 @@ export async function mergeVisitorIdentity(
   const companiesAdded = await mergeCompanies(db, workspace, loser, survivor);
   // P1c: and their tags, the same way.
   const tagsAdded = await mergeTags(db, workspace, loser, survivor);
+  // P4a: and their events (the brief's merge moves conversations, events and attributes), recorded
+  // so a reversal moves exactly those back.
+  const eventsMoved = (
+    await db.query<{ id: string }>("UPDATE contact_events SET contact_id=$3 WHERE workspace_id=$1 AND contact_id=$2 RETURNING id", [workspace, loser, survivor])
+  ).rows.map((r) => r.id);
   const after = (await db.query<{ profile: Record<string, unknown> }>("SELECT profile FROM contacts WHERE workspace_id=$1 AND id=$2", [workspace, survivor])).rows[0].profile;
   const changes = {
     identityId,
@@ -318,6 +323,7 @@ export async function mergeVisitorIdentity(
     survivorProfileAfter: after,
     companiesAdded,
     tagsAdded,
+    eventsMoved,
   };
   await db.query(
     "UPDATE identity_contact_mappings SET contact_id=$3,version=version+1 WHERE workspace_id=$1 AND identity_id=$2",
@@ -405,6 +411,7 @@ export async function reverseContactMerge(
         survivorBefore: { profile: Record<string, unknown>; version: number };
         companiesAdded?: string[];
         tagsAdded?: string[];
+        eventsMoved?: string[];
       };
       reversed_at: string | null;
     }>(
@@ -459,6 +466,9 @@ export async function reverseContactMerge(
   // P1b: and the companies the merge gave them taken away again.
   await unmergeCompanies(db, workspace, audit.survivor_id, log.companiesAdded);
   await unmergeTags(db, workspace, audit.survivor_id, log.tagsAdded);
+  // P4a: the events the merge moved go back to the contact they came from.
+  if (log.eventsMoved?.length)
+    await db.query("UPDATE contact_events SET contact_id=$2 WHERE workspace_id=$1 AND id=ANY($3::text[]) AND contact_id=$4", [workspace, audit.loser_id, log.eventsMoved, audit.survivor_id]);
   await db.query("UPDATE contacts SET version=version+1 WHERE workspace_id=$1 AND id=$2", [workspace, audit.survivor_id]);
   await db.query(
     "UPDATE contact_merges SET reversed_at=now(),changes=changes||jsonb_build_object('reversal',jsonb_build_object('mappingBefore',$3::jsonb,'survivorBefore',$4::jsonb,'restoredProfile',$5::jsonb)) WHERE workspace_id=$1 AND id=$2",

@@ -9206,6 +9206,10 @@
             },
             "description": "Their tags (phase 01 P1c)."
           },
+          "blocked": {
+            "type": "boolean",
+            "description": "Blocked by a teammate: they can't send through the messenger or the portal (phase 01 P4a)."
+          },
           "first_seen_at": {
             "type": "string",
             "format": "date-time"

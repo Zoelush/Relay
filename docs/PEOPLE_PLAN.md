@@ -64,6 +64,19 @@ event-name registry, subscription types and flat segments.
     privacy-preserving reading: a record pointing at a person is about them), and the links to those
     records; their own system stays the source.
 
+## Decisions for P4 (asked, 1 December 2026)
+
+20. **Three steps:** P4a blocked contacts, the visitor-to-user merge proof and an isolation sweep over
+    every route phase 01 added; P4b attribute write sources and the teammate attribute type; P4c
+    tags on articles and outbound messages.
+21. **Who works on conversations may block and unblock** (`conversations.manage`), as in Intercom;
+    every block and unblock is in the audit log.
+22. **The messenger writes an attribute only through a signed `attributes` claim**, and only an
+    attribute whose messenger flag is on (off by default for every attribute); never from HMAC
+    proofs or unsigned fields.
+23. **A teammate attribute is set by the API and the inbox,** on contacts, companies and
+    conversations, to a current teammate; one who leaves stays as the value until it's changed.
+
 ## The steps
 
 - **P1a (merged, #122) — typed values for contacts** (`docs/PEOPLE_STEP1.md`): a value table apart from the
@@ -78,8 +91,10 @@ event-name registry, subscription types and flat segments.
   — the acceptance run** (`docs/PEOPLE_STEP5.md`: the brief's segment in 58 ms). Together: nested and/or groups, tags, company filters on people
   (any one company matching), segments over companies; then 50,000 contacts, 5,000 companies, 20
   attributes and 2 million events, with the plan and timing of the brief's segment under 500 ms.
-- **P3 (done) — custom objects** (`docs/PEOPLE_STEP6.md`): object types with typed attributes, instances, references from contacts,
+- **P3 (merged, #127) — custom objects** (`docs/PEOPLE_STEP6.md`): object types with typed attributes, instances, references from contacts,
   companies and conversations, lookup by external id, in the API and the sidebar.
-- **P4 — the rest of the audit items:** blocked contacts, attribute write sources, the teammate
+- **P4a (done) — blocked contacts and the proofs** (`docs/PEOPLE_STEP7.md`), **P4b — write sources and
+  teammate attributes**, **P4c — tags on articles and outbound** (decision 20). Together, the rest
+  of the audit items: blocked contacts, attribute write sources, the teammate
   attribute type, tags on articles and outbound messages, and the merge and isolation proofs the
   brief asks for.

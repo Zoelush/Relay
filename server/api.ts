@@ -17,6 +17,7 @@ import { getIdentity, mergeVisitorIdentity } from "./people";
 import { applyCompanyClaim, changeCompanies, changePeopleSettings, findCompanies } from "./companies";
 import { changePeopleTags, readPeopleTags } from "./people-tags";
 import { changeObjectTypes, readObjectTypes } from "./custom-objects";
+import { changeBlock } from "./blocking";
 import {
   command,
   timeline,
@@ -1532,6 +1533,7 @@ export async function handleApi(
             "/v1/agent/people-settings",
             "/v1/agent/people-tags",
             "/v1/agent/object-types",
+            "/v1/agent/contact-block",
             "/v1/agent/events-settings",
             "/v1/agent/subscription-settings",
             "/v1/agent/outbound",
@@ -1666,6 +1668,7 @@ export async function handleApi(
               "/v1/agent/people-settings",
               "/v1/agent/people-tags",
               "/v1/agent/object-types",
+              "/v1/agent/contact-block",
               "/v1/agent/events-settings",
               "/v1/agent/subscription-settings",
               "/v1/agent/outbound-message",
@@ -2240,6 +2243,9 @@ export async function handleApi(
         if (url.pathname === "/v1/agent/people-settings")
           // Phase 01 P1b: whether the messenger may set a verified user's companies.
           return json(await tenant(env.connect, workspace, (db) => changePeopleSettings(db, workspace, principal, p)));
+        if (url.pathname === "/v1/agent/contact-block")
+          // Phase 01 P4a: a person blocked (their open conversations closed) or unblocked.
+          return json(await tenant(env.connect, workspace, (db) => changeBlock(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
         if (url.pathname === "/v1/agent/object-types")
           // Phase 01 P3: a custom object type, or one of its fields, made, changed or archived.
           return json(await tenant(env.connect, workspace, (db) => changeObjectTypes(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
