@@ -5,15 +5,31 @@ import { api } from "./api";
 export type AttributeField = {
   id: string;
   name: string;
-  valueType: "string" | "integer" | "float" | "boolean" | "date" | "options";
+  valueType: "string" | "integer" | "float" | "boolean" | "date" | "options" | "teammate";
   options: string[];
   value: string | number | boolean | null;
   /** Whether the inbox may write it (its protections). */
   editable: boolean;
+  /** P4b2: for a teammate attribute, the teammates it may be set to. */
+  teammates?: { id: string; name: string }[];
 };
 
+/** P4b2: a teammate attribute's value by name; one who has left stays, said as no longer here. */
+export const teammateName = (teammates: { id: string; name: string }[] | undefined, id: unknown) =>
+  teammates?.find((t) => t.id === id)?.name ?? "A teammate no longer here";
+
 const shown = (f: AttributeField, v: AttributeField["value"]) =>
-  v === null || v === "" ? "—" : v === true ? "Yes" : v === false ? "No" : f.valueType === "date" ? new Date(String(v)).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : String(v);
+  v === null || v === ""
+    ? "—"
+    : v === true
+      ? "Yes"
+      : v === false
+        ? "No"
+        : f.valueType === "teammate"
+          ? teammateName(f.teammates, v)
+          : f.valueType === "date"
+            ? new Date(String(v)).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
+            : String(v);
 
 /**
  * A customer's or company's attributes in the details panel (P4b1): each a row; one the inbox may
@@ -54,7 +70,21 @@ export function InlineAttributes({ target, fields }: { target: { contactId: stri
             <dd>
               {editing === f.name ? (
                 <span className="pg-inline-edit">
-                  {f.valueType === "options" || f.valueType === "boolean" ? (
+                  {f.valueType === "teammate" ? (
+                    <select id={input} autoFocus value={draft} onChange={(e) => void save(f, e.target.value)} onBlur={() => setEditing(null)}>
+                      <option value="">—</option>
+                      {draft && !f.teammates?.some((t) => t.id === draft) && (
+                        <option value={draft} disabled>
+                          {teammateName(f.teammates, draft)}
+                        </option>
+                      )}
+                      {(f.teammates ?? []).map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : f.valueType === "options" || f.valueType === "boolean" ? (
                     <select id={input} autoFocus value={draft} onChange={(e) => void save(f, e.target.value)} onBlur={() => setEditing(null)}>
                       <option value="">—</option>
                       {(f.valueType === "boolean" ? ["true", "false"] : f.options).map((o) => (

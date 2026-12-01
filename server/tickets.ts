@@ -334,13 +334,17 @@ export async function saveTicketType(
     invalid("Each field can be added once.");
   if (fieldIds.length) {
     const found = (
-      await db.query<{ id: string }>(
-        "SELECT id FROM attribute_definitions WHERE workspace_id=$1 AND id=ANY($2::text[]) AND owner_type='conversation' AND archived_at IS NULL",
+      await db.query<{ id: string; value_type: string }>(
+        "SELECT id,value_type FROM attribute_definitions WHERE workspace_id=$1 AND id=ANY($2::text[]) AND owner_type='conversation' AND archived_at IS NULL",
         [w, fieldIds],
       )
-    ).rows.length;
-    if (found !== fieldIds.length)
+    ).rows;
+    if (found.length !== fieldIds.length)
       invalid("A field refers to an attribute that is unavailable.");
+    // P4b2: a ticket's fields can reach the customer's portal form; a teammate attribute is the
+    // inbox's and the API's to set (decision 23), so it isn't a ticket field.
+    if (found.some((f) => f.value_type === "teammate"))
+      invalid("A teammate attribute can't be a ticket field: it's set in the inbox.");
   }
 
   let id: string;

@@ -1,4 +1,5 @@
 import { workflowEvent, workflowHolds } from "./workflow-engine";
+import { currentTeammate } from "./contact-attributes";
 import { adapterOf, capabilitiesOf, queueDelivery } from "./channels";
 import { resolveWake } from "./snooze";
 import {
@@ -1518,12 +1519,18 @@ export async function command(
           value.length <= 100 &&
           value.every(
             (x) => typeof x === "string" && definition.options?.includes(x),
-          ));
+          )) ||
+        (kind === "teammate" &&
+          typeof value === "string" &&
+          value.length <= 128);
       assert(
         valid,
         "ATTRIBUTE_TYPE",
         "Value does not match the attribute definition.",
       );
+      // P4b2: a teammate attribute names a current teammate when it's set (decision 23).
+      if (kind === "teammate" && value !== null)
+        await currentTeammate(db, w, definition.name, value as string, "value");
       const before =
         (c.attributes as Record<string, unknown>)[p.attributeId!] ?? null;
       await append(
@@ -1547,7 +1554,7 @@ export async function command(
             w,
             c.id,
             p.attributeId,
-            kind === "string" ? value : null,
+            kind === "string" || kind === "teammate" ? value : null,
             kind === "integer" ? value : null,
             kind === "float" ? value : null,
             kind === "boolean" ? value : null,

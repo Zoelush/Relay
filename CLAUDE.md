@@ -77,6 +77,11 @@ operation list passing — a new phase 01 operation joins that list. An attribut
 ("api", "messenger", "inbox"): a new way for the API, the messenger or the inbox to write an attribute
 passes its source; workflows and merges pass none (decision 26). The messenger writes attributes only
 from the signed JWT's `attributes` claim (`applyMessengerAttributes`), never from HMAC proofs.
+A teammate attribute (P4b2, `docs/PEOPLE_STEP9.md`, migration 0114) holds a teammate's id as text with
+no foreign key (one who leaves stays as the value); it's checked against the workspace's teammates
+only when written (`currentTeammate`), by the typed writer and `command`'s `attribute_set` — a new way
+to write one asks it too. The messenger never writes one (a database check), and it's never a custom
+object field or a ticket field.
 
 ## Build plan
 

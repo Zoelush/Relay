@@ -358,7 +358,7 @@ export const SPEC: Spec = {
       CustomAttributes: {
         type: "object",
         maxProperties: 50,
-        description: "Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null.",
+        description: "Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. A teammate attribute's value is a current teammate's id (phase 01 P4b2).",
         additionalProperties: { type: ["string", "number", "boolean", "null"], maxLength: 255 },
       },
       Me: {
@@ -610,7 +610,7 @@ Object.assign(SPEC.paths, {
       "Data attributes",
       "workspace.manage",
       "DataAttribute",
-      object({ name: text(60, "Its name."), value_type: { type: "string", enum: ["string", "integer", "float", "boolean", "date", "options"] }, options: { type: "array", maxItems: 100, items: { type: "string", minLength: 1, maxLength: 100 } } }, ["name", "value_type"]),
+      object({ name: text(60, "Its name."), value_type: { type: "string", enum: ["string", "integer", "float", "boolean", "date", "options", "teammate"] }, options: { type: "array", maxItems: 100, items: { type: "string", minLength: 1, maxLength: 100 } } }, ["name", "value_type"]),
       [],
       "201",
     ),
@@ -733,7 +733,7 @@ Object.assign(SPEC.components.schemas, {
     {
       name: { type: "string" },
       model: { type: "string", enum: ["conversation", "contact", "company"] },
-      value_type: { type: "string" },
+      value_type: { type: "string", description: "string, integer, float, boolean, date, options or teammate (a teammate's id, phase 01 P4b2)." },
       options: { type: "array", items: { type: "string" } },
       archived: { type: "boolean" },
       writable_by: {

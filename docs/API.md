@@ -408,7 +408,7 @@ A user (with your `external_id` for them) or a lead (with an email). Creating on
 | `external_id` | string | no | Your id for them: makes them a user. up to 200 characters |
 | `email` | string (email) | no | up to 320 characters |
 | `name` | string | no | up to 200 characters |
-| `custom_attributes` | CustomAttributes | no | Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. |
+| `custom_attributes` | CustomAttributes | no | Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. A teammate attribute's value is a current teammate's id (phase 01 P4b2). |
 
 **Returns:** `201`, Contact.
 
@@ -443,7 +443,7 @@ Change the name, or set custom attributes (`null` removes one). Others are left 
 | Field | Type | Required | About |
 |---|---|---|---|
 | `name` | string | no | up to 200 characters |
-| `custom_attributes` | CustomAttributes | no | Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. |
+| `custom_attributes` | CustomAttributes | no | Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. A teammate attribute's value is a current teammate's id (phase 01 P4b2). |
 
 **Returns:** `200`, Contact.
 
@@ -1075,7 +1075,7 @@ A new attribute teammates fill in on conversations.
 | Field | Type | Required | About |
 |---|---|---|---|
 | `name` | string | yes | Its name. up to 60 characters |
-| `value_type` | string: `string`, `integer`, `float`, `boolean`, `date`, `options` | yes |  |
+| `value_type` | string: `string`, `integer`, `float`, `boolean`, `date`, `options`, `teammate` | yes |  |
 | `options` | array of string | no |  |
 
 **Returns:** `201`, DataAttribute.
@@ -1349,7 +1349,7 @@ A company, by your `company_id` for it: created (with a name) if there's none, o
 | `seats` | integer or null | no | How many seats it pays for. |
 | `monthly_spend` | number or null | no | What it spends a month, to the cent. |
 | `website` | string or null | no | up to 2000 characters |
-| `custom_attributes` | CustomAttributes | no | Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. |
+| `custom_attributes` | CustomAttributes | no | Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. A teammate attribute's value is a current teammate's id (phase 01 P4b2). |
 
 **Returns:** `200`, Company.
 
@@ -1389,7 +1389,7 @@ Change what's given (`null` clears a field or a custom attribute); the rest is l
 | `seats` | integer or null | no | How many seats it pays for. |
 | `monthly_spend` | number or null | no | What it spends a month, to the cent. |
 | `website` | string or null | no | up to 2000 characters |
-| `custom_attributes` | CustomAttributes | no | Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. |
+| `custom_attributes` | CustomAttributes | no | Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. A teammate attribute's value is a current teammate's id (phase 01 P4b2). |
 
 **Returns:** `200`, Company.
 
@@ -1661,7 +1661,7 @@ Up to 50 per canvas. Every component may have an `id` (1 to 64 letters, digits o
 
 ### CustomAttributes
 
-Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null.
+Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. A teammate attribute's value is a current teammate's id (phase 01 P4b2).
 
 ### Me
 
@@ -1716,7 +1716,7 @@ Your own facts about them: up to 50, each a string (up to 255), a number, a bool
 | `name` | string | no |  |
 | `email` | string or null | no |  |
 | `external_id` | string or null | no |  |
-| `custom_attributes` | CustomAttributes | no | Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. |
+| `custom_attributes` | CustomAttributes | no | Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. A teammate attribute's value is a current teammate's id (phase 01 P4b2). |
 | `tags` | array of Tag | no | Their tags (phase 01 P1c). |
 | `blocked` | boolean | no | Blocked by a teammate: they can't send through the messenger or the portal (phase 01 P4a). |
 | `first_seen_at` | string (date-time) | no |  |
@@ -1894,7 +1894,7 @@ Your own facts about them: up to 50, each a string (up to 255), a number, a bool
 | `id` | string | yes |  |
 | `name` | string | yes |  |
 | `model` | string: `conversation`, `contact`, `company` | yes |  |
-| `value_type` | string | yes |  |
+| `value_type` | string | yes | string, integer, float, boolean, date, options or teammate (a teammate's id, phase 01 P4b2). |
 | `options` | array of string | no |  |
 | `archived` | boolean | no |  |
 | `writable_by` | object | no | Its protections (phase 01 P4b1): whether the API, a signed-in customer's messenger and teammates in the inbox may write it. Set in Settings › Attributes. |
@@ -1970,7 +1970,7 @@ Your own facts about them: up to 50, each a string (up to 255), a number, a bool
 | `seats` | integer or null | no |  |
 | `monthly_spend` | number or null | no |  |
 | `website` | string or null | no |  |
-| `custom_attributes` | CustomAttributes | no | Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. |
+| `custom_attributes` | CustomAttributes | no | Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. A teammate attribute's value is a current teammate's id (phase 01 P4b2). |
 | `tags` | array of Tag | no | Its tags. |
 | `contact_count` | integer | no | How many people are in it. |
 | `created_at` | string (date-time) | no |  |
@@ -1988,7 +1988,7 @@ Your own facts about them: up to 50, each a string (up to 255), a number, a bool
 | `seats` | integer or null | no |  |
 | `monthly_spend` | number or null | no |  |
 | `website` | string or null | no |  |
-| `custom_attributes` | CustomAttributes | no | Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. |
+| `custom_attributes` | CustomAttributes | no | Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. A teammate attribute's value is a current teammate's id (phase 01 P4b2). |
 | `tags` | array of Tag | no | Its tags. |
 | `contact_count` | integer | no | How many people are in it. |
 | `created_at` | string (date-time) | no |  |
@@ -2016,7 +2016,7 @@ Your own facts about them: up to 50, each a string (up to 255), a number, a bool
 | `id` | string | yes |  |
 | `object_type` | string | yes | Its type's key. |
 | `external_id` | string | yes | Your id for it. |
-| `attributes` | CustomAttributes | no | Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. |
+| `attributes` | CustomAttributes | no | Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. A teammate attribute's value is a current teammate's id (phase 01 P4b2). |
 | `references` | object | no | Each reference field by name: `{type, id}` (and `external_id` for another type's record), a list of them for a "many" field, or null. |
 | `created_at` | string (date-time) | no |  |
 | `updated_at` | string (date-time) | no |  |
