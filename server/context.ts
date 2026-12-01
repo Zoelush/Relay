@@ -8,6 +8,7 @@ import { resolveContact } from "./people";
 import { recordContactView } from "./audit";
 import { companiesOf } from "./companies";
 import { objectsForSidebar } from "./custom-objects";
+import { attributeFields } from "./attribute-edits";
 import { companyTagsOf, contactTagsOf } from "./people-tags";
 
 /** Recent conversations shown for the customer, besides the open one. */
@@ -165,6 +166,8 @@ export async function conversationContext(
                 phones: await list("contact_phones", "phone"),
                 // P1a: their custom data, from the typed store — personal data, like the rest of this block.
                 customAttributes: contact.profile,
+                // P4b1: every customer attribute, with whether the inbox may edit it.
+                attributeFields: await attributeFields(db, w, "contact", contact.profile),
                 // P1c: their tags.
                 tags: (await contactTagsOf(db, w, [contact.id]))[contact.id],
                 // P1b: the companies they're in, with their role in each (P1c: and each one's tags).
@@ -181,6 +184,7 @@ export async function conversationContext(
                   role: m.role,
                   source: m.source,
                   tags: m.personTags,
+                  attributeFields: m.fields,
                 })),
               }
             : {}),
@@ -200,5 +204,7 @@ export async function conversationContext(
 async function companyContext(db: Sql, w: string, contactId: string) {
   const companies = (await companiesOf(db, w, [contactId]))[contactId];
   const tags = await companyTagsOf(db, w, companies.map((c) => c.id));
-  return companies.map((c) => ({ ...c, personTags: tags[c.id] ?? [] }));
+  const out = [];
+  for (const c of companies) out.push({ ...c, personTags: tags[c.id] ?? [], fields: await attributeFields(db, w, "company", c.custom_attributes) });
+  return out;
 }

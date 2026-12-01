@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased: Protected attributes, and editing them in the inbox
+
+- **Choose who may change each attribute:** your API, a signed-in customer's messenger, and
+  teammates in the inbox, in Settings › Attributes, which now lists customer and company
+  attributes too. A protected attribute is refused with its name.
+- **Edit customer and company details in place** in the inbox's details panel, wherever teammates
+  may change them.
+- **From the messenger, only if you allow it:** your server can set an attribute through the signed
+  identity token, attribute by attribute, and never through the older HMAC signature.
+- **Details:** `docs/PEOPLE_STEP8.md`.
+
 ## Unreleased: Blocking people
 
 - **Block a person** from a conversation's details: they can't message you in the messenger or the

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { PersonTags, type PersonTag } from "./sidebar-tags";
+import { InlineAttributes, type AttributeField } from "./sidebar-attributes";
 
 /** A customer's company, as the conversation context gives it (phase 01 P1b). */
 export type CustomerCompany = {
@@ -17,6 +18,8 @@ export type CustomerCompany = {
   source: "api" | "inbox" | "messenger" | "merge";
   /** P1c: the company's tags. */
   tags: PersonTag[];
+  /** P4b1: its attributes, with whether the inbox may edit each. */
+  attributeFields?: AttributeField[];
 };
 type Found = {
   id: string;
@@ -217,18 +220,17 @@ export function CustomerCompanies({
                       )}
                     </dd>
                   </div>
-                  {Object.entries(c.customAttributes).map(([name, value]) => (
-                    <div key={name} className="pg-ctx-row">
-                      <dt>{name}</dt>
-                      <dd>
-                        {value === true
-                          ? "Yes"
-                          : value === false
-                            ? "No"
-                            : String(value)}
-                      </dd>
-                    </div>
-                  ))}
+                  {/* P4b1: the company's attributes, editable in place where the inbox may write them. */}
+                  {c.attributeFields ? (
+                    <InlineAttributes target={{ companyId: c.id }} fields={c.attributeFields} />
+                  ) : (
+                    Object.entries(c.customAttributes).map(([name, value]) => (
+                      <div key={name} className="pg-ctx-row">
+                        <dt>{name}</dt>
+                        <dd>{value === true ? "Yes" : value === false ? "No" : String(value)}</dd>
+                      </div>
+                    ))
+                  )}
                   {c.website && (
                     <div className="pg-ctx-row">
                       <dt>Website</dt>

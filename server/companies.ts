@@ -188,7 +188,7 @@ export async function upsertCompany(db: Sql, w: string, input: CompanyInput) {
     ],
   );
   if (Object.keys(custom).length)
-    await setCompanyAttributes(db, w, id, custom, { define: true });
+    await setCompanyAttributes(db, w, id, custom, { define: true, source: "api" });
   return { id, created: true };
 }
 
@@ -236,7 +236,7 @@ async function writeCompany(
   const names = Object.keys(columns);
   if (!names.length && !Object.keys(custom).length) return;
   if (Object.keys(custom).length)
-    await setCompanyAttributes(db, w, id, custom, { define: true });
+    await setCompanyAttributes(db, w, id, custom, { define: true, source: "api" });
   // Every change bumps the version (the `company.updated` webhook), custom data included.
   await db.query(
     `UPDATE companies SET ${names.map((n, i) => `${n}=$${i + 3}`).join(",")}${names.length ? "," : ""}version=version+1,updated_at=now() WHERE workspace_id=$1 AND id=$2`,
@@ -579,4 +579,9 @@ export async function changePeopleSettings(
     );
   } else await authorize(db, w, principal, "workspace.manage");
   return { messengerSetsCompanies: await messengerSetsCompanies(db, w) };
+}
+
+/** A company's custom data changed elsewhere (the inbox's inline edit, P4b1): its version moves, as every change's does. */
+export async function companyChanged(db: Sql, w: string, id: string) {
+  await db.query("UPDATE companies SET version=version+1,updated_at=now() WHERE workspace_id=$1 AND id=$2", [w, id]);
 }

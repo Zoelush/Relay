@@ -1474,8 +1474,10 @@ export async function command(
           value_type: string;
           options: string[] | null;
           archived_at: string | null;
+          name: string;
+          inbox_writes: boolean;
         }>(
-          "SELECT value_type,options,archived_at FROM attribute_definitions WHERE workspace_id=$1 AND id=$2 AND owner_type='conversation'",
+          "SELECT value_type,options,archived_at,name,inbox_writes FROM attribute_definitions WHERE workspace_id=$1 AND id=$2 AND owner_type='conversation'",
           [w, p.attributeId],
         )
       ).rows[0];
@@ -1484,6 +1486,14 @@ export async function command(
         "ATTRIBUTE_NOT_FOUND",
         "Active conversation attribute unavailable.",
         404,
+      );
+      // P4b1: a teammate (the inbox, or the API acting as one) only where the inbox may write; a
+      // workflow is the workspace's own automation and isn't bound (decision 26).
+      assert(
+        actor.type !== "teammate" || definition.inbox_writes,
+        "ATTRIBUTE_PROTECTED",
+        `${definition.name} is protected: the inbox can't change it.`,
+        400,
       );
       await assertFieldAllowed(db, w, c, p.attributeId!);
       const value = p.value,

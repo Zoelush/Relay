@@ -601,7 +601,7 @@ Object.assign(SPEC.paths, {
   "/outbound_messages/{id}": { get: read("getOutboundMessage", "Retrieve an outbound message", "One outbound message and its numbers.", "Outbound", "workspace.manage", "OutboundMessage", [pathId("id", "outbound message")]) },
   "/data_attributes": {
     get: listing("listDataAttributes", "List data attributes", "The workspace's attributes for conversations and contacts.", "Data attributes", "conversations.read", "DataAttribute", [
-      { name: "model", in: "query", description: "Only conversation or contact attributes.", schema: { type: "string", enum: ["conversation", "contact"] } },
+      { name: "model", in: "query", description: "Only conversation, contact or company attributes.", schema: { type: "string", enum: ["conversation", "contact", "company"] } },
     ], false),
     post: write(
       "createDataAttribute",
@@ -730,7 +730,18 @@ Object.assign(SPEC.components.schemas, {
   ),
   DataAttribute: typed(
     "data_attribute",
-    { name: { type: "string" }, model: { type: "string", enum: ["conversation", "contact"] }, value_type: { type: "string" }, options: { type: "array", items: { type: "string" } }, archived: { type: "boolean" } },
+    {
+      name: { type: "string" },
+      model: { type: "string", enum: ["conversation", "contact", "company"] },
+      value_type: { type: "string" },
+      options: { type: "array", items: { type: "string" } },
+      archived: { type: "boolean" },
+      writable_by: {
+        type: "object",
+        description: "Its protections (phase 01 P4b1): whether the API, a signed-in customer's messenger and teammates in the inbox may write it. Set in Settings › Attributes.",
+        properties: { api: { type: "boolean" }, messenger: { type: "boolean" }, inbox: { type: "boolean" } },
+      },
+    },
     ["name", "model", "value_type"],
   ),
   Segment: typed("segment", { name: { type: "string" }, predefined: { type: "boolean" }, of: { type: "string", enum: ["contacts", "companies"], description: "What it's made of: people, or companies (phase 01 P2a)." } }, ["name"]),

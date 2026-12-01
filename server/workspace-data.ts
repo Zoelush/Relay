@@ -26,7 +26,15 @@ export type AttributeRow = {
   archived: boolean;
   /** Ticket types that use it as a field. */
   ticketTypes: string[];
+  /** P4b1: whether the API, the messenger and the inbox may write it. */
+  protections: { api: boolean; messenger: boolean; inbox: boolean };
 };
+/** P4b1: the attributes Settings manages: a conversation's, a customer's and a company's. */
+export type AttributeOwner = "conversation" | "contact" | "company";
+const OWNERS: AttributeOwner[] = ["conversation", "contact", "company"];
+const ownerOf = (v: unknown): AttributeOwner => (OWNERS.includes(v as AttributeOwner) ? (v as AttributeOwner) : "conversation");
+/** A customer's or company's attribute is named as its key in the API and the messenger. */
+const KEY = /^[A-Za-z0-9_.-]{1,64}$/;
 export const VALUE_TYPES = [
   "string",
   "integer",
@@ -162,26 +170,34 @@ export async function listAttributes(db: Sql, w: string, principal: string) {
       options: string[] | null;
       archived: boolean;
       ticket_types: string[];
+      owner_type: AttributeOwner;
+      api_writes: boolean;
+      messenger_writes: boolean;
+      inbox_writes: boolean;
     }>(
-      `SELECT a.id,a.name,a.value_type,a.options,a.archived_at IS NOT NULL AS archived,
+      `SELECT a.id,a.name,a.value_type,a.options,a.archived_at IS NOT NULL AS archived,a.owner_type,a.api_writes,a.messenger_writes,a.inbox_writes,
         COALESCE((SELECT array_agg(y.name ORDER BY y.name) FROM ticket_type_attributes f
           JOIN ticket_types y ON y.workspace_id=f.workspace_id AND y.id=f.type_id AND NOT y.archived
           WHERE f.workspace_id=a.workspace_id AND f.attribute_id=a.id),'{}') AS ticket_types
-       FROM attribute_definitions a WHERE a.workspace_id=$1 AND a.owner_type='conversation'
+       FROM attribute_definitions a WHERE a.workspace_id=$1 AND a.owner_type IN ('conversation','contact','company')
        ORDER BY a.archived_at IS NOT NULL,lower(a.name),a.id`,
       [w],
     )
   ).rows;
-  return {
-    attributes: rows.map((a): AttributeRow => ({
-      id: a.id,
-      name: a.name,
-      valueType: a.value_type,
-      options: a.options ?? [],
-      archived: a.archived,
-      ticketTypes: a.ticket_types,
-    })),
-  };
+  const out = (owner: AttributeOwner) =>
+    rows
+      .filter((a) => a.owner_type === owner)
+      .map((a): AttributeRow => ({
+        id: a.id,
+        name: a.name,
+        valueType: a.value_type,
+        options: a.options ?? [],
+        archived: a.archived,
+        ticketTypes: a.ticket_types,
+        protections: { api: a.api_writes, messenger: a.messenger_writes, inbox: a.inbox_writes },
+      }));
+  // P4b1: customers' and companies' attributes too, each with its protections.
+  return { attributes: out("conversation"), customer: out("contact"), company: out("company") };
 }
 
 const optionList = (value: unknown) => {
@@ -211,6 +227,7 @@ export async function saveAttribute(
 ) {
   await authorize(db, w, principal, "workspace.manage");
   await requireSettings(db, w);
+  const owner = ownerOf(p.owner);
   const existing =
     p.id === undefined
       ? null
@@ -219,8 +236,9 @@ export async function saveAttribute(
             id: string;
             value_type: ValueType;
             options: string[] | null;
+            owner_type: AttributeOwner;
           }>(
-            "SELECT id,value_type,options FROM attribute_definitions WHERE workspace_id=$1 AND id=$2 AND owner_type='conversation'",
+            "SELECT id,value_type,options,owner_type FROM attribute_definitions WHERE workspace_id=$1 AND id=$2 AND owner_type IN ('conversation','contact','company')",
             [w, String(p.id)],
           )
         ).rows[0];
@@ -238,11 +256,29 @@ export async function saveAttribute(
     );
     return { id: existing.id };
   }
-  const name = label(p.name, "the attribute", 80);
+  // P4b1: who may write it. The messenger writes only a customer's attributes, through the signed
+  // claim; a conversation's are written by the inbox (the API has no way to write them).
+  if (p.action === "protect") {
+    assert(existing, "ATTRIBUTE_NOT_FOUND", "Attribute unavailable.", 404);
+    const flag = (v: unknown, name: string) => (v === undefined ? null : typeof v === "boolean" ? v : invalid(`Say whether ${name} may write it.`));
+    const api = flag(p.api, "the API"),
+      messenger = flag(p.messenger, "the messenger"),
+      inbox = flag(p.inbox, "the inbox");
+    assert(messenger !== true || existing.owner_type === "contact", "ATTRIBUTE_PROTECTION", "Only a customer's attributes can be written by the messenger.", 400);
+    await db.query(
+      "UPDATE attribute_definitions SET api_writes=COALESCE($3,api_writes),messenger_writes=COALESCE($4,messenger_writes),inbox_writes=COALESCE($5,inbox_writes) WHERE workspace_id=$1 AND id=$2",
+      [w, existing.id, api, messenger, inbox],
+    );
+    return { id: existing.id };
+  }
+  const kind = existing?.owner_type ?? owner;
+  const name = label(p.name, "the attribute", kind === "conversation" ? 80 : 64);
+  // A customer's or company's attribute is its key in the API and the messenger.
+  if (kind !== "conversation" && !KEY.test(name)) invalid("A customer or company attribute's name is letters, digits, dots, dashes and underscores (plan, seat_count).");
   const clash = (
     await db.query<{ name: string }>(
-      "SELECT name FROM attribute_definitions WHERE workspace_id=$1 AND owner_type='conversation' AND lower(name)=lower($2) AND id<>$3",
-      [w, name, existing?.id ?? ""],
+      "SELECT name FROM attribute_definitions WHERE workspace_id=$1 AND owner_type=$4 AND lower(name)=lower($2) AND id<>$3",
+      [w, name, existing?.id ?? "", kind],
     )
   ).rows[0];
   assert(
@@ -278,11 +314,12 @@ export async function saveAttribute(
   const options = p.valueType === "options" ? optionList(p.options) : null;
   const id = await newId(db, w, "attribute_definitions", name);
   await db.query(
-    "INSERT INTO attribute_definitions(workspace_id,id,name,owner_type,value_type,options) VALUES($1,$2,$3,'conversation',$4,$5)",
+    "INSERT INTO attribute_definitions(workspace_id,id,name,owner_type,value_type,options) VALUES($1,$2,$3,$4,$5,$6)",
     [
       w,
       id,
       name,
+      kind,
       p.valueType,
       options === null ? null : JSON.stringify(options),
     ],

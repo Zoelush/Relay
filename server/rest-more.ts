@@ -420,12 +420,25 @@ export const MORE_HANDLERS: Record<string, (x: Context) => Promise<unknown>> = {
 
   async listDataAttributes(x) {
     const values: unknown[] = [x.w];
-    const model = x.params.model ? ` AND owner_type=$${values.push(x.params.model)}` : " AND owner_type IN ('conversation','contact')";
-    const rows = (await x.db.query<{ id: string; name: string; owner_type: string; value_type: string; options: string[] | null; archived: boolean }>(
-      `SELECT id,name,owner_type,value_type,options,archived_at IS NOT NULL AS archived FROM attribute_definitions WHERE workspace_id=$1${model} ORDER BY owner_type,lower(name),id`,
+    // P4b1: companies' attributes too, and each one's protections.
+    const model = x.params.model ? ` AND owner_type=$${values.push(x.params.model)}` : " AND owner_type IN ('conversation','contact','company')";
+    const rows = (await x.db.query<{ id: string; name: string; owner_type: string; value_type: string; options: string[] | null; archived: boolean; api_writes: boolean; messenger_writes: boolean; inbox_writes: boolean }>(
+      `SELECT id,name,owner_type,value_type,options,archived_at IS NOT NULL AS archived,api_writes,messenger_writes,inbox_writes FROM attribute_definitions WHERE workspace_id=$1${model} ORDER BY owner_type,lower(name),id`,
       values,
     )).rows;
-    return listOf(rows.map((a) => ({ type: "data_attribute", id: a.id, name: a.name, model: a.owner_type, value_type: a.value_type, options: a.options ?? [], archived: a.archived })), null);
+    return listOf(
+      rows.map((a) => ({
+        type: "data_attribute",
+        id: a.id,
+        name: a.name,
+        model: a.owner_type,
+        value_type: a.value_type,
+        options: a.options ?? [],
+        archived: a.archived,
+        writable_by: { api: a.api_writes, messenger: a.messenger_writes, inbox: a.inbox_writes },
+      })),
+      null,
+    );
   },
   async createDataAttribute(x) {
     const made = (await saveAttribute(x.db, x.w, x.token.principal, { name: x.body.name, valueType: x.body.value_type, options: x.body.options })) as { id: string };

@@ -2422,3 +2422,11 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-block-confirm { display:grid; gap:6px; padding:8px 10px; border:1px solid var(--pg-border); border-radius:8px; background:var(--pg-surface); }
 .pg-block-confirm p { margin:0; font-size:12px; color:var(--pg-text-2); }
 .pg-block-danger { justify-self:start; padding:4px 12px; border:1px solid var(--pg-danger-text); border-radius:8px; background:var(--pg-surface); color:var(--pg-danger-text); font-weight:600; cursor:pointer; }
+
+/* Phase 01 P4b1: an attribute's protections in Settings, and editing attributes inline in the sidebar. */
+.pg-protect { display:inline-flex; align-items:center; gap:4px; font-size:12px; color:var(--pg-text-2); margin-right:6px; }
+.pg-inline-value { border:0; background:none; padding:0; color:inherit; font:inherit; text-align:left; cursor:pointer; border-bottom:1px dashed var(--pg-border-strong); }
+.pg-inline-value:hover { color:var(--pg-accent); }
+.pg-inline-value.empty { color:var(--pg-muted); }
+.pg-inline-edit { display:flex; gap:4px; }
+.pg-inline-edit input, .pg-inline-edit select { min-width:0; width:100%; padding:2px 6px; border:1px solid var(--pg-input-border); border-radius:6px; background:var(--pg-surface); color:var(--pg-text); font-size:12px; }

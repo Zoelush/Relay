@@ -288,7 +288,7 @@ const HANDLERS: Record<string, (x: Context) => Promise<unknown>> = {
       : await getIdentity(x.db, x.w, "anonymous", "api:" + (x.key ?? crypto.randomUUID()), { name: x.body.name as string | undefined, email });
     if (Object.keys(attributes).length) {
       // P1a: typed by each attribute's definition; one the API names first is defined by its value.
-      await setContactAttributes(x.db, x.w, found.contactId, attributes, { define: true });
+      await setContactAttributes(x.db, x.w, found.contactId, attributes, { define: true, source: "api" });
       await x.db.query("UPDATE contacts SET version=version+1 WHERE workspace_id=$1 AND id=$2", [x.w, found.contactId]);
     }
     return readContact(x.db, x.w, found.contactId);
@@ -302,7 +302,7 @@ const HANDLERS: Record<string, (x: Context) => Promise<unknown>> = {
   async updateContact(x) {
     const current = await readContact(x.db, x.w, String(x.params.id));
     const attributes = sanitizeAttributes(x.body.custom_attributes);
-    await setContactAttributes(x.db, x.w, current.id, attributes, { define: true });
+    await setContactAttributes(x.db, x.w, current.id, attributes, { define: true, source: "api" });
     await x.db.query("UPDATE contacts SET name=COALESCE($3,name),version=version+1 WHERE workspace_id=$1 AND id=$2", [x.w, current.id, (x.body.name as string | undefined) ?? null]);
     return readContact(x.db, x.w, current.id);
   },

@@ -213,10 +213,15 @@ export type DataAttribute = {
   type: "data_attribute";
   id: string;
   name: string;
-  model: "conversation" | "contact";
+  model: "conversation" | "contact" | "company";
   value_type: string;
   options?: string[];
   archived?: boolean;
+  writable_by?: {
+    api?: boolean;
+    messenger?: boolean;
+    inbox?: boolean;
+  };
 };
 export type Segment = {
   type: "segment";
@@ -624,7 +629,7 @@ export declare class Relay {
   /** Retrieve an outbound message. */
   getOutboundMessage(id: string, options?: RequestOptions<never>): Promise<OutboundMessage>;
   /** List data attributes. */
-  listDataAttributes(options?: RequestOptions<{ model?: "conversation" | "contact" }>): Promise<{
+  listDataAttributes(options?: RequestOptions<{ model?: "conversation" | "contact" | "company" }>): Promise<{
     type: "list";
     data: DataAttribute[];
     pages: Pages;
