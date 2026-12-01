@@ -148,6 +148,7 @@ export async function seedFoundation(
     "channel_discord_v1",
     "channel_voice_v1",
     "segments_v1",
+    "custom_objects_v1",
     "outbound_v1",
     "reports_v1",
     "developer_api_v1",

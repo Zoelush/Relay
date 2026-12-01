@@ -91,6 +91,8 @@ export async function settingsOverview(db: Sql, w: string, principal: string) {
     pages.push("office-hours", "slas");
   // Helpdesk data (S2b): tags and conversation attributes; ticket types with tickets.
   if (manage) pages.push("tags", "attributes");
+  // Phase 01 P3: custom object types, while the feature is on.
+  if (manage && (await featureOn(db, w, "custom_objects_v1"))) pages.push("custom-objects");
   if ((await flag(db, w, "tickets_v1")) && (await has("tickets.manage")))
     pages.push("ticket-types");
   // Channels (S3b): brands, each brand's messenger, and the customer portal.

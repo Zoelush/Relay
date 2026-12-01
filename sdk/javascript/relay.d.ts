@@ -305,6 +305,38 @@ export type Membership = {
   role: string;
   source?: "api" | "inbox" | "messenger" | "merge";
 };
+export type CustomObjectType = {
+  type: "custom_object_type";
+  key: string;
+  name: string;
+  description?: string;
+  archived?: boolean;
+  fields?: ({
+      name?: string;
+      value_type?: "string" | "integer" | "float" | "boolean" | "date" | "options";
+      options?: string[];
+      archived?: boolean;
+    })[];
+  references?: ({
+      name?: string;
+      target?: "contact" | "company" | "conversation" | "object";
+      target_type?: string | null;
+      cardinality?: "one" | "many";
+      archived?: boolean;
+    })[];
+};
+export type CustomObjectRecord = {
+  type: "custom_object";
+  id: string;
+  object_type: string;
+  external_id: string;
+  attributes?: CustomAttributes;
+  references?: {
+    [key: string]: unknown;
+  };
+  created_at?: string;
+  updated_at?: string;
+};
 export type RequestOptions<Q> = { query?: Q; idempotencyKey?: string };
 /** Verifies a webhook delivery's `Relay-Signature` and returns its event (throws if it isn't Relay's). */
 export declare function verifyWebhook(secret: string, rawBody: string, signatureHeader: string, toleranceSeconds?: number, now?: number): Promise<{ type: "webhook_event"; id: string; topic: string; created_at: string; workspace_id: string; data: Record<string, unknown> }>;
@@ -742,4 +774,34 @@ export declare class Relay {
   }, options?: RequestOptions<never>): Promise<Company>;
   /** Remove a tag from a company. */
   untagCompany(id: string, tagId: string, options?: RequestOptions<never>): Promise<Company>;
+  /** List object types. */
+  listCustomObjectTypes(options?: RequestOptions<never>): Promise<{
+    type: "list";
+    data: CustomObjectType[];
+    pages: Pages;
+  }>;
+  /** List records. */
+  listCustomObjectRecords(type: string, options?: RequestOptions<{ external_id?: string; contact_id?: string; company_id?: string; conversation_id?: string; per_page?: number; starting_after?: string }>): Promise<{
+    type: "list";
+    data: CustomObjectRecord[];
+    pages: Pages;
+  }>;
+  listCustomObjectRecordsAll(type: string, options?: RequestOptions<{ external_id?: string; contact_id?: string; company_id?: string; conversation_id?: string; per_page?: number; starting_after?: string }>): AsyncGenerator<CustomObjectRecord>;
+  /** Create or update a record. */
+  upsertCustomObjectRecord(type: string, body: {
+    external_id: string;
+    attributes?: {
+      [key: string]: string | number | boolean | null;
+    };
+    references?: {
+      [key: string]: string | string[] | null;
+    };
+  }, options?: RequestOptions<never>): Promise<CustomObjectRecord>;
+  /** Retrieve a record. */
+  getCustomObjectRecord(type: string, id: string, options?: RequestOptions<never>): Promise<CustomObjectRecord>;
+  /** Delete a record. */
+  deleteCustomObjectRecord(type: string, id: string, options?: RequestOptions<never>): Promise<{
+    id?: string;
+    deleted?: boolean;
+  }>;
 }

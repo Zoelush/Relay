@@ -30,7 +30,7 @@ test("segment rules: checked with reasons; later phases' data refused by name", 
   assert.deepEqual(segmentProblems({ match: "all", rules: [] }), []);
   assert.deepEqual(segmentProblems({ match: "some", rules: [] }), ["A segment matches all or any of a list of rules."]);
   const one = (r: Partial<Rule>) => segmentProblems({ match: "all", rules: [r as Rule] })[0];
-  assert.equal(one({ field: "custom_object.order", op: "is", value: "x" }), "Rule 1: Custom objects arrive in phase 01 (P3).");
+  assert.equal(one({ field: "custom_object.order", op: "is", value: "x" }), "Rule 1: Rules on custom objects come later (after phase 01 P3).");
   // P2a: tags and companies are rules now; groups nest 3 deep with 20 conditions in all.
   assert.equal(one({ field: "tag", op: "has", value: "vip" }), undefined);
   assert.equal(one({ field: "tag", op: "has", value: "" }), "Rule 1: choose the tag.");
@@ -517,7 +517,7 @@ test("events, subscriptions and segments: one meaning in SQL and code, events ke
     assert.deepEqual([list.count, list.contacts.map((x: any) => x.id)], [1, [ada.id]]);
     // P2a: company rules work now; custom objects are still refused by name.
     assert.equal((await agent("people", { action: "list", definition: { match: "all", rules: [{ field: "company.plan", op: "is", value: "x" }] } })).body.count, 0);
-    assert.equal((await agent("people", { action: "list", definition: { match: "all", rules: [{ field: "custom_object.order", op: "is", value: "x" }] } })).body.error.message, "Rule 1: Custom objects arrive in phase 01 (P3).");
+    assert.equal((await agent("people", { action: "list", definition: { match: "all", rules: [{ field: "custom_object.order", op: "is", value: "x" }] } })).body.error.message, "Rule 1: Rules on custom objects come later (after phase 01 P3).");
     const saved = (await agent("people", { action: "save", name: "Upgraded lately", definition: pro })).body;
     assert.ok(saved.segments.some((s: any) => s.id === saved.id && s.count === 1));
     assert.match((await agent("people", { action: "save", name: "upgraded LATELY", definition: pro })).body.error.message, /already exists/);

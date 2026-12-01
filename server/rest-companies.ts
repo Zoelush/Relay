@@ -12,6 +12,8 @@ import {
   type CompanyRow,
 } from "./companies";
 import { tagCompany, tagContact, untagCompany, untagContact } from "./people-tags";
+import { deleteRecord, listRecords, objectSchema, objectsOn, readRecord, typeByKey, upsertRecord } from "./custom-objects";
+import { assert } from "./db";
 import {
   contactOut,
   CONTACT_SELECT,
@@ -132,6 +134,48 @@ export const COMPANY_HANDLERS: Record<
     const company = (await readCompany(x.db, x.w, String(x.params.id))).id;
     await untagCompany(x.db, x.w, company, String(x.params.tag_id));
     return readCompany(x.db, x.w, company);
+  },
+  // P3: custom objects' types and records.
+  async listCustomObjectTypes(x) {
+    assert(await objectsOn(x.db, x.w), "NOT_FOUND", "Custom objects aren't enabled for this workspace.", 404);
+    return listOf(
+      (await objectSchema(x.db, x.w)).map((t) => ({
+        type: "custom_object_type",
+        key: t.key,
+        name: t.name,
+        description: t.description,
+        archived: t.archived,
+        fields: t.fields.map((f) => ({ name: f.name, value_type: f.valueType, options: f.options, archived: f.archived })),
+        references: t.references.map((r) => ({ name: r.name, target: r.target, target_type: r.targetType, cardinality: r.cardinality, archived: r.archived })),
+      })),
+      null,
+    );
+  },
+  async listCustomObjectRecords(x) {
+    const type = await typeByKey(x.db, x.w, String(x.params.type));
+    const after = cursor.read<string>(x.params.starting_after);
+    if (x.params.starting_after !== undefined && typeof after !== "string") throw invalid("starting_after", "That cursor isn't one of ours.");
+    const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+    const r = await listRecords(x.db, x.w, type, {
+      externalId: str(x.params.external_id),
+      contactId: str(x.params.contact_id),
+      companyId: str(x.params.company_id),
+      conversationId: str(x.params.conversation_id),
+      after: after ?? undefined,
+      limit: Number(x.params.per_page),
+    });
+    return listOf(r.records, r.next);
+  },
+  async upsertCustomObjectRecord(x) {
+    const type = await typeByKey(x.db, x.w, String(x.params.type), true);
+    const { id } = await upsertRecord(x.db, x.w, type, x.body);
+    return readRecord(x.db, x.w, type, id);
+  },
+  async getCustomObjectRecord(x) {
+    return readRecord(x.db, x.w, await typeByKey(x.db, x.w, String(x.params.type)), String(x.params.id));
+  },
+  async deleteCustomObjectRecord(x) {
+    return deleteRecord(x.db, x.w, await typeByKey(x.db, x.w, String(x.params.type)), String(x.params.id));
   },
   async detachContactFromCompany(x) {
     const contact = (await readContact(x.db, x.w, String(x.params.id))).id;

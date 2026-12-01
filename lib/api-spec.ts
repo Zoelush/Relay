@@ -1012,6 +1012,85 @@ const tagOn = (what: "contact" | "company", schema: "Contact" | "Company") => ({
 });
 Object.assign(SPEC.paths, tagOn("contact", "Contact"), tagOn("company", "Company"));
 
+/* ------------------------------------------------------------------------------------------ */
+/* Phase 01 P3 (docs/PEOPLE_STEP6.md): custom objects. Types are defined in Settings; records are  */
+/* written here.                                                                                */
+/* ------------------------------------------------------------------------------------------ */
+const objectType: Parameter = { name: "type", in: "path", required: true, description: "The object type's key (`order`).", schema: { type: "string", minLength: 1, maxLength: 40 } };
+Object.assign(SPEC.paths, {
+  "/custom_objects": {
+    get: listing("listCustomObjectTypes", "List object types", "Your object types (defined in Settings › Custom objects), with their fields and reference fields.", "Custom objects", "contacts.personal_data", "CustomObjectType", [], false),
+  },
+  "/custom_objects/{type}/records": {
+    get: listing("listCustomObjectRecords", "List records", "A type's records, by id: all, the one with your id for it, or those referring to a contact (or one merged into it), a company or a conversation.", "Custom objects", "contacts.personal_data", "CustomObjectRecord", [
+      objectType,
+      { name: "external_id", in: "query", description: "Only the record with your id for it.", schema: { type: "string", maxLength: 200 } },
+      { name: "contact_id", in: "query", description: "Only records referring to this contact.", schema: { type: "string", maxLength: 100 } },
+      { name: "company_id", in: "query", description: "Only records referring to this company.", schema: { type: "string", maxLength: 100 } },
+      { name: "conversation_id", in: "query", description: "Only records referring to this conversation.", schema: { type: "string", maxLength: 100 } },
+    ]),
+    post: write(
+      "upsertCustomObjectRecord",
+      "Create or update a record",
+      "A record, by your `external_id` for it: created if its type has none, or updated if it has, so retries and syncs are safe. `attributes` are typed by the type's fields (`null` clears one). `references` set reference fields by name: a contact, company or conversation by Relay's id, another type's record by your id for it; a \"one\" field takes an id or null, a \"many\" field a list (replacing what it held). What isn't named is left as it is.",
+      "Custom objects",
+      "contacts.personal_data",
+      "CustomObjectRecord",
+      object(
+        {
+          external_id: { type: "string", minLength: 1, maxLength: 200, description: "Your id for the record." },
+          attributes: { type: "object", maxProperties: 50, additionalProperties: { type: ["string", "number", "boolean", "null"], maxLength: 255 }, description: "Field values by name." },
+          references: { type: "object", maxProperties: 20, additionalProperties: { type: ["string", "array", "null"], maxLength: 200, maxItems: 100, items: { type: "string", maxLength: 200 } }, description: "Reference field values by name." },
+        },
+        ["external_id"],
+      ),
+      [objectType],
+    ),
+  },
+  "/custom_objects/{type}/records/{id}": {
+    get: read("getCustomObjectRecord", "Retrieve a record", "One record, with its fields and references.", "Custom objects", "contacts.personal_data", "CustomObjectRecord", [objectType, pathId("id", "record")]),
+    delete: op({
+      operationId: "deleteCustomObjectRecord",
+      summary: "Delete a record",
+      description: "The record goes, with its values and every reference to or from it. Recorded in the audit log (its type and your id for it, never its values).",
+      tags: ["Custom objects"],
+      "x-relay-scope": "contacts.personal_data",
+      parameters: [objectType, pathId("id", "record")],
+      ok: ok({ type: "object", properties: { id: { type: "string" }, deleted: { type: "boolean" } } }),
+    }),
+  },
+});
+Object.assign(SPEC.components.schemas, {
+  CustomObjectType: {
+    type: "object",
+    required: ["type", "key", "name"],
+    properties: {
+      type: { type: "string", enum: ["custom_object_type"] },
+      key: { type: "string", description: "Names the type in paths (`order`)." },
+      name: { type: "string" },
+      description: { type: "string" },
+      archived: { type: "boolean", description: "An archived type's records are read, never written." },
+      fields: { type: "array", items: { type: "object", properties: { name: { type: "string" }, value_type: { type: "string", enum: ["string", "integer", "float", "boolean", "date", "options"] }, options: { type: "array", items: { type: "string" } }, archived: { type: "boolean" } } } },
+      references: {
+        type: "array",
+        items: { type: "object", properties: { name: { type: "string" }, target: { type: "string", enum: ["contact", "company", "conversation", "object"] }, target_type: { type: ["string", "null"], description: "For an object target, its type's key." }, cardinality: { type: "string", enum: ["one", "many"] }, archived: { type: "boolean" } } },
+      },
+    },
+  },
+  CustomObjectRecord: typed(
+    "custom_object",
+    {
+      object_type: { type: "string", description: "Its type's key." },
+      external_id: { type: "string", description: "Your id for it." },
+      attributes: ref("CustomAttributes"),
+      references: { type: "object", description: "Each reference field by name: `{type, id}` (and `external_id` for another type's record), a list of them for a \"many\" field, or null." },
+      created_at: time,
+      updated_at: time,
+    },
+    ["object_type", "external_id"],
+  ),
+});
+
 /** Every operation with its method and path, in the document's order. */
 export function operations(spec: Spec = SPEC) {
   return Object.entries(spec.paths).flatMap(([path, methods]) =>

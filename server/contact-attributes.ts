@@ -38,10 +38,12 @@ export const VALUE_TEXT = `COALESCE(v.text_value, trim_scale(v.number_value)::te
  * P1b: companies' custom data is typed the same way, in `company_attribute_values` (owner
  * `company`), and written here too, so every typed value has the one writer.
  */
-type Owner = "contact" | "company";
+type Owner = "contact" | "company" | "object";
 const OWNERS = {
   contact: { table: "contact_attribute_values", column: "contact_id", noun: "customer" },
   company: { table: "company_attribute_values", column: "company_id", noun: "company" },
+  // P3: a custom object's records, their fields belonging to the record's type.
+  object: { table: "object_record_values", column: "record_id", noun: "field on this object" },
 } as const;
 
 const attributesJson = (owner: Owner, alias: string) => `COALESCE((SELECT jsonb_object_agg(d.name, ${VALUE_JSON})
@@ -54,6 +56,8 @@ const attributesJson = (owner: Owner, alias: string) => `COALESCE((SELECT jsonb_
 export const contactAttributesJson = (alias: string) => attributesJson("contact", alias);
 /** The same for a company row aliased `alias` (P1b). */
 export const companyAttributesJson = (alias: string) => attributesJson("company", alias);
+/** The same for a custom object record aliased `alias` (P3). */
+export const objectAttributesJson = (alias: string) => attributesJson("object", alias);
 
 /** The type a first value implies, for an attribute defined by being written (as the API and workflows may). */
 function inferred(value: unknown): ValueType {
@@ -100,11 +104,11 @@ export function typedValue(def: Pick<Definition, "name" | "value_type" | "option
   return refuse(key, `${key} has a type Relay doesn't know.`);
 }
 
-async function definitionOf(db: Sql, w: string, owner: Owner, key: string) {
+async function definitionOf(db: Sql, w: string, owner: Owner, key: string, typeId: string | null = null) {
   return (
     await db.query<Definition>(
-      "SELECT id,name,value_type,options,archived_at FROM attribute_definitions WHERE workspace_id=$1 AND owner_type=$2 AND lower(name)=lower($3)",
-      [w, owner, key],
+      "SELECT id,name,value_type,options,archived_at FROM attribute_definitions WHERE workspace_id=$1 AND owner_type=$2 AND lower(name)=lower($3) AND object_type_id IS NOT DISTINCT FROM $4",
+      [w, owner, key, typeId],
     )
   ).rows[0];
 }
@@ -124,11 +128,23 @@ export async function setCompanyAttributes(db: Sql, w: string, companyId: string
   await setValues(db, w, "company", companyId, values, opts);
 }
 
-async function setValues(db: Sql, w: string, owner: Owner, ownerId: string, values: Record<string, unknown>, opts: { define: boolean }) {
+/**
+ * Sets some of a custom object record's values (P3). Its fields are its type's, declared in
+ * Settings: a name the type hasn't is refused, never defined by being written.
+ */
+export async function setObjectAttributes(db: Sql, w: string, typeId: string, recordId: string, values: Record<string, unknown>) {
+  await setValues(db, w, "object", recordId, values, { define: false, typeId });
+}
+/** A record's values go with it when it's deleted (P3). */
+export async function deleteObjectRecordValues(db: Sql, w: string, recordIds: string[]) {
+  await db.query("DELETE FROM object_record_values WHERE workspace_id=$1 AND record_id=ANY($2::text[])", [w, recordIds]);
+}
+
+async function setValues(db: Sql, w: string, owner: Owner, ownerId: string, values: Record<string, unknown>, opts: { define: boolean; typeId?: string }) {
   const { table, column, noun } = OWNERS[owner];
   for (const [key, raw] of Object.entries(values)) {
     if (!KEY.test(key)) refuse(key, "Names are letters, digits, dots, dashes and underscores, up to 64.");
-    let def = await definitionOf(db, w, owner, key);
+    let def = await definitionOf(db, w, owner, key, opts.typeId ?? null);
     if (def?.archived_at) refuse(key, `${def.name} is archived, so nothing writes it any more.`);
     if (raw === null || raw === undefined) {
       if (def) await db.query(`DELETE FROM ${table} WHERE workspace_id=$1 AND ${column}=$2 AND attribute_id=$3`, [w, ownerId, def.id]);

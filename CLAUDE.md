@@ -63,6 +63,11 @@ tags and companies (`company.<field>`: any one company matching, negatives inclu
 people or companies (`segments.target`), and only people segments may be outbound audiences. Any new
 rule must be added to both `lib/segments.ts` (`matches`/`companyMatches`) and `server/segments.ts`
 (`sqlFor`), and to the corpus in `tests/segments.test.ts`. Check one person with `inSegment`.
+Custom objects (P3, `docs/PEOPLE_STEP6.md`, migration 0111, `custom_objects_v1`) are written only by
+`server/custom-objects.ts` (types and fields from Settings, records only from the API) and record
+values only by `setObjectAttributes`; a test fails on another writer (erasure's cascade is the one
+other deleter). A record's reference is checked before anything is written; a type's fields are
+declared, never defined by a write.
 
 ## Build plan
 

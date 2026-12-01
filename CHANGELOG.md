@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: Custom objects
+
+- **Your own kinds of record:** define orders, subscriptions, shipments or anything else in
+  Settings › Custom objects, with typed fields and references to people, companies, conversations
+  or each other.
+- **Sent by your systems:** the API creates or updates a record by your own id, checks every value
+  against its field, and names the field when something doesn't fit.
+- **Beside the conversation:** the details panel lists the records that refer to the customer,
+  their companies or the conversation, so a teammate sees the order without leaving the inbox.
+- **Deleting:** a record can be deleted (and it's in the audit log); erasing a person takes the
+  records about them.
+- Off by default (`custom_objects_v1`). **Details:** `docs/PEOPLE_STEP6.md`.
+
 ## Unreleased: Segments proven at scale
 
 - **Tested on a large workspace:** 50,000 people, 5,000 companies, 20 attributes and 2 million
