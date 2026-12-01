@@ -637,7 +637,7 @@ export declare class Relay {
   /** Create a conversation attribute. */
   createDataAttribute(body: {
     name: string;
-    value_type: "string" | "integer" | "float" | "boolean" | "date" | "options";
+    value_type: "string" | "integer" | "float" | "boolean" | "date" | "options" | "teammate";
     options?: string[];
   }, options?: RequestOptions<never>): Promise<DataAttribute>;
   /** List segments. */

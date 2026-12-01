@@ -8,14 +8,16 @@ import { hueOf } from "./colour";
 import { CustomerCompanies, type CustomerCompany } from "./sidebar-companies";
 import { PersonTags, type PersonTag } from "./sidebar-tags";
 import { CustomerObjects, type ObjectRecords } from "./sidebar-objects";
-import { InlineAttributes, type AttributeField } from "./sidebar-attributes";
+import { InlineAttributes, teammateName, type AttributeField } from "./sidebar-attributes";
 
 export type Attribute = {
   id: string;
   name: string;
-  valueType: "string" | "integer" | "float" | "boolean" | "date" | "options";
+  valueType: "string" | "integer" | "float" | "boolean" | "date" | "options" | "teammate";
   options: string[];
   value: unknown;
+  /** P4b2: for a teammate attribute, the teammates it may be set to. */
+  teammates?: { id: string; name: string }[];
 };
 export type Context = {
   personalData: boolean;
@@ -143,7 +145,31 @@ export function AttributeField({
   };
   const id = "attr-" + attribute.id;
   let field: React.ReactNode;
-  if (attribute.valueType === "boolean")
+  // P4b2: a teammate, chosen by name; one who has left stays shown until it's changed.
+  if (attribute.valueType === "teammate")
+    field = (
+      <select
+        id={id}
+        value={typeof value === "string" ? value : ""}
+        disabled={!editable}
+        onChange={(e) => void save(e.target.value || null)}
+      >
+        <option value="">Empty</option>
+        {typeof value === "string" &&
+          value &&
+          !attribute.teammates?.some((t) => t.id === value) && (
+            <option value={value} disabled>
+              {teammateName(attribute.teammates, value)}
+            </option>
+          )}
+        {(attribute.teammates ?? []).map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name}
+          </option>
+        ))}
+      </select>
+    );
+  else if (attribute.valueType === "boolean")
     field = (
       <input
         id={id}

@@ -42,6 +42,8 @@ export const VALUE_TYPES = [
   "boolean",
   "date",
   "options",
+  // P4b2: a teammate, set by the API and the inbox (decision 23).
+  "teammate",
 ] as const;
 type ValueType = (typeof VALUE_TYPES)[number];
 const MAX_OPTIONS = 100;
@@ -265,6 +267,8 @@ export async function saveAttribute(
       messenger = flag(p.messenger, "the messenger"),
       inbox = flag(p.inbox, "the inbox");
     assert(messenger !== true || existing.owner_type === "contact", "ATTRIBUTE_PROTECTION", "Only a customer's attributes can be written by the messenger.", 400);
+    // P4b2: a teammate attribute is set by the API and the inbox, never the messenger (decision 23).
+    assert(messenger !== true || existing.value_type !== "teammate", "ATTRIBUTE_PROTECTION", "A teammate attribute is set by the API and the inbox, never the messenger.", 400);
     await db.query(
       "UPDATE attribute_definitions SET api_writes=COALESCE($3,api_writes),messenger_writes=COALESCE($4,messenger_writes),inbox_writes=COALESCE($5,inbox_writes) WHERE workspace_id=$1 AND id=$2",
       [w, existing.id, api, messenger, inbox],

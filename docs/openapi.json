@@ -5269,7 +5269,8 @@
                       "float",
                       "boolean",
                       "date",
-                      "options"
+                      "options",
+                      "teammate"
                     ]
                   },
                   "options": {
@@ -8963,7 +8964,7 @@
       "CustomAttributes": {
         "type": "object",
         "maxProperties": 50,
-        "description": "Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null.",
+        "description": "Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. A teammate attribute's value is a current teammate's id (phase 01 P4b2).",
         "additionalProperties": {
           "type": [
             "string",
@@ -9885,7 +9886,8 @@
             ]
           },
           "value_type": {
-            "type": "string"
+            "type": "string",
+            "description": "string, integer, float, boolean, date, options or teammate (a teammate's id, phase 01 P4b2)."
           },
           "options": {
             "type": "array",

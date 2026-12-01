@@ -208,7 +208,8 @@ async function options(db: Sql, w: string) {
     teammates: await list("SELECT id,name FROM teammates WHERE workspace_id=$1 ORDER BY lower(name),id"),
     brands: await list("SELECT id,name FROM brands WHERE workspace_id=$1 ORDER BY lower(name),id"),
     attributes: await list<{ id: string; name: string; type: string; options: unknown }>(
-      "SELECT id,name,value_type AS type,options FROM attribute_definitions WHERE workspace_id=$1 AND owner_type='conversation' AND archived_at IS NULL ORDER BY lower(name),id",
+      // P4b2: teammate attributes are set by the API and the inbox (decision 23), so the builder doesn't offer them.
+      "SELECT id,name,value_type AS type,options FROM attribute_definitions WHERE workspace_id=$1 AND owner_type='conversation' AND archived_at IS NULL AND value_type<>'teammate' ORDER BY lower(name),id",
     ),
     slaPolicies: await list("SELECT id,name FROM sla_policies WHERE workspace_id=$1 AND NOT archived ORDER BY position,id"),
     ticketTypes: await list("SELECT id,name FROM ticket_types WHERE workspace_id=$1 AND NOT archived ORDER BY lower(name),id"),

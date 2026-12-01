@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased: Teammate attributes
+
+- **A teammate as an attribute:** give customers an account owner, companies a success manager, or
+  conversations a reviewer. Make it in Settings › Attributes with the new *Teammate* type.
+- **Set by your API and your team:** the API sets it by the teammate's id, and teammates pick a
+  name in the details panel. Only someone who's a teammate in your workspace can be chosen, and
+  anyone else is refused by name. The messenger never sets one.
+- **Kept when someone leaves:** the value stays until it's changed, shown as a teammate no longer
+  here.
+- **Details:** `docs/PEOPLE_STEP9.md`.
+
 ## Unreleased: Protected attributes, and editing them in the inbox
 
 - **Choose who may change each attribute:** your API, a signed-in customer's messenger, and

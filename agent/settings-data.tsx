@@ -23,7 +23,7 @@ type Tag = {
   conversations: number;
 };
 type ValueType =
-  "string" | "integer" | "float" | "boolean" | "date" | "options";
+  "string" | "integer" | "float" | "boolean" | "date" | "options" | "teammate";
 type Attribute = {
   id: string;
   name: string;
@@ -41,6 +41,8 @@ const TYPES: [ValueType, string, string][] = [
   ["boolean", "Yes or no", "A checkbox."],
   ["date", "Date", "A calendar date."],
   ["options", "List", "One or more options from a list you set."],
+  // P4b2: set by the API and in the inbox (decision 23).
+  ["teammate", "Teammate", "A teammate, such as an account owner."],
 ];
 const typeName = (t: ValueType) => TYPES.find(([v]) => v === t)?.[1] ?? t;
 const plural = (n: number, one: string, many = one + "s") =>
@@ -482,7 +484,8 @@ function PeopleAttributes({ owner }: { owner: "contact" | "company" }) {
               </small>
             </span>
             <span className="pg-settings-buttons">
-              {sources.map(([source, label]) => (
+              {/* P4b2: the messenger never sets a teammate attribute. */}
+              {sources.filter(([source]) => source !== "messenger" || a.valueType !== "teammate").map(([source, label]) => (
                 <label key={source} className="pg-protect">
                   <input
                     type="checkbox"
@@ -1048,8 +1051,9 @@ function TicketTypeEditor({
   }
   // Fields: active attributes, plus those already on the type (kept even if the attribute
   // list can't be read, as for a teammate who manages tickets but not the workspace).
+  // P4b2: a teammate attribute is set in the inbox, so it isn't a ticket field.
   const choices = [
-    ...attributes.map((a) => ({
+    ...attributes.filter((a) => a.valueType !== "teammate").map((a) => ({
       id: a.id,
       name: a.name,
       valueType: a.valueType,

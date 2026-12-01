@@ -10,7 +10,19 @@ import { companyChanged } from "./companies";
  * on (decision 25), through the one writer, which refuses otherwise. For who may see personal data,
  * as the panel's details are.
  */
-export type EditableAttribute = { id: string; name: string; valueType: ValueType; options: string[]; value: unknown; editable: boolean };
+export type EditableAttribute = { id: string; name: string; valueType: ValueType; options: string[]; value: unknown; editable: boolean; teammates?: TeammateChoice[] };
+/** P4b2: who a teammate attribute may be set to — the workspace's teammates, by name. */
+export type TeammateChoice = { id: string; name: string };
+
+/**
+ * P4b2 (docs/PEOPLE_STEP9.md): each teammate attribute among `fields` gets the teammates it may be
+ * set to, read once, so the panel can show a value by name (or as no longer here) and offer a picker.
+ */
+export async function withTeammates<T extends { valueType: string }>(db: Sql, w: string, fields: T[]): Promise<(T & { teammates?: TeammateChoice[] })[]> {
+  if (!fields.some((f) => f.valueType === "teammate")) return fields;
+  const teammates = (await db.query<TeammateChoice>("SELECT id,name FROM teammates WHERE workspace_id=$1 ORDER BY lower(name),id", [w])).rows;
+  return fields.map((f) => (f.valueType === "teammate" ? { ...f, teammates } : f));
+}
 
 /** Every live attribute of an owner, with a row's values and whether the inbox may write each. */
 export async function attributeFields(db: Sql, w: string, owner: "contact" | "company", values: Record<string, unknown>): Promise<EditableAttribute[]> {
@@ -20,7 +32,11 @@ export async function attributeFields(db: Sql, w: string, owner: "contact" | "co
       [w, owner],
     )
   ).rows;
-  return defs.map((d) => ({ id: d.id, name: d.name, valueType: d.value_type, options: d.options ?? [], value: values[d.name] ?? null, editable: d.inbox_writes }));
+  return withTeammates(
+    db,
+    w,
+    defs.map((d) => ({ id: d.id, name: d.name, valueType: d.value_type, options: d.options ?? [], value: values[d.name] ?? null, editable: d.inbox_writes })),
+  );
 }
 
 /** A teammate sets (or, with null, clears) one of a customer's or one of their companies' attributes. */

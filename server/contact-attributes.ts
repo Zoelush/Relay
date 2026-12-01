@@ -16,7 +16,7 @@ import { DomainError, type Sql } from "./db";
  * exports); segments, the inbox sidebar and the API read the typed store
  * (`contactAttributesJson`). A test fails if anything else writes `profile`.
  */
-export type ValueType = "string" | "integer" | "float" | "boolean" | "date" | "options";
+export type ValueType = "string" | "integer" | "float" | "boolean" | "date" | "options" | "teammate";
 type Definition = { id: string; name: string; value_type: ValueType; options: string[] | null; archived_at: Date | null; api_writes?: boolean; messenger_writes?: boolean; inbox_writes?: boolean };
 /**
  * P4b1 (docs/PEOPLE_STEP8.md): who is writing. An attribute's protections say whether the API, the
@@ -107,8 +107,24 @@ export function typedValue(def: Pick<Definition, "name" | "value_type" | "option
       if (!Number.isFinite(t)) return refuse(key, `${key} is a date (ISO 8601, or Unix seconds).`);
       return { ...none, date_value: new Date(t).toISOString() };
     }
+    case "teammate": {
+      // P4b2: a teammate's id. Whether they're a current teammate is the writer's to check
+      // (`currentTeammate`), since this is pure.
+      if (typeof value !== "string" || !/^[A-Za-z0-9_.:@-]{1,128}$/.test(value)) return refuse(key, `${key} is a teammate: give their id.`);
+      return { ...none, text_value: value };
+    }
   }
   return refuse(key, `${key} has a type Relay doesn't know.`);
+}
+
+/**
+ * P4b2 (docs/PEOPLE_STEP9.md, decision 23): a teammate attribute is set only to a current teammate of
+ * this workspace. Checked when it's written, never after: one who leaves stays as the value until
+ * it's changed. The conversation attribute writer (`command`) asks this too.
+ */
+export async function currentTeammate(db: Sql, w: string, name: string, id: string, field: string) {
+  const found = (await db.query("SELECT 1 FROM teammates WHERE workspace_id=$1 AND id=$2", [w, id])).rows.length > 0;
+  if (!found) throw new DomainError("INVALID_FIELD", `${name} is a teammate, and there's no teammate ${id} here.`, 400, { field });
 }
 
 async function definitionOf(db: Sql, w: string, owner: Owner, key: string, typeId: string | null = null) {
@@ -167,6 +183,7 @@ async function setValues(db: Sql, w: string, owner: Owner, ownerId: string, valu
       def = (await definitionOf(db, w, owner, key))!;
     }
     const t = typedValue(def, raw);
+    if (def.value_type === "teammate") await currentTeammate(db, w, def.name, t.text_value!, `custom_attributes.${key}`);
     await db.query(
       `INSERT INTO ${table}(workspace_id,${column},attribute_id,text_value,number_value,bool_value,date_value) VALUES($1,$2,$3,$4,$5,$6,$7)
        ON CONFLICT(workspace_id,${column},attribute_id) DO UPDATE SET text_value=excluded.text_value,number_value=excluded.number_value,
