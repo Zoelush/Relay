@@ -2,6 +2,7 @@ import { assert, DomainError, once, type Sql } from "./db";
 import { authorize, can } from "./policy";
 import { resolveContact } from "./people";
 import { recordAudit } from "./audit";
+import { unlinkCompany } from "./custom-objects";
 import { deleteCompanyTags } from "./people-tags";
 import { companyPeopleSql, companyTagsJson } from "./people-sql";
 import {
@@ -264,6 +265,8 @@ export async function deleteCompany(db: Sql, w: string, id: string) {
   await deleteCompanyTags(db, w, id);
   await db.query("SELECT set_config('relay.deleting_company','',true)");
   await deleteCompanyAttributes(db, w, id);
+  // P3: references to it from custom object records (the records stay).
+  await unlinkCompany(db, w, id);
   await db.query("DELETE FROM companies WHERE workspace_id=$1 AND id=$2", [
     w,
     id,

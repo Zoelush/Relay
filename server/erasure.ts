@@ -37,6 +37,8 @@ const JOBS = "(SELECT id FROM jobs WHERE workspace_id=$1 AND (owner_identity_id=
 const ANSWERS = "(SELECT id FROM ai_answers WHERE workspace_id=$1 AND (conversation_id=ANY($4) OR question_part_id=ANY($7) OR reply_part_id=ANY($7)))";
 const REVIEWS = `(SELECT id FROM ai_reviews WHERE workspace_id=$1 AND (conversation_id=ANY($4) OR answer_id IN ${ANSWERS}))`;
 const WEBHOOK_DELIVERIES = "(SELECT id FROM webhook_deliveries WHERE workspace_id=$1 AND payload::text ILIKE ANY($6))";
+// P3: custom object records that refer to the person (decision 19: a record pointing at a person is about them).
+const DOOMED_RECORDS = "(SELECT DISTINCT record_id AS id FROM object_record_links WHERE workspace_id=$1 AND target='contact' AND target_id=ANY($2))";
 const del = (table: string, where: string): Step => ({ table, how: "delete", sql: `DELETE FROM ${table} WHERE workspace_id=$1 AND (${where})` });
 const byConversation = (table: string) => del(table, "conversation_id=ANY($4)");
 
@@ -150,6 +152,17 @@ export const ERASURE: Step[] = [
   del("contact_companies", "contact_id=ANY($2)"),
   // P1c: and their tags (the tags themselves stay).
   del("contact_tags", "contact_id=ANY($2)"),
+  // P3: the records that refer to them — their values, then (in one statement, so the set is read
+  // once) every reference to or from those records, and the records; then references to their
+  // conversations from records that stay.
+  del("object_record_values", `record_id IN ${DOOMED_RECORDS}`),
+  {
+    table: "object_records",
+    how: "delete",
+    sql: `WITH doomed AS ${DOOMED_RECORDS}, links AS (DELETE FROM object_record_links WHERE workspace_id=$1 AND (record_id IN (SELECT id FROM doomed) OR (target='object' AND target_id IN (SELECT id FROM doomed))))
+          DELETE FROM object_records WHERE workspace_id=$1 AND id IN (SELECT id FROM doomed)`,
+  },
+  del("object_record_links", "target='conversation' AND target_id=ANY($4)"),
   del("contact_emails", "contact_id=ANY($2)"),
   del("contact_phones", "contact_id=ANY($2)"),
   del("customer_unread_totals", "identity_id=ANY($3) OR contact_id=ANY($2)"),
@@ -214,6 +227,8 @@ export const NO_PERSONAL_DATA: Record<string, string> = {
       "test_baselines", "promotions",
       // P1b: whether the messenger may set companies.
       "people_settings",
+      // P3: custom object types and their reference fields.
+      "object_types", "object_reference_fields",
     ].map((t) => [t, CONFIG]),
   ),
   ...Object.fromEntries(

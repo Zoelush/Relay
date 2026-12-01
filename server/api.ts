@@ -16,6 +16,7 @@ import {
 import { getIdentity, mergeVisitorIdentity } from "./people";
 import { applyCompanyClaim, changeCompanies, changePeopleSettings, findCompanies } from "./companies";
 import { changePeopleTags, readPeopleTags } from "./people-tags";
+import { changeObjectTypes, readObjectTypes } from "./custom-objects";
 import {
   command,
   timeline,
@@ -1530,6 +1531,7 @@ export async function handleApi(
             "/v1/agent/companies",
             "/v1/agent/people-settings",
             "/v1/agent/people-tags",
+            "/v1/agent/object-types",
             "/v1/agent/events-settings",
             "/v1/agent/subscription-settings",
             "/v1/agent/outbound",
@@ -1663,6 +1665,7 @@ export async function handleApi(
               "/v1/agent/companies",
               "/v1/agent/people-settings",
               "/v1/agent/people-tags",
+              "/v1/agent/object-types",
               "/v1/agent/events-settings",
               "/v1/agent/subscription-settings",
               "/v1/agent/outbound-message",
@@ -2237,6 +2240,9 @@ export async function handleApi(
         if (url.pathname === "/v1/agent/people-settings")
           // Phase 01 P1b: whether the messenger may set a verified user's companies.
           return json(await tenant(env.connect, workspace, (db) => changePeopleSettings(db, workspace, principal, p)));
+        if (url.pathname === "/v1/agent/object-types")
+          // Phase 01 P3: a custom object type, or one of its fields, made, changed or archived.
+          return json(await tenant(env.connect, workspace, (db) => changeObjectTypes(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
         if (url.pathname === "/v1/agent/people-tags")
           // Phase 01 P1c: a tag put on, or taken off, a customer or one of their companies.
           return json(await tenant(env.connect, workspace, (db) => changePeopleTags(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
@@ -2993,6 +2999,9 @@ export async function handleApi(
       if (url.pathname === "/v1/agent/people-settings")
         // Phase 01 P1b: whether the messenger may set a verified user's companies.
         return json(await tenant(env.connect, workspace, (db) => changePeopleSettings(db, workspace, principal)));
+      if (url.pathname === "/v1/agent/object-types")
+        // Phase 01 P3: the custom object types, their fields and how many records each has.
+        return json(await tenant(env.connect, workspace, (db) => readObjectTypes(db, workspace, principal)));
       if (url.pathname === "/v1/agent/people-tags")
         // Phase 01 P1c: the tags a teammate can put on a customer or company.
         return json(await tenant(env.connect, workspace, (db) => readPeopleTags(db, workspace, principal)));

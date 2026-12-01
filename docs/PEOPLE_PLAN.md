@@ -51,6 +51,19 @@ event-name registry, subscription types and flat segments.
 14. **The acceptance run is part of `npm run test:postgres`:** seeded on real PostgreSQL 17, its plan
     printed, failing over 500 ms.
 
+## Decisions for P3 (asked, 1 December 2026)
+
+15. **References are fields of the type,** as Intercom's: each names its target (contact, company,
+    conversation or another object type) and whether it holds one or many.
+16. **Records are written through the API only** (created or updated by your own id) and read in the
+    inbox; teammates don't edit them, so Relay never disagrees with the system they come from.
+17. **Segment and workflow rules on objects come later** (P4 or after).
+18. **Types and fields are archived, never deleted; a record can be deleted** through the API, and
+    the deletion is audited (which type and id, never its values).
+19. **Erasing a person deletes the records that refer to them** (taken without asking, as the
+    privacy-preserving reading: a record pointing at a person is about them), and the links to those
+    records; their own system stays the source.
+
 ## The steps
 
 - **P1a (merged, #122) — typed values for contacts** (`docs/PEOPLE_STEP1.md`): a value table apart from the
@@ -61,11 +74,11 @@ event-name registry, subscription types and flat segments.
   the messenger's signed claim, merges, webhooks and the portal's company visibility.
 - **P1c (merged, #124) — tags on people** (`docs/PEOPLE_STEP3.md`): tags on contacts and companies, in
   the same namespace as conversations', with `contact.tagged` and its siblings.
-- **P2a (merged, #125) — segments: groups, tags, companies** (`docs/PEOPLE_STEP4.md`). **P2b (done)
+- **P2a (merged, #125) — segments: groups, tags, companies** (`docs/PEOPLE_STEP4.md`). **P2b (merged, #126)
   — the acceptance run** (`docs/PEOPLE_STEP5.md`: the brief's segment in 58 ms). Together: nested and/or groups, tags, company filters on people
   (any one company matching), segments over companies; then 50,000 contacts, 5,000 companies, 20
   attributes and 2 million events, with the plan and timing of the brief's segment under 500 ms.
-- **P3 — custom objects:** object types with typed attributes, instances, references from contacts,
+- **P3 (done) — custom objects** (`docs/PEOPLE_STEP6.md`): object types with typed attributes, instances, references from contacts,
   companies and conversations, lookup by external id, in the API and the sidebar.
 - **P4 — the rest of the audit items:** blocked contacts, attribute write sources, the teammate
   attribute type, tags on articles and outbound messages, and the merge and isolation proofs the

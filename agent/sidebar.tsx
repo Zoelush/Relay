@@ -7,6 +7,7 @@ import { initials } from "./card";
 import { hueOf } from "./colour";
 import { CustomerCompanies, type CustomerCompany } from "./sidebar-companies";
 import { PersonTags, type PersonTag } from "./sidebar-tags";
+import { CustomerObjects, type ObjectRecords } from "./sidebar-objects";
 
 export type Attribute = {
   id: string;
@@ -39,6 +40,8 @@ export type Context = {
   participants: { role: string; name?: string }[];
   recent: { id: string; title: string; status: string; updatedAt: string }[];
   attributes: Attribute[];
+  /** P3: custom object records referring to the customer, their companies or this conversation. */
+  customObjects?: ObjectRecords[];
   canEditAttributes: boolean;
   tickets: TicketContext;
   sla?: SlaContext;
@@ -348,6 +351,7 @@ export function ContextSidebar({
       {customer && c.personalData && customer.companies && (
         <CustomerCompanies key={customer.id + ":" + (data?.receivedAt ?? 0)} contactId={customer.id} customerName={customer.name ?? ""} companies={customer.companies} onError={onError} />
       )}
+      {c.customObjects && <CustomerObjects types={c.customObjects} />}
       {c.sla && data && <SlaSection sla={c.sla} receivedAt={data.receivedAt} />}
       <TicketPanel
         conversationId={conversationId}

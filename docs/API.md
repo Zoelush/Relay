@@ -1473,6 +1473,90 @@ They're no longer in it; the company stays.
 
 **Returns:** `200`, object.
 
+## Custom objects
+
+### List object types
+
+`GET /custom_objects`
+
+Your object types (defined in Settings › Custom objects), with their fields and reference fields.
+
+**Scope:** `contacts.personal_data`.
+
+**Returns:** `200`, object.
+
+### List records
+
+`GET /custom_objects/{type}/records`
+
+A type's records, by id: all, the one with your id for it, or those referring to a contact (or one merged into it), a company or a conversation.
+
+**Scope:** `contacts.personal_data`.
+
+| Parameter | In | Type | Required | About |
+|---|---|---|---|---|
+| `type` | path | string | yes | The object type's key (`order`). up to 40 characters |
+| `external_id` | query | string | no | Only the record with your id for it. up to 200 characters |
+| `contact_id` | query | string | no | Only records referring to this contact. up to 100 characters |
+| `company_id` | query | string | no | Only records referring to this company. up to 100 characters |
+| `conversation_id` | query | string | no | Only records referring to this conversation. up to 100 characters |
+| `per_page` | query | integer | no | How many to return, 1 to 100. 1 to 100; default 20 |
+| `starting_after` | query | string | no | The cursor from the previous page's `pages.next`. up to 400 characters |
+
+**Returns:** `200`, object.
+
+### Create or update a record
+
+`POST /custom_objects/{type}/records`
+
+A record, by your `external_id` for it: created if its type has none, or updated if it has, so retries and syncs are safe. `attributes` are typed by the type's fields (`null` clears one). `references` set reference fields by name: a contact, company or conversation by Relay's id, another type's record by your id for it; a "one" field takes an id or null, a "many" field a list (replacing what it held). What isn't named is left as it is.
+
+**Scope:** `contacts.personal_data`.
+
+| Parameter | In | Type | Required | About |
+|---|---|---|---|---|
+| `type` | path | string | yes | The object type's key (`order`). up to 40 characters |
+
+**Body:**
+
+| Field | Type | Required | About |
+|---|---|---|---|
+| `external_id` | string | yes | Your id for the record. up to 200 characters |
+| `attributes` | object | no | Field values by name. |
+| `references` | object | no | Reference field values by name. |
+
+**Returns:** `200`, CustomObjectRecord.
+
+### Retrieve a record
+
+`GET /custom_objects/{type}/records/{id}`
+
+One record, with its fields and references.
+
+**Scope:** `contacts.personal_data`.
+
+| Parameter | In | Type | Required | About |
+|---|---|---|---|---|
+| `type` | path | string | yes | The object type's key (`order`). up to 40 characters |
+| `id` | path | string | yes | The record's id. up to 100 characters |
+
+**Returns:** `200`, CustomObjectRecord.
+
+### Delete a record
+
+`DELETE /custom_objects/{type}/records/{id}`
+
+The record goes, with its values and every reference to or from it. Recorded in the audit log (its type and your id for it, never its values).
+
+**Scope:** `contacts.personal_data`.
+
+| Parameter | In | Type | Required | About |
+|---|---|---|---|---|
+| `type` | path | string | yes | The object type's key (`order`). up to 40 characters |
+| `id` | path | string | yes | The record's id. up to 100 characters |
+
+**Returns:** `200`, object.
+
 ## Search fields
 
 ### Conversations
@@ -1909,3 +1993,28 @@ Your own facts about them: up to 50, each a string (up to 255), a number, a bool
 | `updated_at` | string (date-time) | no |  |
 | `role` | string | yes | The contact's role there (may be empty). |
 | `source` | string: `api`, `inbox`, `messenger`, `merge` | no | Who added them to it. |
+
+### CustomObjectType
+
+| Field | Type | Always present | About |
+|---|---|---|---|
+| `type` | string: `custom_object_type` | yes |  |
+| `key` | string | yes | Names the type in paths (`order`). |
+| `name` | string | yes |  |
+| `description` | string | no |  |
+| `archived` | boolean | no | An archived type's records are read, never written. |
+| `fields` | array of object | no |  |
+| `references` | array of object | no |  |
+
+### CustomObjectRecord
+
+| Field | Type | Always present | About |
+|---|---|---|---|
+| `type` | string: `custom_object` | yes |  |
+| `id` | string | yes |  |
+| `object_type` | string | yes | Its type's key. |
+| `external_id` | string | yes | Your id for it. |
+| `attributes` | CustomAttributes | no | Your own facts about them: up to 50, each a string (up to 255), a number, a boolean or null. |
+| `references` | object | no | Each reference field by name: `{type, id}` (and `external_id` for another type's record), a list of them for a "many" field, or null. |
+| `created_at` | string (date-time) | no |  |
+| `updated_at` | string (date-time) | no |  |

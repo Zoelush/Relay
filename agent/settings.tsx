@@ -18,6 +18,7 @@ import {
   Timer,
   Tag,
   SlidersHorizontal,
+  Boxes,
   Ticket,
   UserCog,
   ShieldCheck,
@@ -104,6 +105,7 @@ import { AiProvidersPage } from "./settings-ai-providers";
 import { WebhooksPage } from "./settings-webhooks";
 import { AppsPage, DirectoryPage } from "./settings-apps";
 import { AttributesPage, TagsPage, TicketTypesPage } from "./settings-data";
+import { CustomObjectsPage } from "./settings-objects";
 import { RolesPage, TeammatesPage } from "./settings-people";
 import { BrandsPage, MessengerPage, PortalPage } from "./settings-channels";
 import type { Directory } from "./timeline";
@@ -211,6 +213,13 @@ const PAGES: Page[] = [
     description:
       "Details teammates fill in on conversations, such as an order number.",
     icon: SlidersHorizontal,
+    group: "Helpdesk",
+  },
+  {
+    id: "custom-objects",
+    label: "Custom objects",
+    description: "Your own kinds of record, such as orders, with their fields.",
+    icon: Boxes,
     group: "Helpdesk",
   },
   {
@@ -873,6 +882,8 @@ export function Settings({
             <TagsPage menu={menu} page={current} onChanged={onDirectory} />
           ) : current.id === "attributes" ? (
             <AttributesPage menu={menu} page={current} />
+          ) : current.id === "custom-objects" ? (
+            <CustomObjectsPage menu={menu} page={current} />
           ) : current.id === "ticket-types" ? (
             <TicketTypesPage menu={menu} page={current} />
           ) : current.id === "macros" ? (

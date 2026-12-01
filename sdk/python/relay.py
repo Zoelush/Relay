@@ -558,3 +558,33 @@ class Relay:
     def untag_company(self, id, tag_id, *, idempotency_key=None):
         """Remove a tag from a company. Take a tag off the company (an archived one too)."""
         return self.request("DELETE", f"/companies/{_e(id)}/tags/{_e(tag_id)}", query=None, idempotency_key=idempotency_key)
+
+    def list_custom_object_types(self, *, idempotency_key=None):
+        """List object types. Your object types (defined in Settings › Custom objects), with their fields and reference fields."""
+        return self.request("GET", "/custom_objects", query=None, idempotency_key=idempotency_key)
+
+    def list_custom_object_records(self, type, *, external_id=None, contact_id=None, company_id=None, conversation_id=None, per_page=None, starting_after=None, idempotency_key=None):
+        """List records. A type's records, by id: all, the one with your id for it, or those referring to a contact (or one merged into it), a company or a conversation."""
+        return self.request("GET", f"/custom_objects/{_e(type)}/records", query={"external_id": external_id, "contact_id": contact_id, "company_id": company_id, "conversation_id": conversation_id, "per_page": per_page, "starting_after": starting_after}, idempotency_key=idempotency_key)
+
+    def iter_list_custom_object_records(self, type, *, external_id=None, contact_id=None, company_id=None, conversation_id=None, per_page=None):
+        """Every page of list_custom_object_records, item by item."""
+        after = None
+        while True:
+            page = self.list_custom_object_records(type, external_id=external_id, contact_id=contact_id, company_id=company_id, conversation_id=conversation_id, per_page=per_page, starting_after=after)
+            yield from page["data"]
+            after = page["pages"]["next"]
+            if not after:
+                return
+
+    def upsert_custom_object_record(self, type, body, *, idempotency_key=None):
+        """Create or update a record. A record, by your `external_id` for it: created if its type has none, or updated if it has, so retries and syncs are safe. `attributes` are typed by the type's fields (`null` clears one). `references` set reference fields by name: a contact, company or conversation by Relay's id, another type's record by your id for it; a "one" field takes an id or null, a "many" field a list (replacing what it held). What isn't named is left as it is."""
+        return self.request("POST", f"/custom_objects/{_e(type)}/records", query=None, body=body, idempotency_key=idempotency_key)
+
+    def get_custom_object_record(self, type, id, *, idempotency_key=None):
+        """Retrieve a record. One record, with its fields and references."""
+        return self.request("GET", f"/custom_objects/{_e(type)}/records/{_e(id)}", query=None, idempotency_key=idempotency_key)
+
+    def delete_custom_object_record(self, type, id, *, idempotency_key=None):
+        """Delete a record. The record goes, with its values and every reference to or from it. Recorded in the audit log (its type and your id for it, never its values)."""
+        return self.request("DELETE", f"/custom_objects/{_e(type)}/records/{_e(id)}", query=None, idempotency_key=idempotency_key)

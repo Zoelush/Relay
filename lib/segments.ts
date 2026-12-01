@@ -104,7 +104,7 @@ export const SEGMENT_FIELDS: Record<string, Field> = {
 export const fieldsFor = (target: SegmentTarget) => (target === "companies" ? COMPANY_FIELDS : SEGMENT_FIELDS);
 /** Rules on data that later phases own: refused, naming the phase (the workflows' rule). */
 const LATER: Record<string, string> = {
-  custom_object: "Custom objects arrive in phase 01 (P3).",
+  custom_object: "Rules on custom objects come later (after phase 01 P3).",
 };
 export const MAX_RULES = 20;
 /** Groups nest this deep at most, counting the definition itself. */

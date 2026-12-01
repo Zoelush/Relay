@@ -7,6 +7,7 @@ import { access, conversation } from "./conversations";
 import { resolveContact } from "./people";
 import { recordContactView } from "./audit";
 import { companiesOf } from "./companies";
+import { objectsForSidebar } from "./custom-objects";
 import { companyTagsOf, contactTagsOf } from "./people-tags";
 
 /** Recent conversations shown for the customer, besides the open one. */
@@ -131,7 +132,16 @@ export async function conversationContext(
     options: a.options ?? [],
     value: (c.attributes as Record<string, unknown>)[a.id] ?? null,
   }));
-  // TODO(phase 01 P3): custom object cards, once custom objects exist.
+  // P3: the custom object records that refer to the customer (or a contact merged into them), their
+  // companies, or this conversation — personal data, like the rest of the customer block.
+  const customObjects =
+    personal && contact
+      ? await objectsForSidebar(db, w, {
+          contacts: family,
+          companies: (await companiesOf(db, w, [contact.id]))[contact.id].map((m) => m.id),
+          conversationId: c.id,
+        })
+      : undefined;
   return {
     personalData: personal,
     customer: contact
@@ -175,6 +185,7 @@ export async function conversationContext(
     participants,
     recent,
     attributes,
+    ...(customObjects ? { customObjects } : {}),
     canEditAttributes: await can(db, w, principal, "conversations.manage"),
     tickets: await ticketContext(db, w, c),
     sla: await slaContext(db, w, c),

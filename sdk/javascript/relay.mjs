@@ -619,4 +619,39 @@ export class Relay {
   untagCompany(id, tagId, options = {}) {
     return this.request("DELETE", `/companies/${e(id)}/tags/${e(tagId)}`, { ...options });
   }
+
+  /** List object types. Your object types (defined in Settings › Custom objects), with their fields and reference fields. */
+  listCustomObjectTypes(options = {}) {
+    return this.request("GET", "/custom_objects", { ...options });
+  }
+
+  /** List records. A type's records, by id: all, the one with your id for it, or those referring to a contact (or one merged into it), a company or a conversation. */
+  listCustomObjectRecords(type, options = {}) {
+    return this.request("GET", `/custom_objects/${e(type)}/records`, { ...options });
+  }
+
+  /** Every page of listCustomObjectRecords, item by item. */
+  async *listCustomObjectRecordsAll(type, options = {}) {
+    let after;
+    do {
+      const page = await this.listCustomObjectRecords(type, { ...options, query: { ...options.query, ...(after ? { starting_after: after } : {}) } });
+      yield* page.data;
+      after = page.pages.next;
+    } while (after);
+  }
+
+  /** Create or update a record. A record, by your `external_id` for it: created if its type has none, or updated if it has, so retries and syncs are safe. `attributes` are typed by the type's fields (`null` clears one). `references` set reference fields by name: a contact, company or conversation by Relay's id, another type's record by your id for it; a "one" field takes an id or null, a "many" field a list (replacing what it held). What isn't named is left as it is. */
+  upsertCustomObjectRecord(type, body, options = {}) {
+    return this.request("POST", `/custom_objects/${e(type)}/records`, { ...options, body });
+  }
+
+  /** Retrieve a record. One record, with its fields and references. */
+  getCustomObjectRecord(type, id, options = {}) {
+    return this.request("GET", `/custom_objects/${e(type)}/records/${e(id)}`, { ...options });
+  }
+
+  /** Delete a record. The record goes, with its values and every reference to or from it. Recorded in the audit log (its type and your id for it, never its values). */
+  deleteCustomObjectRecord(type, id, options = {}) {
+    return this.request("DELETE", `/custom_objects/${e(type)}/records/${e(id)}`, { ...options });
+  }
 }

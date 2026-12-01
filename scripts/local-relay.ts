@@ -38,6 +38,7 @@ import { handleApi, type ApiEnvironment } from "../server/api";
 import { setContactAttributes } from "../server/contact-attributes";
 import { attachCompany, upsertCompany } from "../server/companies";
 import { tagCompany, tagContact } from "../server/people-tags";
+import { changeObjectTypes, typeByKey, upsertRecord } from "../server/custom-objects";
 import { notifyUninstalled } from "../server/canvas";
 import { RealtimeClient, fanOutSignal } from "../server/realtime";
 import { messengerAsset, portalAsset } from "../server/assets";
@@ -235,6 +236,8 @@ export async function startLocalRelay(
     voiceFlag?: boolean;
     /** Events, subscriptions and segments (phase 13 O1), on unless turned off. */
     segmentsFlag?: boolean;
+    /** Phase 01 P3: custom objects (on unless false). */
+    customObjectsFlag?: boolean;
     /** Development seed (phase 13 O1): people with attributes and events, subscription types, a segment. */
     examplePeople?: boolean;
     /** Outbound (phase 13 O2), on unless turned off. */
@@ -798,6 +801,11 @@ export async function startLocalRelay(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='segments_v1'",
         [w, options.segmentsFlag !== false],
       );
+      // Custom objects (phase 01, P3).
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='custom_objects_v1'",
+        [w, options.customObjectsFlag !== false],
+      );
       // Voice (phase 12, E9).
       await sql.query(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='channel_voice_v1'",
@@ -1178,6 +1186,19 @@ export async function startLocalRelay(
           ]);
       }
       await getIdentity(q, "demo", "anonymous", "lead-demo", { name: "Linus Lead", email: "linus@example.com" });
+      // P3: an Order type (status, total, placed) referring to its customer, and two of Ada's orders.
+      if (options.customObjectsFlag !== false) {
+        const made = (await changeObjectTypes(q, "demo", "local-owner", "seed-order-type", { action: "create_type", key: "order", name: "Order", description: "Orders from the shop" })).types;
+        const order = made.find((t) => t.key === "order")!;
+        await changeObjectTypes(q, "demo", "local-owner", "seed-order-status", { action: "add_field", typeId: order.id, name: "status", valueType: "options", options: ["placed", "shipped", "delivered", "refunded"] });
+        await changeObjectTypes(q, "demo", "local-owner", "seed-order-total", { action: "add_field", typeId: order.id, name: "total", valueType: "float" });
+        await changeObjectTypes(q, "demo", "local-owner", "seed-order-placed", { action: "add_field", typeId: order.id, name: "placed", valueType: "date" });
+        await changeObjectTypes(q, "demo", "local-owner", "seed-order-customer", { action: "add_reference", typeId: order.id, name: "customer", target: "contact", cardinality: "one" });
+        const type = await typeByKey(q, "demo", "order", true);
+        const ada = (await q.query<{ id: string }>("SELECT id FROM contacts WHERE workspace_id='demo' AND external_id='ada-demo'")).rows[0].id;
+        await upsertRecord(q, "demo", type, { external_id: "ORD-1042", attributes: { status: "shipped", total: 129.5, placed: new Date(Date.now() - 4 * day).toISOString() }, references: { customer: ada } });
+        await upsertRecord(q, "demo", type, { external_id: "ORD-0977", attributes: { status: "delivered", total: 48, placed: new Date(Date.now() - 30 * day).toISOString() }, references: { customer: ada } });
+      }
       await q.query(
         `INSERT INTO event_definitions(workspace_id,name,description,count,first_seen_at,last_seen_at)
          SELECT 'demo',name,'',count(*),min(occurred_at),max(occurred_at) FROM contact_events WHERE workspace_id='demo' GROUP BY name ON CONFLICT DO NOTHING`,
