@@ -121,7 +121,7 @@ it; segments compare it as text (the teammate's id) until the rules editor gets 
 - **P3 (merged, #127) — custom objects** (`docs/PEOPLE_STEP6.md`): object types with typed attributes, instances, references from contacts,
   companies and conversations, lookup by external id, in the API and the sidebar.
 - **P4a (merged, #128) — blocked contacts and the proofs** (`docs/PEOPLE_STEP7.md`), **P4b1 (merged, #129) — protections**
-  (`docs/PEOPLE_STEP8.md`), **P4b2 (merged, #130) — teammate attributes** (`docs/PEOPLE_STEP9.md`), **P4c (done) — tags on articles and outbound** (`docs/PEOPLE_STEP10.md`; decisions 20, 28 to 31). Together, the rest
+  (`docs/PEOPLE_STEP8.md`), **P4b2 (merged, #130) — teammate attributes** (`docs/PEOPLE_STEP9.md`), **P4c (merged, #131) — tags on articles and outbound** (`docs/PEOPLE_STEP10.md`; decisions 20, 28 to 31). Together, the rest
   of the audit items: blocked contacts, attribute write sources, the teammate
   attribute type, tags on articles and outbound messages, and the merge and isolation proofs the
   brief asks for.

@@ -44,7 +44,7 @@ cycle through `api.ts`). `test_baselines` holds the two version numbers the pair
 lives in the production workspace, so a promotion moves the mark in the same transaction as the
 change and is never mistaken for an edit made there.
 
-Phase 01 is being finished (`docs/PEOPLE_PLAN.md`). A contact's custom data is typed values in
+Phase 01 was finished in P1a to P4c (`docs/PEOPLE_PLAN.md`, all merged). A contact's custom data is typed values in
 `contact_attribute_values` (P1a, `docs/PEOPLE_STEP1.md`, migration 0107), written only by
 `server/contact-attributes.ts` (`setContactAttributes`, `replaceContactAttributes`,
 `mergeContactAttributes`) for every source — never write `contacts.profile`, which that writer keeps
@@ -384,8 +384,8 @@ of PostgreSQL behind `EmbeddingPort` and `VectorStorePort`; retrieval re-checks 
 so never filter by vector-store metadata alone. Content health's near-duplicate check
 (`server/knowledge-health.ts`) reads stored vectors back through `VectorStorePort.get`. Website sync fetches only public https addresses (`server/safe-fetch.ts`);
 tests reach their local test site through `sync.policy.allowHosts`, never set when deployed.
-Phases 01–03 are implemented locally but not complete
-or hosted; see `docs/STATUS.md`. Locally, `/agent?as=grace` signs in as a second
+Phases 01–03 are done locally but not hosted; see
+`docs/STATUS.md`. Locally, `/agent?as=grace` signs in as a second
 teammate.
 
 ## Known state
