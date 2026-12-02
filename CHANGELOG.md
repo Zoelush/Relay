@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased: The Intercom import, proven at scale, and the cutover runbook
+
+- **Tested on a whole workspace:** 100,000 conversations (908,000 parts), 25,000 people, 2,500
+  companies, 1,000 tickets, 300 articles and 50 macros imported in 34 minutes, every count verified.
+- **A step-by-step move:** `docs/CUTOVER.md` covers setting Relay up, a dry run, running both side
+  by side, the switch (messenger, email, help center) and rolling back, each step with how to check
+  it.
+- **Articles keep their formatting** when Intercom's images have no description: the file name
+  stands in, and the report says so.
+- **Details:** `docs/IMPORT_STEP5.md`.
+
 ## Unreleased: Import your help center and macros from Intercom
 
 - **Your help center, as it was:** collections and sections, and articles in every language,

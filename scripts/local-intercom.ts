@@ -99,7 +99,7 @@ const FILES: Record<string, { type: string; bytes: Uint8Array }> = {
   "fake.png": { type: "image/png", bytes: new TextEncoder().encode("not really a picture") },
   "huge.pdf": { type: "application/pdf", bytes: new TextEncoder().encode("%PDF-1.4\n") },
 };
-const fileOf = (name: string, filesize?: number) => ({ name, url: `/downloads/${name}`, content_type: FILES[name].type, filesize: filesize ?? FILES[name].bytes.length });
+export const fileOf = (name: string, filesize?: number) => ({ name, url: `/downloads/${name}`, content_type: FILES[name].type, filesize: filesize ?? FILES[name].bytes.length });
 export type StandInData = {
   app: { id_code: string; name: string };
   me: StandInAdmin;
@@ -343,6 +343,14 @@ const json = (res: ServerResponse, status: number, body: unknown, headers: Recor
   res.end(JSON.stringify(body));
 };
 
+/** Where an item is in its list, by id: built once per list, so a large workspace answers quickly (I3b). */
+const INDEXES = new WeakMap<object, Map<string, number>>();
+function indexOf<T extends { id: string }>(list: T[], id: string) {
+  let m = INDEXES.get(list);
+  if (!m || m.size !== list.length) INDEXES.set(list, (m = new Map(list.map((x, i) => [x.id, i]))));
+  return m.get(id) ?? -1;
+}
+
 export async function startIntercomStandIn(options: StandInOptions) {
   const { data } = options;
   const scrollPage = options.scrollPage ?? 50;
@@ -437,7 +445,7 @@ export async function startIntercomStandIn(options: StandInOptions) {
       const body = JSON.parse(Buffer.concat(chunks).toString() || "{}") as { pagination?: { per_page?: number; starting_after?: string } };
       const per = Math.min(150, Math.max(1, body.pagination?.per_page ?? 20));
       const after = body.pagination?.starting_after;
-      const start = after ? data.tickets.findIndex((t) => t.id === after) + 1 : 0;
+      const start = after ? indexOf(data.tickets, after) + 1 : 0;
       const page = data.tickets.slice(start, start + per);
       const more = start + per < data.tickets.length;
       return json(res, 200, { type: "ticket.list", tickets: page.map((t) => ({ type: "ticket", id: t.id })), total_count: data.tickets.length, pages: { type: "pages", ...(more ? { next: { starting_after: page.at(-1)!.id } } : {}) } });
@@ -495,7 +503,7 @@ export async function startIntercomStandIn(options: StandInOptions) {
       if (options.macrosForbidden) return json(res, 403, { type: "error.list", errors: [{ code: "api_plan_restricted" }] });
       const per = Math.min(150, Math.max(1, Number(url.searchParams.get("per_page") ?? 50)));
       const after = url.searchParams.get("starting_after");
-      const start = after ? data.macros.findIndex((m) => m.id === after) + 1 : 0;
+      const start = after ? indexOf(data.macros, after) + 1 : 0;
       const page = data.macros.slice(start, start + per);
       return json(res, 200, { type: "list", data: page.map((m) => ({ type: "macro", ...m })), pages: { type: "pages", per_page: per, next: start + per < data.macros.length ? { starting_after: page.at(-1)!.id } : null } });
     }
@@ -503,7 +511,7 @@ export async function startIntercomStandIn(options: StandInOptions) {
       return json(res, 200, { type: "list", data: data.conversationAttributes.map((a, i) => ({ type: "conversation_attribute", id: String(i + 1), name: a.name, data_type: a.data_type, archived: false, options: (a.options ?? []).map((label) => ({ id: label, label, archived: false })) })) });
     const ticket = /^\/tickets\/([^/]+)$/.exec(p);
     if (ticket) {
-      const t = data.tickets.find((x) => x.id === ticket[1]);
+      const t = data.tickets[indexOf(data.tickets, ticket[1])];
       if (!t) return json(res, 404, { type: "error.list", errors: [{ code: "not_found" }] });
       const out = ticketOut(t);
       out.ticket_parts.ticket_parts = out.ticket_parts.ticket_parts.map((x) => ({ ...x, attachments: absolute(req, x.attachments) }));
@@ -525,7 +533,7 @@ export async function startIntercomStandIn(options: StandInOptions) {
     if (p === "/contacts") {
       const per = Math.min(150, Math.max(1, Number(url.searchParams.get("per_page") ?? 10)));
       const after = url.searchParams.get("starting_after");
-      const start = after ? data.contacts.findIndex((c) => c.id === after) + 1 : 0;
+      const start = after ? indexOf(data.contacts, after) + 1 : 0;
       const page = data.contacts.slice(start, start + per);
       const more = start + per < data.contacts.length;
       return json(res, 200, {
@@ -537,7 +545,7 @@ export async function startIntercomStandIn(options: StandInOptions) {
     }
     const contactSub = /^\/contacts\/([^/]+)\/(tags|companies)$/.exec(p);
     if (contactSub) {
-      const c = data.contacts.find((x) => x.id === contactSub[1]);
+      const c = data.contacts[indexOf(data.contacts, contactSub[1])];
       if (!c) return json(res, 404, { type: "error.list", errors: [{ code: "not_found" }] });
       if (contactSub[2] === "tags") return json(res, 200, { type: "list", data: (c.tags ?? []).map((t) => ({ type: "tag", ...tagOf(t) })) });
       return json(res, 200, { type: "list", data: (c.companies ?? []).map((id) => companyOut(data.companies.find((x) => x.id === id)!)), pages: { type: "pages" } });
@@ -545,7 +553,7 @@ export async function startIntercomStandIn(options: StandInOptions) {
     if (p === "/conversations") {
       const per = Math.min(150, Math.max(1, Number(url.searchParams.get("per_page") ?? 20)));
       const after = url.searchParams.get("starting_after");
-      const start = after ? data.conversations.findIndex((c) => c.id === after) + 1 : 0;
+      const start = after ? indexOf(data.conversations, after) + 1 : 0;
       const page = data.conversations.slice(start, start + per);
       const more = start + per < data.conversations.length;
       return json(res, 200, {
@@ -557,7 +565,7 @@ export async function startIntercomStandIn(options: StandInOptions) {
     }
     const conversation = /^\/conversations\/([^/]+)$/.exec(p);
     if (conversation) {
-      const c = data.conversations.find((x) => x.id === conversation[1]);
+      const c = data.conversations[indexOf(data.conversations, conversation[1])];
       if (!c) return json(res, 404, { type: "error.list", errors: [{ code: "not_found" }] });
       return json(res, 200, {
         type: "conversation",

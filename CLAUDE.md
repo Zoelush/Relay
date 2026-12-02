@@ -104,7 +104,9 @@ imports. Tickets are written through `importConversation`/`importTicketOn` with 
 `linkImportedTicket` (`server/tickets.ts`); a converted conversation becomes its ticket, never a copy. Imported articles (I3a, `docs/IMPORT_STEP4.md`) are
 written by `importArticle`, help centers and collections by `importHelpCenter`/`importHelpNode`, macros by
 `importMacro`; Intercom's HTML becomes a document only through `htmlToDoc` (`server/import-html.ts`), which
-`normalizeDoc` checks. An imported help center is made switched off; turning it on is the cutover's.
+`normalizeDoc` checks. An imported help center is made switched off; turning it on is the cutover's. The cutover is `docs/CUTOVER.md`;
+`npm run import:acceptance` (I3b, `docs/IMPORT_STEP5.md`) imports 100,000 conversations into PostgreSQL 17 and must
+stay under an hour — rerun it when the import's write path changes.
 
 ## Build plan
 
