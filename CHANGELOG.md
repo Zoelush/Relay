@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased: Import from Intercom (people and companies)
+
+- **Connect Intercom** in Settings › Import from Intercom with an access token. It's checked,
+  sealed, and never shown again.
+- **Try it first:** a dry run reads everything and says what it would add, match, skip or flag,
+  without writing anything.
+- **Then import** teammates (matched by email), tags, customer and company attributes, companies
+  and people.
+  - Where you already have someone, Relay keeps your values and fills in what's missing.
+  - Every difference is listed.
+- **Safe to repeat:** nothing imported sends a message, starts a workflow or fires a webhook. A
+  second import skips what's already here, and a run can be paused, resumed or cancelled.
+- Off by default (`import_v1`). Conversations, tickets and the help center follow.
+  **Details:** `docs/IMPORT_STEP1.md`.
+
 ## Unreleased: Tags on articles and outbound messages
 
 - **One set of tags, more places:** tag articles, internal articles, chats and banners with the

@@ -87,6 +87,15 @@ Tags on articles, internal articles and outbound messages (P4c, `docs/PEOPLE_STE
 the item, never to a draft or version, so publishing never touches it. Other knowledge (snippets,
 files, synced pages) takes no tags. Phase 01's plan (`docs/PEOPLE_PLAN.md`) is complete with P4c.
 
+Phase 17's first part is the Intercom importer (`docs/IMPORT_PLAN.md`; I1 `docs/IMPORT_STEP1.md`,
+migration 0116, `import_v1`). Intercom is read only by `server/intercom.ts` (through `safeRequest`);
+tests and the local relay read the stand-in (`scripts/local-intercom.ts`), never a real Intercom. A run
+is the job `import.run`, one page per step written with its checkpoint, as the teammate who started it;
+`import_map` makes a second run write nothing. Imported writes go through the owning writers with no
+write source, and set nothing off: only `server/importer.ts` sets `relay.importing`, which stops
+webhooks in `webhook_emit` — a new side effect an import could cause is stopped where it starts, the same
+way. Reports hold Intercom ids, never names or emails.
+
 ## Build plan
 
 The product is being built in 18 phases, numbered 00–17. The full plan and

@@ -64,6 +64,9 @@ import { sampleForReview } from "../server/zoe-review";
 import { checkMonitors } from "../server/zoe-monitors";
 import { runConnectorTest } from "../server/connectors";
 import { runProviderTest } from "../server/ai-providers";
+import { runImport } from "../server/importer";
+import { seedStandIn, startIntercomStandIn } from "./local-intercom";
+import type { IntercomPolicy } from "../server/intercom";
 import { expireApprovals } from "../server/procedures";
 import { resumeDueWorkflows, resumeWorkflow, startWorkflows } from "../server/workflow-engine";
 import { changeWorkflow } from "../server/workflows";
@@ -194,6 +197,13 @@ export async function startLocalRelay(
      */
     aiProviders?: { policy?: FetchPolicy };
     aiProvidersFlag?: boolean;
+    /**
+     * Phase 17 I1: importing from Intercom (its page's flag, on). Tests pass their own stand-in;
+     * otherwise the local relay starts one with made-up data (token `local-intercom-token-00000000`),
+     * so nothing local ever reaches a real Intercom.
+     */
+    intercom?: IntercomPolicy;
+    importFlag?: boolean;
     /**
      * Invoices (phase 16 C10a): the page and issuing, on unless turned off. Payments are the
      * stand-in (no network, no money); tests pass their own prices, since the plan policy's are
@@ -428,6 +438,10 @@ export async function startLocalRelay(
     // Phase 16 C9d: workspaces' own AI providers, their keys sealed with the same local key.
     providers: { key: keys.connector, policy: options.aiProviders?.policy ?? {} },
   };
+  // Phase 17 I1: the importer reads the tests' stand-in, or one of its own (never a real Intercom).
+  const intercomStandIn = options.intercom ? null : await startIntercomStandIn({ token: "local-intercom-token-00000000", data: seedStandIn({ contacts: 60, companies: 8 }) });
+  const intercom: IntercomPolicy = options.intercom ?? { baseUrl: intercomStandIn!.baseUrl, policy: { allowHosts: [intercomStandIn!.host] } };
+  env.importer = { key: keys.connector, intercom };
   for (const w of ["demo", "other"])
     await tenant(db.connect, w, (sql) =>
       seedFoundation(sql, w, "local-owner", {
@@ -776,6 +790,11 @@ export async function startLocalRelay(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='security_v1'",
         [w, options.securityFlag !== false],
       );
+      // Phase 17 I1: importing from Intercom.
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='import_v1'",
+        [w, options.importFlag !== false],
+      );
       // Phase 16 C9d: the workspace's own AI providers.
       await sql.query(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='ai_providers_v1'",
@@ -1057,6 +1076,8 @@ export async function startLocalRelay(
   handlers["connector.test"] = (job) => runConnectorTest(db.connect, env.connectors!, job);
   // Phase 16 C9d: Save and test on Settings › AI providers.
   handlers["ai.provider.test"] = (job) => runProviderTest(db.connect, env.ai!.providers!, job);
+  // Phase 17 I1: a step of an import from Intercom (the stand-in's, locally).
+  handlers["import.run"] = (job) => runImport(db.connect, env.importer!, job);
   handlers["procedure.resume"] = (job) => runProcedureResume(db.connect, env.ai!, job);
   // Phase 11: workflows triggered, and waiting runs resumed.
   // W3: workflows call read connectors with the same key and fetch policy as Zoe.
@@ -1900,6 +1921,7 @@ export async function startLocalRelay(
         }),
       ]);
       await idp?.close();
+      await intercomStandIn?.close();
       while (requests.size || background.size)
         await Promise.allSettled([...requests, ...background]);
       await db.close();

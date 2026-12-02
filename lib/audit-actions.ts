@@ -83,6 +83,8 @@ export const TABLE_ACTIONS: Record<string, { noun: string; area: Area }> = {
   // Phase 01 P3: custom object types and their reference fields (their typed fields are attributes).
   object_type: { noun: "Object type", area: "Data" },
   object_reference: { noun: "Object reference field", area: "Data" },
+  // Phase 17 I1: the workspace's connection to Intercom, for importing (its token is never logged).
+  import_connection: { noun: "Intercom connection", area: "Data" },
   "contact.merge": { noun: "Contact", area: "Customer records" },
   audit_settings: { noun: "Audit log retention", area: "Security" },
   account: { noun: "Password sign-in", area: "Security" },
@@ -102,6 +104,9 @@ export const TABLE_ACTIONS: Record<string, { noun: string; area: Area }> = {
 
 /** Actions written by `recordAudit`: what isn't a row change. */
 export const EXPLICIT_ACTIONS = {
+  // Phase 17 I1: a dry run or an import from Intercom started, or stopped by a teammate.
+  "import.started": { label: "Import from Intercom started", area: "Data" },
+  "import.cancelled": { label: "Import from Intercom cancelled", area: "Data" },
   "contact.viewed": { label: "Customer record opened", area: "Customer records" },
   "conversation.part_deleted": { label: "Reply or note deleted", area: "Customer records" },
   "data.export_requested": { label: "Data export requested", area: "Data" },

@@ -331,6 +331,7 @@ import {
 } from "./attachments";
 import { readJob, enqueueJob } from "./jobs";
 import { changeProviders, readProviders, type ProviderEnvironment } from "./ai-providers";
+import { changeImport, readImport, type ImportEnvironment } from "./importer";
 import { changeBilling, readBilling, readInvoice, readInvoiceUnits, receivePaymentWebhook, type BillingEnvironment } from "./invoices";
 import { invoicePdf } from "./invoice-pdf";
 import { searchConversations } from "./search";
@@ -345,6 +346,8 @@ import {
 /** Phase 16 C9d: the key that seals workspaces' AI provider keys (the connector key), and how calls reach providers. */
 const providerEnvironment = (env: ApiEnvironment): ProviderEnvironment | undefined =>
   env.ai?.providers ?? (env.connectors ? { key: env.connectors.key } : undefined);
+/** Phase 17 I1: the importer's environment (the connector key seals the Intercom token). */
+const importEnvironment = (env: ApiEnvironment): ImportEnvironment | undefined => env.importer ?? (env.connectors ? { key: env.connectors.key } : undefined);
 /** Relay's own AI here: the answering model's name, or null when the deployment has none. */
 const relayAi = (env: ApiEnvironment) => ({ model: env.ai && env.ai.model.model !== "unavailable" ? env.ai.model.model : null });
 export interface ApiEnvironment {
@@ -389,6 +392,8 @@ export interface ApiEnvironment {
   voice?: VoiceEnvironment;
   /** Reporting (phase 14 R1): the analytical store, a separate database. */
   analytics?: AnalyticsStore;
+  /** Phase 17 I1: importing from Intercom (the connector key, and for tests the stand-in's address). */
+  importer?: ImportEnvironment;
   /** Single sign-on (phase 16 C4a): the fetch policy for identity providers (tests allow their loopback provider). */
   sso?: { policy?: FetchPolicy };
 }
@@ -1576,6 +1581,7 @@ export async function handleApi(
             "/v1/agent/usage",
             "/v1/agent/usage-units",
             "/v1/agent/ai-providers",
+            "/v1/agent/import",
             "/v1/agent/invoices",
             "/v1/agent/invoice",
             "/v1/agent/invoice-units",
@@ -1707,6 +1713,7 @@ export async function handleApi(
               "/v1/agent/workspaces",
               "/v1/agent/usage",
               "/v1/agent/ai-providers",
+            "/v1/agent/import",
               "/v1/agent/invoices",
               "/v1/agent/invitations",
               "/v1/agent/email-settings",
@@ -2159,6 +2166,9 @@ export async function handleApi(
         if (url.pathname === "/v1/agent/invoices")
           // Phase 16 C10a: billing details, adding a card (the provider's page; back with its session), paying an invoice now.
           return json(await tenant(env.connect, workspace, (db) => changeBilling(db, workspace, principal, p, env.billing ?? {}, client.origin)));
+        if (url.pathname === "/v1/agent/import")
+          // Phase 17 I1: the Intercom connection, and dry runs and imports started, paused, resumed or cancelled.
+          return json(await tenant(env.connect, workspace, (db) => changeImport(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p, importEnvironment(env))));
         if (url.pathname === "/v1/agent/ai-providers")
           // Phase 16 C9d: a provider's key and model saved (Save and test queues its test), tested, removed; the primary and fallback.
           return json(await tenant(env.connect, workspace, (db) => changeProviders(db, workspace, principal, p, providerEnvironment(env), relayAi(env))));
@@ -2957,6 +2967,8 @@ export async function handleApi(
         });
       }
       // Phase 16 C9d: the workspace's own AI providers (never their keys), and Relay's AI.
+      // Phase 17 I1: Settings › Import, the connection (never its token) and the latest runs.
+      if (url.pathname === "/v1/agent/import") return json(await tenant(env.connect, workspace, (db) => readImport(db, workspace, principal)));
       if (url.pathname === "/v1/agent/ai-providers") return json(await tenant(env.connect, workspace, (db) => readProviders(db, workspace, principal, relayAi(env))));
       // Phase 16 C8b: who occupies each seat, and this period's seats.
       if (url.pathname === "/v1/agent/seats") return json(await tenant(env.connect, workspace, (db) => readSeats(db, workspace, principal)));

@@ -152,6 +152,8 @@ export const ERASURE: Step[] = [
   del("contact_companies", "contact_id=ANY($2)"),
   // P1c: and their tags (the tags themselves stay).
   del("contact_tags", "contact_id=ANY($2)"),
+  // Phase 17 I1: the id map's line for them (which Intercom contact they were).
+  del("import_map", "object_type='contact' AND relay_id=ANY($2)"),
   // P3: the records that refer to them — their values, then (in one statement, so the set is read
   // once) every reference to or from those records, and the records; then references to their
   // conversations from records that stay.
@@ -208,7 +210,7 @@ export const NO_PERSONAL_DATA: Record<string, string> = {
       "email_settings", "event_definitions", "help_centers", "help_node_locales", "help_nodes", "help_placements", "help_redirects", "inbox_filter_sets",
       "inbox_view_folders", "inbox_views", "knowledge_chunk_vectors", "knowledge_chunks", "knowledge_duplicate_dismissals", "knowledge_duplicate_pairs",
       "knowledge_files", "knowledge_locales", "knowledge_records", "knowledge_revisions", "knowledge_search", "knowledge_source_pages", "knowledge_sources",
-      "macros", "messenger_drafts", "messenger_versions", "meta_pages", "outbound_messages", "article_tags", "outbound_message_tags", "outbound_settings", "outbound_versions", "portal_domains",
+      "macros", "messenger_drafts", "messenger_versions", "meta_pages", "outbound_messages", "article_tags", "outbound_message_tags", "import_connections", "import_runs", "import_admins", "outbound_settings", "outbound_versions", "portal_domains",
       "portal_settings", "role_capabilities", "roles", "security_settings", "segments", "sla_policies", "sms_accounts", "sms_numbers", "sms_prices",
       "sso_connections", "sso_domains", "sso_role_mappings", "subscription_types", "tags", "teams", "ticket_states", "ticket_transitions",
       "ticket_type_attributes", "ticket_types", "voice_agents", "voice_settings", "webhook_subscriptions", "whatsapp_numbers", "whatsapp_templates",

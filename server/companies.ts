@@ -9,6 +9,7 @@ import {
   companyAttributesJson,
   deleteCompanyAttributes,
   setCompanyAttributes,
+  type WriteSource,
 } from "./contact-attributes";
 
 /**
@@ -38,7 +39,7 @@ export type CompanyRow = {
   created_at: Date;
   updated_at: Date;
 };
-export type MembershipSource = "api" | "inbox" | "messenger" | "merge";
+export type MembershipSource = "api" | "inbox" | "messenger" | "merge" | "import";
 
 export const COMPANY_SELECT = `SELECT co.id,co.company_id,co.name,co.plan,co.seats,co.monthly_spend::text AS monthly_spend,co.website,
   ${companyAttributesJson("co")} AS custom_attributes,${companyTagsJson("co")} AS tags,
@@ -74,6 +75,13 @@ const refuse = (field: string, message: string): never => {
   throw new DomainError("INVALID_FIELD", message, 400, { field });
 };
 
+/**
+ * How custom data is written: as the API (protections apply; a new name is defined by its value),
+ * unless the caller is the workspace's own import (phase 17 I1), which passes no source and has
+ * defined its attributes first.
+ */
+export type CompanyWrite = { define: boolean; source?: WriteSource };
+const API_WRITE: CompanyWrite = { define: true, source: "api" };
 export type CompanyInput = {
   company_id?: unknown;
   name?: unknown;
@@ -155,7 +163,7 @@ export async function readCompany(db: Sql, w: string, id: string) {
  * safe). A new one needs a name. Custom data is typed by its definitions; a name the workspace
  * hasn't defined is defined by its first value.
  */
-export async function upsertCompany(db: Sql, w: string, input: CompanyInput) {
+export async function upsertCompany(db: Sql, w: string, input: CompanyInput, opts: CompanyWrite = API_WRITE) {
   const companyId = companyIdOf(input.company_id);
   const columns = columnsOf(input);
   const custom = customOf(input);
@@ -169,7 +177,7 @@ export async function upsertCompany(db: Sql, w: string, input: CompanyInput) {
     )
   ).rows[0];
   if (existing) {
-    await writeCompany(db, w, existing.id, columns, custom);
+    await writeCompany(db, w, existing.id, columns, custom, opts);
     return { id: existing.id, created: false };
   }
   if (!columns.name) refuse("name", "A new company needs a name.");
@@ -188,7 +196,7 @@ export async function upsertCompany(db: Sql, w: string, input: CompanyInput) {
     ],
   );
   if (Object.keys(custom).length)
-    await setCompanyAttributes(db, w, id, custom, { define: true, source: "api" });
+    await setCompanyAttributes(db, w, id, custom, opts);
   return { id, created: true };
 }
 
@@ -198,6 +206,7 @@ export async function updateCompany(
   w: string,
   id: string,
   input: CompanyInput,
+  opts: CompanyWrite = API_WRITE,
 ) {
   const found = (
     await db.query(
@@ -222,8 +231,9 @@ export async function updateCompany(
       id,
       { ...columnsOf(input), company_id: companyId },
       customOf(input),
+      opts,
     );
-  } else await writeCompany(db, w, id, columnsOf(input), customOf(input));
+  } else await writeCompany(db, w, id, columnsOf(input), customOf(input), opts);
 }
 
 async function writeCompany(
@@ -232,11 +242,12 @@ async function writeCompany(
   id: string,
   columns: Record<string, unknown>,
   custom: Record<string, unknown>,
+  opts: CompanyWrite,
 ) {
   const names = Object.keys(columns);
   if (!names.length && !Object.keys(custom).length) return;
   if (Object.keys(custom).length)
-    await setCompanyAttributes(db, w, id, custom, { define: true, source: "api" });
+    await setCompanyAttributes(db, w, id, custom, opts);
   // Every change bumps the version (the `company.updated` webhook), custom data included.
   await db.query(
     `UPDATE companies SET ${names.map((n, i) => `${n}=$${i + 3}`).join(",")}${names.length ? "," : ""}version=version+1,updated_at=now() WHERE workspace_id=$1 AND id=$2`,

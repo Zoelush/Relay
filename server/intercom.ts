@@ -1,0 +1,121 @@
+import { FetchRefused, safeRequest, type FetchPolicy } from "./safe-fetch";
+
+/**
+ * Intercom's REST API, read by the importer (docs/IMPORT_STEP1.md, phase 17 I1; decision 2). The
+ * only code that calls Intercom.
+ *
+ * - Every request goes through `safeRequest` (address checks, no redirects, a time limit and a size
+ *   cap), with the workspace's token and a pinned `Intercom-Version`.
+ * - Reads only: GET, except the few listings Intercom serves by POST (none yet).
+ * - A refusal for too many requests (429) waits as Intercom says (`Retry-After` or
+ *   `X-RateLimit-Reset`), up to `maxWaitMs`, then tries once more; past that it's `RateLimited`, and
+ *   the run picks up from its checkpoint later.
+ * - Failures are told by their status, never Intercom's text (which can echo data back).
+ *
+ * Tests and the local relay point `baseUrl` at the stand-in (`scripts/local-intercom.ts`) and allow
+ * its loopback host. Neither is ever set when deployed.
+ */
+export const INTERCOM_VERSION = "2.11";
+export type Region = "us" | "eu" | "au";
+const HOSTS: Record<Region, string> = { us: "https://api.intercom.io", eu: "https://api.eu.intercom.io", au: "https://api.au.intercom.io" };
+export type IntercomPolicy = { policy?: FetchPolicy; baseUrl?: string; maxWaitMs?: number };
+
+export class IntercomError extends Error {
+  constructor(
+    public code: "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "RATE_LIMITED" | "UNAVAILABLE" | "UNEXPECTED",
+    public status: number,
+    public retryAt?: number,
+  ) {
+    super(code);
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** When Intercom says to try again, as epoch milliseconds. */
+function retryAt(headers: Headers, now = Date.now()) {
+  const after = Number(headers.get("retry-after"));
+  if (Number.isFinite(after) && after > 0) return now + after * 1000;
+  const reset = Number(headers.get("x-ratelimit-reset"));
+  if (Number.isFinite(reset) && reset > 0) return reset * 1000;
+  return now + 10_000;
+}
+
+export type IntercomClient = { get: <T>(path: string, query?: Record<string, string | number | undefined>) => Promise<T> };
+
+export function intercomClient(token: string, region: Region, env: IntercomPolicy = {}): IntercomClient {
+  const base = env.baseUrl ?? HOSTS[region];
+  const maxWait = env.maxWaitMs ?? 15_000;
+  const once = async (url: string) => {
+    try {
+      return await safeRequest(
+        url,
+        env.policy ?? {},
+        { method: "GET", headers: { authorization: "Bearer " + token, accept: "application/json", "intercom-version": INTERCOM_VERSION } },
+        { maxBytes: 20 * 1024 * 1024, timeoutMs: 30_000 },
+      );
+    } catch (e) {
+      if (e instanceof FetchRefused) throw new IntercomError("UNAVAILABLE", 0);
+      throw e;
+    }
+  };
+  return {
+    async get<T>(path: string, query: Record<string, string | number | undefined> = {}) {
+      const url = new URL(base + path);
+      for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
+      let r = await once(url.toString());
+      if (r.status === 429) {
+        const at = retryAt(r.headers);
+        if (at - Date.now() > maxWait) throw new IntercomError("RATE_LIMITED", 429, at);
+        await sleep(Math.max(0, at - Date.now()));
+        r = await once(url.toString());
+        if (r.status === 429) throw new IntercomError("RATE_LIMITED", 429, retryAt(r.headers));
+      }
+      if (r.status === 401) throw new IntercomError("UNAUTHORIZED", 401);
+      if (r.status === 403) throw new IntercomError("FORBIDDEN", 403);
+      if (r.status === 404) throw new IntercomError("NOT_FOUND", 404);
+      if (r.status >= 500) throw new IntercomError("UNAVAILABLE", r.status);
+      if (r.status !== 200) throw new IntercomError("UNEXPECTED", r.status);
+      try {
+        return JSON.parse(r.body) as T;
+      } catch {
+        throw new IntercomError("UNEXPECTED", r.status);
+      }
+    },
+  };
+}
+
+/* ---- What the importer reads (the fields it uses; Intercom sends more) ------------------------ */
+export type IcList<T> = { type: string; data: T[] };
+export type IcPaged<T> = IcList<T> & { pages?: { next?: { starting_after?: string } | null } | null };
+export type IcScroll<T> = IcList<T> & { scroll_param?: string | null };
+export type IcMe = { id: string; email: string; name: string; app: { id_code: string; name: string } };
+export type IcAdmin = { id: string; type: string; name: string; email: string | null };
+export type IcTag = { id: string; name: string };
+export type IcDataAttribute = { name: string; full_name: string; data_type: string; options?: string[] | null; custom: boolean; archived?: boolean; model: string };
+export type IcRefList<T> = { data?: T[]; url?: string; has_more?: boolean; total_count?: number };
+export type IcContact = {
+  id: string;
+  role: string;
+  external_id: string | null;
+  email: string | null;
+  phone: string | null;
+  name: string | null;
+  created_at: number | null;
+  signed_up_at: number | null;
+  last_seen_at: number | null;
+  custom_attributes: Record<string, unknown> | null;
+  tags?: IcRefList<{ id: string }>;
+  companies?: IcRefList<{ id: string }>;
+};
+export type IcCompany = {
+  id: string;
+  company_id: string | null;
+  name: string | null;
+  plan?: { name?: string | null } | null;
+  monthly_spend?: number | null;
+  user_count?: number | null;
+  website?: string | null;
+  custom_attributes?: Record<string, unknown> | null;
+  tags?: { tags?: { id: string; name: string }[] } | null;
+};

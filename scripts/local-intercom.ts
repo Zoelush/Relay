@@ -1,0 +1,226 @@
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+
+/**
+ * A stand-in for Intercom's REST API (docs/IMPORT_STEP1.md, phase 17 I1), on loopback, for tests
+ * and the local relay. The importer never reaches a real Intercom workspace from either
+ * (decision 2). It serves the endpoints the importer reads, in Intercom's shapes and paging, from
+ * made-up data, and can refuse requests for rate limiting and fail on cue so resumption is tested.
+ */
+export type StandInAdmin = { id: string; name: string; email: string | null };
+export type StandInTag = { id: string; name: string };
+export type StandInAttribute = { model: "contact" | "company"; name: string; data_type: string; options?: string[]; custom: boolean; archived?: boolean };
+export type StandInCompany = {
+  id: string;
+  company_id: string | null;
+  name: string | null;
+  plan?: string | null;
+  monthly_spend?: number | null;
+  website?: string | null;
+  industry?: string | null;
+  size?: number | null;
+  custom_attributes?: Record<string, unknown>;
+  tags?: string[];
+};
+export type StandInContact = {
+  id: string;
+  role: "user" | "lead";
+  external_id: string | null;
+  email: string | null;
+  phone?: string | null;
+  name: string | null;
+  created_at?: number;
+  signed_up_at?: number | null;
+  last_seen_at?: number | null;
+  custom_attributes?: Record<string, unknown>;
+  tags?: string[];
+  companies?: string[];
+};
+export type StandInData = {
+  app: { id_code: string; name: string };
+  me: StandInAdmin;
+  admins: StandInAdmin[];
+  tags: StandInTag[];
+  attributes: StandInAttribute[];
+  companies: StandInCompany[];
+  contacts: StandInContact[];
+};
+export type StandInOptions = {
+  token: string;
+  data: StandInData;
+  /** Companies per scroll page (Intercom doesn't say; 50 here). */
+  scrollPage?: number;
+  /** Every nth request is refused with 429 and Retry-After (seconds). */
+  rateLimit?: { every: number; retryAfter: number };
+  /** Requests whose number (1-based) gets a 500, once each. */
+  failOn?: number[];
+};
+
+/** Made-up data of a given size, the same every time. */
+export function seedStandIn(n: { contacts: number; companies: number; tags?: number }): StandInData {
+  const tags = Array.from({ length: n.tags ?? 5 }, (_, i) => ({ id: `t${i + 1}`, name: ["VIP", "Churn risk", "Beta", "Enterprise", "Partner"][i] ?? `Tag ${i + 1}` }));
+  const companies: StandInCompany[] = Array.from({ length: n.companies }, (_, i) => ({
+    id: `co${i + 1}`,
+    company_id: `acme-${i + 1}`,
+    name: `Company ${i + 1}`,
+    plan: ["Starter", "Pro", "Enterprise"][i % 3],
+    monthly_spend: (i % 7) * 100,
+    website: `https://company${i + 1}.example`,
+    industry: ["Retail", "Software", "Finance"][i % 3],
+    size: 10 + i,
+    custom_attributes: { "Account tier": ["gold", "silver"][i % 2], renewal_date: 1767225600 + i * 86400 },
+    tags: i % 4 === 0 ? [tags[3].id] : [],
+  }));
+  const contacts: StandInContact[] = Array.from({ length: n.contacts }, (_, i) => {
+    const user = i % 5 !== 4;
+    return {
+      id: `c${i + 1}`,
+      role: user ? "user" : "lead",
+      external_id: user ? `user-${i + 1}` : null,
+      email: `person${i + 1}@example.test`,
+      phone: i % 3 === 0 ? `+4477009${String(i).padStart(5, "0")}` : null,
+      name: `Person ${i + 1}`,
+      created_at: 1700000000 + i * 3600,
+      signed_up_at: user ? 1700000000 + i * 3600 : null,
+      last_seen_at: 1760000000 + i * 60,
+      custom_attributes: { plan_name: ["free", "pro"][i % 2], "Seats used": i % 20, beta_user: i % 2 === 0 },
+      tags: [tags[i % tags.length].id, ...(i % 12 === 0 ? tags.slice(0, Math.min(tags.length, 12)).map((t) => t.id) : [])].filter((v, j, a) => a.indexOf(v) === j),
+      companies: n.companies ? [companies[i % n.companies].id] : [],
+    };
+  });
+  return {
+    app: { id_code: "abc123", name: "Example Co (Intercom)" },
+    me: { id: "a1", name: "Owner Admin", email: "owner@example.test" },
+    admins: [
+      { id: "a1", name: "Owner Admin", email: "owner@example.test" },
+      { id: "a2", name: "Former Agent", email: "former@example.test" },
+      { id: "a3", name: "Bot", email: null },
+    ],
+    tags,
+    attributes: [
+      { model: "contact", name: "plan_name", data_type: "string", options: ["free", "pro"], custom: true },
+      { model: "contact", name: "Seats used", data_type: "integer", custom: true },
+      { model: "contact", name: "beta_user", data_type: "boolean", custom: true },
+      { model: "contact", name: "old_field", data_type: "string", custom: true, archived: true },
+      { model: "contact", name: "email", data_type: "string", custom: false },
+      { model: "company", name: "Account tier", data_type: "string", custom: true },
+      { model: "company", name: "renewal_date", data_type: "date", custom: true },
+    ],
+    companies,
+    contacts,
+  };
+}
+
+const json = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => {
+  res.writeHead(status, { "content-type": "application/json", ...headers });
+  res.end(JSON.stringify(body));
+};
+
+export async function startIntercomStandIn(options: StandInOptions) {
+  const { data } = options;
+  const scrollPage = options.scrollPage ?? 50;
+  let requests = 0;
+  const failed = new Set<number>();
+  const scrolls = new Map<string, number>();
+  const tagOf = (id: string) => data.tags.find((t) => t.id === id)!;
+  const companyOut = (c: StandInCompany) => ({
+    type: "company",
+    id: c.id,
+    company_id: c.company_id,
+    name: c.name,
+    plan: c.plan ? { type: "plan", id: "p-" + c.plan, name: c.plan } : null,
+    monthly_spend: c.monthly_spend ?? null,
+    website: c.website ?? null,
+    industry: c.industry ?? null,
+    size: c.size ?? null,
+    custom_attributes: c.custom_attributes ?? {},
+    tags: { type: "tag.list", tags: (c.tags ?? []).map((t) => ({ type: "tag", ...tagOf(t) })) },
+  });
+  const contactOut = (c: StandInContact) => {
+    const ref = (ids: string[], kind: string) => ({ type: "list", data: ids.slice(0, 10).map((id) => ({ type: kind, id })), url: `/contacts/${c.id}/${kind === "tag" ? "tags" : "companies"}`, total_count: ids.length, has_more: ids.length > 10 });
+    return {
+      type: "contact",
+      id: c.id,
+      role: c.role,
+      external_id: c.external_id,
+      email: c.email,
+      phone: c.phone ?? null,
+      name: c.name,
+      created_at: c.created_at ?? null,
+      signed_up_at: c.signed_up_at ?? null,
+      last_seen_at: c.last_seen_at ?? null,
+      custom_attributes: c.custom_attributes ?? {},
+      tags: ref(c.tags ?? [], "tag"),
+      companies: ref(c.companies ?? [], "company"),
+    };
+  };
+  const handle = (req: IncomingMessage, res: ServerResponse) => {
+    requests += 1;
+    const n = requests;
+    if (req.headers.authorization !== "Bearer " + options.token) return json(res, 401, { type: "error.list", errors: [{ code: "unauthorized", message: "Access Token Invalid" }] });
+    if (options.failOn?.includes(n) && !failed.has(n)) {
+      failed.add(n);
+      return json(res, 500, { type: "error.list", errors: [{ code: "server_error" }] });
+    }
+    if (options.rateLimit && n % options.rateLimit.every === 0)
+      return json(res, 429, { type: "error.list", errors: [{ code: "rate_limit_exceeded" }] }, { "retry-after": String(options.rateLimit.retryAfter) });
+    const url = new URL(req.url ?? "/", "http://stand-in");
+    const p = url.pathname;
+    if (req.method !== "GET") return json(res, 405, {});
+    if (p === "/me") return json(res, 200, { type: "admin", ...data.me, app: { type: "app", ...data.app } });
+    if (p === "/admins") return json(res, 200, { type: "admin.list", admins: data.admins.map((a) => ({ type: "admin", ...a })) });
+    if (p === "/tags") return json(res, 200, { type: "list", data: data.tags.map((t) => ({ type: "tag", ...t })) });
+    if (p === "/data_attributes") {
+      const model = url.searchParams.get("model");
+      const archived = url.searchParams.get("include_archived") === "true";
+      return json(res, 200, {
+        type: "list",
+        data: data.attributes
+          .filter((a) => a.model === model && (archived || !a.archived))
+          .map((a) => ({ type: "data_attribute", model: a.model, name: a.name, full_name: a.custom ? "custom_attributes." + a.name : a.name, data_type: a.data_type, options: a.options ?? [], custom: a.custom, archived: !!a.archived })),
+      });
+    }
+    if (p === "/contacts") {
+      const per = Math.min(150, Math.max(1, Number(url.searchParams.get("per_page") ?? 10)));
+      const after = url.searchParams.get("starting_after");
+      const start = after ? data.contacts.findIndex((c) => c.id === after) + 1 : 0;
+      const page = data.contacts.slice(start, start + per);
+      const more = start + per < data.contacts.length;
+      return json(res, 200, {
+        type: "list",
+        data: page.map(contactOut),
+        total_count: data.contacts.length,
+        pages: { type: "pages", per_page: per, ...(more ? { next: { starting_after: page.at(-1)!.id } } : {}) },
+      });
+    }
+    const contactSub = /^\/contacts\/([^/]+)\/(tags|companies)$/.exec(p);
+    if (contactSub) {
+      const c = data.contacts.find((x) => x.id === contactSub[1]);
+      if (!c) return json(res, 404, { type: "error.list", errors: [{ code: "not_found" }] });
+      if (contactSub[2] === "tags") return json(res, 200, { type: "list", data: (c.tags ?? []).map((t) => ({ type: "tag", ...tagOf(t) })) });
+      return json(res, 200, { type: "list", data: (c.companies ?? []).map((id) => companyOut(data.companies.find((x) => x.id === id)!)), pages: { type: "pages" } });
+    }
+    if (p === "/companies/scroll") {
+      const param = url.searchParams.get("scroll_param");
+      let at = 0;
+      if (param) {
+        if (!scrolls.has(param)) return json(res, 404, { type: "error.list", errors: [{ code: "not_found", message: "scroll expired" }] });
+        at = scrolls.get(param)!;
+      }
+      const page = data.companies.slice(at, at + scrollPage);
+      const next = crypto.randomUUID();
+      scrolls.set(next, at + page.length);
+      return json(res, 200, { type: "list", data: page.map(companyOut), pages: null, total_count: null, scroll_param: next });
+    }
+    return json(res, 404, { type: "error.list", errors: [{ code: "not_found" }] });
+  };
+  const server = createServer(handle);
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address() as AddressInfo;
+  return {
+    baseUrl: `http://127.0.0.1:${port}`,
+    host: `127.0.0.1:${port}`,
+    requests: () => requests,
+    close: () => new Promise<void>((r) => server.close(() => r())),
+  };
+}

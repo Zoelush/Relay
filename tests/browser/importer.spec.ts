@@ -1,0 +1,54 @@
+import { test, expect } from "@playwright/test";
+import { startLocalRelay } from "../../scripts/local-relay";
+import { tenant } from "../../server/db";
+
+/**
+ * Importing from Intercom, I1 (docs/IMPORT_STEP1.md, phase 17), end to end against the local
+ * relay's own Intercom stand-in (made-up data: 60 people, 8 companies; never a real Intercom).
+ * Failure path: a wrong token is refused in words and nothing is connected. Happy path: connected,
+ * a dry run writes nothing, an import brings the people in, and the counts add up.
+ */
+let relay: Awaited<ReturnType<typeof startLocalRelay>>;
+test.use({ viewport: { width: 1440, height: 1000 } });
+test.beforeAll(async () => {
+  relay = await startLocalRelay({ apiPort: 9248, hostPort: 9249, inboxViews: true, aiAgent: false });
+});
+test.afterAll(async () => {
+  await relay?.close();
+});
+const people = async () => (await tenant(relay.db.connect, "demo", (db) => db.query<{ n: number }>("SELECT count(*)::int AS n FROM import_map WHERE object_type='contact'"))).rows[0].n;
+
+test("Intercom is connected, a dry run writes nothing, and an import brings the people across", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto(relay.hostOrigin + "/agent#settings/import");
+  const connect = page.getByRole("form", { name: "Connect Intercom" });
+  await expect(connect).toBeVisible({ timeout: 20000 });
+
+  // A wrong token: refused in words, nothing connected.
+  await connect.getByLabel("Access token").fill("not-the-right-token-at-all-0000");
+  await connect.getByRole("button", { name: "Connect" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Intercom refused the token (401). Connect again with a working access token.");
+  await expect(connect).toBeVisible();
+
+  // The right one.
+  await connect.getByLabel("Where your Intercom workspace is hosted").selectOption("eu");
+  await connect.getByLabel("Access token").fill("local-intercom-token-00000000");
+  await connect.getByRole("button", { name: "Connect" }).click();
+  await expect(page.getByText(/Connected to Example Co \(Intercom\) \(Europe\) as owner@example\.test, with the token ending 0000/)).toBeVisible();
+
+  // A dry run: counted, nothing written.
+  await page.getByRole("button", { name: "Start a dry run" }).click();
+  const dry = page.getByRole("region", { name: "Dry run · Finished" });
+  await expect(dry).toBeVisible({ timeout: 60000 });
+  await expect(dry.getByRole("row", { name: /^People/ })).toContainText("60");
+  await expect(dry.getByRole("status")).toHaveText("Everything read is accounted for.");
+  expect(await people()).toBe(0);
+
+  // The import.
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  const done = page.getByRole("region", { name: "Import · Finished" });
+  await expect(done).toBeVisible({ timeout: 60000 });
+  await expect(done.getByRole("row", { name: /^Companies/ })).toContainText("8");
+  await expect(done.getByRole("status")).toHaveText("Everything read is accounted for.");
+  expect(await people()).toBe(60);
+});
