@@ -161,6 +161,31 @@ export async function saveTag(
   return { id };
 }
 
+/**
+ * Phase 17 I1 (docs/IMPORT_STEP1.md): a tag the importer makes, named as Intercom names it (up to
+ * 60 characters). The importer has already checked who's running it; a name taken by another
+ * case is the caller's to match first.
+ */
+export async function importTag(db: Sql, w: string, name: string) {
+  const n = name.trim().replace(/\s+/g, " ").slice(0, 60) || "Imported tag";
+  const id = await newId(db, w, "tags", n);
+  await db.query("INSERT INTO tags(workspace_id,id,name) VALUES($1,$2,$3)", [w, id, n]);
+  return { id, name: n };
+}
+/** Phase 17 I1: a customer's or company's attribute the importer defines, typed as Intercom's is. */
+export async function importAttribute(db: Sql, w: string, owner: "contact" | "company", name: string, valueType: ValueType, options: string[] | null) {
+  const id = await newId(db, w, "attribute_definitions", name);
+  await db.query("INSERT INTO attribute_definitions(workspace_id,id,name,owner_type,value_type,options) VALUES($1,$2,$3,$4,$5,$6)", [
+    w,
+    id,
+    name,
+    owner,
+    valueType,
+    options === null ? null : JSON.stringify(options),
+  ]);
+  return id;
+}
+
 export async function listAttributes(db: Sql, w: string, principal: string) {
   await authorize(db, w, principal, "workspace.manage");
   await requireSettings(db, w);

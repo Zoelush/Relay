@@ -11,7 +11,7 @@ import { resolveContact } from "./people";
  * away). This module is the only writer of `contact_tags` and `company_tags`; a test fails on
  * another.
  */
-export type TagSource = "api" | "inbox" | "merge";
+export type TagSource = "api" | "inbox" | "merge" | "import";
 export type PersonTag = { id: string; name: string; archived: boolean };
 
 

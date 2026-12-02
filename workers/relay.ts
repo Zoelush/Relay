@@ -90,6 +90,7 @@ import {
 } from "../server/knowledge-health";
 import { runAiReply, runProcedureResume, type AiEnvironment } from "../server/ai-agent";
 import { runProviderTest } from "../server/ai-providers";
+import { runImport } from "../server/importer";
 import { failingModels } from "../server/ai-adapters";
 import {
   claudeAnswerModel,
@@ -718,6 +719,9 @@ const relayWorker = {
     if (runtime.connectors)
       handlers["ai.provider.test"] = (job) =>
         runProviderTest(runtime.connect, { key: runtime.connectors!.key }, job);
+    // Phase 17 I1: a step of an import from Intercom, its token sealed with the same key.
+    if (runtime.connectors)
+      handlers["import.run"] = (job) => runImport(runtime.connect, { key: runtime.connectors!.key }, job);
     // Content health's near-duplicate check (phase 07, C2b) reads the same vector store.
     if (runtime.knowledgeIndex)
       handlers["knowledge.duplicates"] = (job) =>

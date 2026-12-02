@@ -1,0 +1,76 @@
+# Phase 17, part one: the Intercom importer
+
+Phase 17 (`docs/BUILD_PHASES.md`) has four parts: scale and degradation, observability and
+restore, migration importers, and the launch checklist. The cut list says to build the Intercom
+importer "no matter what", so it goes first. The other three parts wait until they're asked for.
+
+The goal: a team leaving Intercom brings its history without rewriting anything. That covers
+people, companies, tags, attributes, conversations with every part, attachments, notes, tickets,
+the help center and macros. The run is resumable and idempotent, checked first with a dry run,
+and verified afterwards.
+
+## Decisions (asked, 2 December 2026)
+
+1. **Scope now: the importer only.** Scale and degradation, observability and restore, and the
+   launch checklist wait until asked.
+2. **Relay reads Intercom's REST API** with an access token the workspace gives it.
+   - The token is sealed and never returned.
+   - Calls go through `safeRequest`, aware of Intercom's rate limits, with progress shown.
+   - Tests and local runs use a stand-in of Intercom's API seeded with made-up data, never a real
+     Intercom workspace. Relay's own live Intercom account is never touched.
+3. **Hosting-dependent work is local now, hosted later:** what can run and be measured locally is
+   built; anything needing provisioned infrastructure gets a runbook and a named TODO.
+4. **The 100,000-conversation acceptance run is its own script** (`npm run import:acceptance`, on a
+   throwaway PostgreSQL 17, timed in the step doc), outside `npm test` and `npm run test:postgres`.
+5. **Intercom's admins:**
+   - An admin whose email matches a Relay teammate becomes that teammate.
+   - Anyone else stays as a named former author on their old replies and notes. They get no
+     account and no seat, and can't be assigned anything.
+6. **Imported history sets off nothing:**
+   - No messages, notifications, webhooks, workflows, Zoe, SLA clocks, outbound or routing.
+   - It does reach the analytical store, so reports show the history.
+7. **Existing people and companies are matched, and gaps filled:**
+   - A person is matched by external id, then by a verified email; a company by its company id.
+   - Attributes Relay hasn't got are filled in; Relay's own values are kept.
+   - The dry run lists every match and conflict first.
+8. **Three steps**, one pull request each (below).
+
+## Shape (common to the steps)
+
+- **A run is a background job,** resumable from a checkpoint (each object type's cursor), with a
+  status the Settings page reads. It's started, paused, resumed or cancelled by someone with
+  `workspace.manage`. Running it twice duplicates nothing.
+- **The id map:** each imported thing records Intercom's id beside Relay's, unique per workspace,
+  object type and Intercom id. That's what makes a second run a no-op, and what lets a customer
+  reconcile old links, exports and reports.
+- **A dry run** reads everything and writes only its report: what would be created, matched,
+  skipped or conflicted, by object type, with examples. A real run ends with a verification
+  report: counts read against counts written, by type, with every discrepancy listed.
+- **Imported writes go through the owning modules' writers** (people, companies, tags,
+  attributes, conversations, knowledge), passing that they're imported, so the guard rails that
+  exist hold. Side effects are stopped where they start (decision 6), never patched afterwards.
+- **Registries:** every new table goes into erasure (the id map names people, so an erased person's
+  rows go), test-copy and audit, as any new table does.
+
+## The steps
+
+- **I1 (done) — the foundation, then people** (`docs/IMPORT_STEP1.md`):
+  - the connection (token checked against Intercom's `/me`, sealed);
+  - runs as resumable jobs, the id map, and the dry-run and verification reports;
+  - the local Intercom stand-in;
+  - then admins to teammates (decision 5), tags, data attribute definitions, contacts with their
+    attributes and tags, and companies with theirs and their people;
+  - the Settings page (connect, dry run, import, and each run's counts), moved forward from I3.
+- **I2 — conversations and tickets:**
+  - conversations with every part, kept with their original times and authors;
+  - notes, conversation tags and attributes, state and assignee;
+  - attachments re-hosted in Relay's storage;
+  - tickets with their types and states;
+  - all without side effects (decision 6), and projected for reports.
+- **I3 — the help center, macros, and the finish:**
+  - help center collections and articles across locales, and macros (as far as Intercom's API
+    exposes them);
+  - progress and verification in Settings;
+  - the cutover runbook (dual running, moving the messenger snippet, forwarding the support
+    address, rolling back);
+  - the 100,000-conversation acceptance run, timed.

@@ -59,6 +59,7 @@ import {
   Gauge,
   BrainCircuit,
   ChevronDown,
+  Import,
 } from "lucide-react";
 import { api } from "./api";
 import { hueOf, type Hue } from "./colour";
@@ -102,6 +103,7 @@ import { UsagePage } from "./settings-usage";
 import { InvoicesPage } from "./settings-invoices";
 import { PromoteCard, TestWorkspaceCard } from "./settings-test-workspace";
 import { AiProvidersPage } from "./settings-ai-providers";
+import { ImportPage } from "./settings-import";
 import { WebhooksPage } from "./settings-webhooks";
 import { AppsPage, DirectoryPage } from "./settings-apps";
 import { AttributesPage, TagsPage, TicketTypesPage } from "./settings-data";
@@ -175,6 +177,14 @@ const PAGES: Page[] = [
     label: "Roles & permissions",
     description: "What each role lets a teammate do, and roles of your own.",
     icon: ShieldCheck,
+    group: "Workspace",
+  },
+  {
+    // Phase 17 I1: importing from Intercom (docs/IMPORT_STEP1.md).
+    id: "import",
+    label: "Import from Intercom",
+    description: "Bring your people, companies, tags and attributes across, with a dry run first.",
+    icon: Import,
     group: "Workspace",
   },
   {
@@ -858,6 +868,8 @@ export function Settings({
             <InvoicesPage menu={menu} page={current} />
           ) : current.id === "ai-providers" ? (
             <AiProvidersPage menu={menu} page={current} />
+          ) : current.id === "import" ? (
+            <ImportPage menu={menu} page={current} />
           ) : current.id === "outbound" ? (
             <OutboundPage menu={menu} page={current} />
           ) : current.id === "events" ? (

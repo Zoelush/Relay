@@ -113,7 +113,7 @@ const PAIR = "the production workspace's record of the pair, kept and read only 
 export const NOT_COPIED: Record<string, string> = {
   ...Object.fromEntries(
     [
-      "contacts", "contact_changes", "contact_attribute_values", "companies", "company_attribute_values", "contact_companies", "contact_tags", "company_tags", "object_records", "object_record_values", "object_record_links", "contact_emails", "contact_phones", "contact_events", "contact_merges",
+      "import_map", "contacts", "contact_changes", "contact_attribute_values", "companies", "company_attribute_values", "contact_companies", "contact_tags", "company_tags", "object_records", "object_record_values", "object_record_links", "contact_emails", "contact_phones", "contact_events", "contact_merges",
       "contact_subscriptions", "contact_subscription_changes", "identities", "identity_addresses",
       "identity_contact_mappings", "conversations", "conversation_parts", "conversation_part_images",
       "conversation_part_delivery_events", "conversation_participants", "conversation_reads", "conversation_tags",
@@ -130,7 +130,7 @@ export const NOT_COPIED: Record<string, string> = {
       "jobs", "job_events", "outbox", "idempotency_receipts", "inbox_counters", "inbox_filter_sets",
       "inbox_filter_members", "inbox_projection_dirty", "inbox_views", "inbox_view_folders",
       "inbox_view_memberships", "ticket_counters", "workflow_runs", "workflow_run_steps", "workflow_ticks",
-      "workflow_alerts", "outbound_messages", "outbound_message_tags", "outbound_versions", "outbound_entries", "outbound_occurrences",
+      "workflow_alerts", "outbound_messages", "outbound_message_tags", "outbound_versions", "import_runs", "import_admins", "outbound_entries", "outbound_occurrences",
       "outbound_contact_locks", "bulk_operations", "bulk_items", "knowledge_index_dirty",
       "knowledge_index_generations", "knowledge_chunks", "knowledge_chunk_vectors", "knowledge_search",
       "knowledge_revisions", "knowledge_duplicate_runs", "knowledge_duplicate_pairs",
@@ -161,7 +161,7 @@ export const NOT_COPIED: Record<string, string> = {
   ),
   ...Object.fromEntries(
     [
-      "ai_providers", "ai_connector_secrets", "ai_connector_tokens", "ai_connector_oauth_states", "api_tokens",
+      "ai_providers", "ai_connector_secrets", "ai_connector_tokens", "ai_connector_oauth_states", "api_tokens", "import_connections",
       "oauth_apps", "oauth_codes", "oauth_grants", "oauth_refresh_tokens", "identity_keys", "webhook_subscriptions",
     ].map((t) => [t, SECRET]),
   ),

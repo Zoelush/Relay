@@ -2433,3 +2433,14 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-inline-value.empty { color:var(--pg-muted); }
 .pg-inline-edit { display:flex; gap:4px; }
 .pg-inline-edit input, .pg-inline-edit select { min-width:0; width:100%; padding:2px 6px; border:1px solid var(--pg-input-border); border-radius:6px; background:var(--pg-surface); color:var(--pg-text); font-size:12px; }
+
+/* Phase 17 I1: Settings › Import from Intercom, its runs and their counts. */
+.pg-import-connection p { margin:0 0 10px; }
+.pg-import-run { padding:12px 0; border-top:1px solid var(--pg-border); }
+.pg-import-run:first-child { border-top:0; padding-top:0; }
+.pg-import-run h3 { margin:0; font-size:14px; }
+.pg-import-run details { margin:8px 0; font-size:13px; }
+.pg-import-counts { width:100%; margin:8px 0; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+.pg-import-counts th, .pg-import-counts td { padding:4px 8px; border-bottom:1px solid var(--pg-border); text-align:right; }
+.pg-import-counts th:first-child, .pg-import-counts thead th:first-child { text-align:left; }
+.pg-import-counts thead th { color:var(--pg-muted); font-weight:500; }
