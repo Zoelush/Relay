@@ -74,6 +74,16 @@ and verified afterwards.
 20. **I3 is two steps:** I3a the help center (collections, articles in every language, images,
     redirects) and macros; I3b the cutover runbook and the timed 100,000-conversation acceptance run.
 
+## Decisions for I3b (asked, 2 December 2026)
+
+21. **The acceptance run imports a whole made-up workspace:** 100,000 conversations (6 parts on
+    average, some with hundreds), 25,000 people, 2,500 companies, 1,000 tickets, 300 articles in two
+    languages, 50 macros, and small files on 1% of conversations.
+22. **Under an hour on this Mac:** each stage is measured; if the run takes longer, the slow parts
+    are sped up before it's done. The timings go in the step doc.
+23. **The cutover runbook is a document,** `docs/CUTOVER.md`: before, dual running, the switch, after,
+    and rolling back, each step with how to check it.
+
 ## Shape (common to the steps)
 
 - **A run is a background job,** resumable from a checkpoint (each object type's cursor), with a
@@ -106,7 +116,7 @@ and verified afterwards.
   - attachments re-hosted in Relay's storage;
   - tickets with their types and states;
   - all without side effects (decision 6), and projected for reports.
-- **I3a (done) and I3b — the help center and macros, then the finish** (decision 20; I3a `docs/IMPORT_STEP4.md`):
+- **I3a (merged, #136) and I3b (done) — the help center and macros, then the finish** (decision 20; I3a `docs/IMPORT_STEP4.md`, I3b `docs/IMPORT_STEP5.md` and `docs/CUTOVER.md`):
   - help center collections and articles across locales, and macros (as far as Intercom's API
     exposes them);
   - progress and verification in Settings;

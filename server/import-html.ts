@@ -200,7 +200,18 @@ export function htmlToDoc(html: string | null | undefined, options: Options = {}
     }
     if (t === "img") {
       const id = options.images?.get(n.attrs.src ?? "");
-      if (id && options.article) return [{ type: "image", attrs: { attachmentId: id, ...(n.attrs.alt ? { alt: n.attrs.alt.slice(0, 200) } : {}) } } as RichBlock];
+      if (id && options.article) {
+        // Relay's articles describe every image; Intercom's often don't. Its file name stands in, said so.
+        let alt = (n.attrs.alt ?? "").trim().slice(0, 200);
+        if (!alt) {
+          drop("an image's description (its file name stands in)");
+          try {
+            alt = decodeURIComponent(new URL(n.attrs.src ?? "", "https://x.invalid").pathname.split("/").pop() ?? "").replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").trim().slice(0, 200);
+          } catch {}
+          alt ||= "Image";
+        }
+        return [{ type: "image", attrs: { attachmentId: id, alt } } as RichBlock];
+      }
       drop("an image that couldn't be brought across");
       return [];
     }

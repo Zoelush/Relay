@@ -29,6 +29,11 @@ test("htmlToDoc: Intercom's HTML as Relay's documents, what couldn't be kept nam
   assert.ok(JSON.stringify(macro.doc).includes('"contact.first_name"') && JSON.stringify(macro.doc).includes('"brand.name"'));
   assert.deepEqual(macro.dropped, ["the placeholder plan"]);
   assert.equal(htmlToDoc("  <p> </p> ").doc, null, "nothing to keep");
+  // An image with no description (Intercom's usually have none) keeps the article's formatting, its file name standing in.
+  const pictured = htmlToDoc(`<h2>Steps</h2><img src="https://cdn.test/a/settings-page.png">`, { article: true, images: new Map([["https://cdn.test/a/settings-page.png", "11111111-1111-4111-8111-111111111111"]]) });
+  assert.deepEqual(pictured.doc!.content.map((b) => b.type), ["heading", "image"]);
+  assert.equal((pictured.doc!.content[1] as { attrs: { alt: string } }).attrs.alt, "settings page");
+  assert.deepEqual(pictured.dropped, ["an image's description (its file name stands in)"]);
 });
 
 test("imported help centers, collections, articles and macros: as they were, images re-hosted, old links redirected; per workspace", async () => {
