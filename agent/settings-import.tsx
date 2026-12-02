@@ -36,8 +36,11 @@ const KINDS: [string, string][] = [
   ["company_attribute", "Company attributes"],
   ["company", "Companies"],
   ["contact", "People"],
+  // Phase 17 I2a.
+  ["conversation", "Conversations"],
+  ["part", "Messages, notes and changes"],
 ];
-const STAGES: Record<string, string> = { admins: "teammates", tags: "tags", attributes: "attributes", companies: "companies", contacts: "people", done: "finishing" };
+const STAGES: Record<string, string> = { admins: "teammates", tags: "tags", attributes: "attributes", companies: "companies", contacts: "people", conversations: "conversations", done: "finishing" };
 const STATUS: Record<Run["status"], string> = { running: "Running", paused: "Paused", cancelled: "Cancelled", failed: "Failed", succeeded: "Finished" };
 const REGIONS = { us: "United States", eu: "Europe", au: "Australia" } as const;
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -190,7 +193,7 @@ export function ImportPage({ menu, page }: { menu: MenuState; page: Page }) {
       )}
       <Card
         title="Intercom"
-        description="Bring your people, companies, tags and attributes from Intercom. Conversations, tickets and your help center follow in later steps. Nothing imported sends a message or sets off a workflow, and a second import skips what's already here."
+        description="Bring your people, companies, tags, attributes and conversations from Intercom, each conversation with its replies and notes at their original times. Attachments, tickets and your help center follow in later steps. Nothing imported sends a message or sets off a workflow, and a second import skips what's already here."
       >
         {data && !c && (
           <form

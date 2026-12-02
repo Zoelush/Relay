@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: Import conversations from Intercom
+
+- **Your history, as it happened:** each conversation comes with every message, reply and note, at
+  its original time and by its original author. Teammates who've left and Intercom's bots show by
+  name.
+- **Ready to carry on:**
+  - Open and snoozed conversations stay that way, with the same teammate where they're in Relay.
+  - Email conversations stay email.
+  - Each is marked *Imported from Intercom*.
+- **Quiet and counted:** nothing imported sends a message, starts Zoe, a workflow or an SLA clock.
+  Reports include your history.
+- **Details:** `docs/IMPORT_STEP2.md`.
+
 ## Unreleased: Import from Intercom (people and companies)
 
 - **Connect Intercom** in Settings › Import from Intercom with an access token. It's checked,

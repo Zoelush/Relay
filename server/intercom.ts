@@ -119,3 +119,30 @@ export type IcCompany = {
   custom_attributes?: Record<string, unknown> | null;
   tags?: { tags?: { id: string; name: string }[] } | null;
 };
+/** Phase 17 I2a: a conversation, retrieved with `display_as=plaintext`. */
+export type IcAuthor = { type: string; id: string | number | null; name?: string | null; email?: string | null };
+export type IcAttachment = { name?: string | null; url?: string | null; content_type?: string | null; filesize?: number | null };
+export type IcPart = {
+  id: string;
+  part_type: string;
+  body: string | null;
+  created_at: number;
+  author: IcAuthor | null;
+  assigned_to?: { type: string; id: string | number | null } | null;
+  attachments?: IcAttachment[] | null;
+};
+export type IcConversation = {
+  id: string;
+  created_at: number;
+  updated_at: number;
+  title?: string | null;
+  state: string;
+  snoozed_until?: number | null;
+  admin_assignee_id?: string | number | null;
+  priority?: string | null;
+  source: { type: string; subject?: string | null; body?: string | null; author: IcAuthor | null; attachments?: IcAttachment[] | null; delivered_as?: string | null };
+  contacts?: { contacts?: { id: string }[] } | null;
+  tags?: { tags?: { id: string }[] } | null;
+  conversation_rating?: { rating?: number | null; remark?: string | null; created_at?: number | null } | null;
+  conversation_parts?: { conversation_parts?: IcPart[]; total_count?: number } | null;
+};

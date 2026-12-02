@@ -94,7 +94,11 @@ is the job `import.run`, one page per step written with its checkpoint, as the t
 `import_map` makes a second run write nothing. Imported writes go through the owning writers with no
 write source, and set nothing off: only `server/importer.ts` sets `relay.importing`, which stops
 webhooks in `webhook_emit` — a new side effect an import could cause is stopped where it starts, the same
-way. Reports hold Intercom ids, never names or emails.
+way. Reports hold Intercom ids, never names or emails. Imported conversations (I2a, `docs/IMPORT_STEP2.md`,
+migration 0117) are written only by `importConversation`, whose parts go through `append` with their
+original time and the `imported` flag (no link checks, workflow trigger or delivery); a new side effect
+of `append` must skip imported parts too. Reporting's projection is told the imported conversations by id,
+since their times are behind its watermark.
 
 ## Build plan
 

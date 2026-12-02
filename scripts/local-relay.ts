@@ -439,7 +439,7 @@ export async function startLocalRelay(
     providers: { key: keys.connector, policy: options.aiProviders?.policy ?? {} },
   };
   // Phase 17 I1: the importer reads the tests' stand-in, or one of its own (never a real Intercom).
-  const intercomStandIn = options.intercom ? null : await startIntercomStandIn({ token: "local-intercom-token-00000000", data: seedStandIn({ contacts: 60, companies: 8 }) });
+  const intercomStandIn = options.intercom ? null : await startIntercomStandIn({ token: "local-intercom-token-00000000", data: seedStandIn({ contacts: 60, companies: 8, conversations: 12 }) });
   const intercom: IntercomPolicy = options.intercom ?? { baseUrl: intercomStandIn!.baseUrl, policy: { allowHosts: [intercomStandIn!.host] } };
   env.importer = { key: keys.connector, intercom };
   for (const w of ["demo", "other"])

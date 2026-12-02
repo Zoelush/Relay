@@ -91,6 +91,8 @@ type Conversation = {
   email?: string;
   status: string;
   channel: string;
+  /** Phase 17 I2a: brought from Intercom. */
+  imported_from?: string | null;
   assigned: string;
   priority?: boolean;
   team_id?: string | null;
@@ -1971,6 +1973,9 @@ export default function PostgresInbox({
                       <h2 title={conversation?.title ?? "Conversation"}>
                         {conversation?.title ?? "Conversation"}
                       </h2>
+                      {conversation?.imported_from === "intercom" && (
+                        <span className="pg-imported">Imported from Intercom</span>
+                      )}
                     </div>
                     <SlaBadge
                       dueAt={conversation?.sla_next_due_at ?? null}

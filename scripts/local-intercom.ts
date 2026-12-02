@@ -36,6 +36,33 @@ export type StandInContact = {
   tags?: string[];
   companies?: string[];
 };
+/** Phase 17 I2a: a conversation, as Intercom's retrieve sends it with `display_as=plaintext`. */
+export type StandInPart = {
+  id: string;
+  part_type: string;
+  body: string | null;
+  created_at: number;
+  author: { type: string; id: string; name?: string };
+  assigned_to?: { type: string; id: string } | null;
+  attachments?: { name: string; url: string; content_type: string; filesize: number }[];
+};
+export type StandInConversation = {
+  id: string;
+  created_at: number;
+  updated_at: number;
+  title: string | null;
+  state: "open" | "closed" | "snoozed";
+  snoozed_until: number | null;
+  admin_assignee_id: string | null;
+  priority: "priority" | "not_priority";
+  source: { type: string; subject: string | null; body: string; author: { type: string; id: string; name?: string } };
+  contact: string;
+  tags: string[];
+  rating: { rating: number; remark: string | null; created_at: number } | null;
+  parts: StandInPart[];
+  /** More parts than it sends (Intercom sends up to 500). */
+  total?: number;
+};
 export type StandInData = {
   app: { id_code: string; name: string };
   me: StandInAdmin;
@@ -44,6 +71,7 @@ export type StandInData = {
   attributes: StandInAttribute[];
   companies: StandInCompany[];
   contacts: StandInContact[];
+  conversations: StandInConversation[];
 };
 export type StandInOptions = {
   token: string;
@@ -57,7 +85,7 @@ export type StandInOptions = {
 };
 
 /** Made-up data of a given size, the same every time. */
-export function seedStandIn(n: { contacts: number; companies: number; tags?: number }): StandInData {
+export function seedStandIn(n: { contacts: number; companies: number; tags?: number; conversations?: number }): StandInData {
   const tags = Array.from({ length: n.tags ?? 5 }, (_, i) => ({ id: `t${i + 1}`, name: ["VIP", "Churn risk", "Beta", "Enterprise", "Partner"][i] ?? `Tag ${i + 1}` }));
   const companies: StandInCompany[] = Array.from({ length: n.companies }, (_, i) => ({
     id: `co${i + 1}`,
@@ -88,7 +116,41 @@ export function seedStandIn(n: { contacts: number; companies: number; tags?: num
       companies: n.companies ? [companies[i % n.companies].id] : [],
     };
   });
+  const conversations: StandInConversation[] = Array.from({ length: n.conversations ?? 0 }, (_, i) => {
+    const start = 1750000000 + i * 7200;
+    const contact = contacts[i % Math.max(1, contacts.length)]?.id ?? "c1";
+    const source = i % 9 === 8 ? "twitter" : i % 4 === 3 ? "email" : "conversation";
+    const state = i % 10 === 1 ? "open" : i % 10 === 2 ? "snoozed" : "closed";
+    const parts: StandInPart[] = [
+      { id: `p${i}-1`, part_type: "assignment", body: null, created_at: start + 60, author: { type: "admin", id: "a1", name: "Owner Admin" }, assigned_to: { type: "admin", id: i % 3 === 0 ? "a2" : "a1" } },
+      { id: `p${i}-2`, part_type: "comment", body: `Thanks for writing in about order ${1000 + i}.`, created_at: start + 300, author: { type: "admin", id: i % 3 === 0 ? "a2" : "a1", name: i % 3 === 0 ? "Former Agent" : "Owner Admin" } },
+      { id: `p${i}-3`, part_type: "note", body: `Checked the order: it shipped.`, created_at: start + 400, author: { type: "admin", id: "a1", name: "Owner Admin" } },
+      { id: `p${i}-4`, part_type: "comment", body: `Great, thank you!`, created_at: start + 900, author: { type: "user", id: contact } },
+      ...(i % 5 === 0 ? [{ id: `p${i}-5`, part_type: "comment", body: "Is there anything else I can help with?", created_at: start + 950, author: { type: "bot", id: "fin", name: "Fin" } }] : []),
+      ...(i % 7 === 0 ? [{ id: `p${i}-6`, part_type: "comment", body: "", created_at: start + 960, author: { type: "user", id: contact }, attachments: [{ name: "receipt.pdf", url: `https://downloads.example.test/receipt-${i}.pdf`, content_type: "application/pdf", filesize: 2048 }] }] : []),
+      { id: `p${i}-7`, part_type: "conversation_attribute_updated_by_admin", body: null, created_at: start + 970, author: { type: "admin", id: "a1" } },
+      ...(state === "closed" ? [{ id: `p${i}-8`, part_type: "close", body: null, created_at: start + 1000, author: { type: "admin", id: "a1", name: "Owner Admin" } }] : []),
+      ...(state === "snoozed" ? [{ id: `p${i}-8`, part_type: "snoozed", body: null, created_at: start + 1000, author: { type: "admin", id: "a1", name: "Owner Admin" } }] : []),
+    ];
+    return {
+      id: `conv${i + 1}`,
+      created_at: start,
+      updated_at: start + 1000,
+      title: null,
+      state,
+      snoozed_until: state === "snoozed" ? 1893456000 : null,
+      admin_assignee_id: i % 3 === 0 ? "a2" : "a1",
+      priority: i % 6 === 0 ? "priority" : "not_priority",
+      source: { type: source, subject: source === "email" ? `Order ${1000 + i}` : null, body: `Where is my order ${1000 + i}?`, author: { type: "user", id: contact } },
+      contact,
+      tags: i % 2 === 0 ? [tags[0].id] : [],
+      rating: state === "closed" && i % 3 === 0 ? { rating: 4 + (i % 2), remark: i % 2 ? "Quick and kind" : null, created_at: start + 1100 } : null,
+      parts,
+      ...(i === 0 ? { total: parts.length + 3 } : {}),
+    };
+  });
   return {
+    conversations,
     app: { id_code: "abc123", name: "Example Co (Intercom)" },
     me: { id: "a1", name: "Owner Admin", email: "owner@example.test" },
     admins: [
@@ -199,6 +261,41 @@ export async function startIntercomStandIn(options: StandInOptions) {
       if (!c) return json(res, 404, { type: "error.list", errors: [{ code: "not_found" }] });
       if (contactSub[2] === "tags") return json(res, 200, { type: "list", data: (c.tags ?? []).map((t) => ({ type: "tag", ...tagOf(t) })) });
       return json(res, 200, { type: "list", data: (c.companies ?? []).map((id) => companyOut(data.companies.find((x) => x.id === id)!)), pages: { type: "pages" } });
+    }
+    if (p === "/conversations") {
+      const per = Math.min(150, Math.max(1, Number(url.searchParams.get("per_page") ?? 20)));
+      const after = url.searchParams.get("starting_after");
+      const start = after ? data.conversations.findIndex((c) => c.id === after) + 1 : 0;
+      const page = data.conversations.slice(start, start + per);
+      const more = start + per < data.conversations.length;
+      return json(res, 200, {
+        type: "conversation.list",
+        conversations: page.map((c) => ({ type: "conversation", id: c.id, created_at: c.created_at, updated_at: c.updated_at, state: c.state })),
+        total_count: data.conversations.length,
+        pages: { type: "pages", per_page: per, ...(more ? { next: { starting_after: page.at(-1)!.id } } : {}) },
+      });
+    }
+    const conversation = /^\/conversations\/([^/]+)$/.exec(p);
+    if (conversation) {
+      const c = data.conversations.find((x) => x.id === conversation[1]);
+      if (!c) return json(res, 404, { type: "error.list", errors: [{ code: "not_found" }] });
+      return json(res, 200, {
+        type: "conversation",
+        id: c.id,
+        created_at: c.created_at,
+        updated_at: c.updated_at,
+        title: c.title,
+        state: c.state,
+        open: c.state !== "closed",
+        snoozed_until: c.snoozed_until,
+        admin_assignee_id: c.admin_assignee_id,
+        priority: c.priority,
+        source: { type: c.source.type, subject: c.source.subject, body: c.source.body, author: c.source.author, attachments: [], delivered_as: "customer_initiated" },
+        contacts: { type: "contact.list", contacts: [{ type: "contact", id: c.contact }] },
+        tags: { type: "tag.list", tags: c.tags.map((t) => ({ type: "tag", ...tagOf(t) })) },
+        conversation_rating: c.rating,
+        conversation_parts: { type: "conversation_part.list", conversation_parts: c.parts.map((x) => ({ type: "conversation_part", attachments: [], ...x })), total_count: c.total ?? c.parts.length },
+      });
     }
     if (p === "/companies/scroll") {
       const param = url.searchParams.get("scroll_param");

@@ -163,12 +163,12 @@ test("the Intercom importer: connect, dry run, import, match and fill, no side e
     await assert.rejects(act({ action: "start", mode: "import" }, "b"), /Connect Intercom first/);
     assert.equal((await q("b", "SELECT count(*)::int AS n FROM import_map"))[0].n, 0);
 
-    /* ---- Only the importer sets relay.importing ----------------------------------------------------- */
+    /* ---- Only the importer sets relay.importing (importConversation reads it, to refuse anyone else) ----------------------------------------------------- */
     const offenders: string[] = [];
     for (const dir of ["server", "workers", "scripts", "lib", "app"]) {
       const files = (await readdir(dir, { recursive: true }).catch(() => [])) as string[];
       for (const f of files.filter((x) => /\.(ts|tsx)$/.test(x)))
-        if (`${dir}/${f}` !== "server/importer.ts" && (await readFile(`${dir}/${f}`, "utf8")).includes("relay.importing")) offenders.push(`${dir}/${f}`);
+        if (`${dir}/${f}` !== "server/importer.ts" && (await readFile(`${dir}/${f}`, "utf8")).includes("set_config('relay.importing'")) offenders.push(`${dir}/${f}`);
     }
     assert.deepEqual(offenders, [], "only server/importer.ts stops side effects for an import");
 

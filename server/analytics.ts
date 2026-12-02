@@ -190,6 +190,13 @@ export async function projectJob(main: Connect, store: AnalyticsStore, job: Job)
   const w = job.workspace_id;
   const on = await tenant(main, w, (db) => reportsOn(db, w));
   if (!on) return { done: true, result: { projected: 0 } };
+  // Phase 17 I2a: conversations named by the importer. Imported history keeps its own times, so it's
+  // behind the watermark this job otherwise reads from; the importer names each page it wrote.
+  if (Array.isArray(job.payload.ids)) {
+    const ids = (job.payload.ids as unknown[]).filter((id): id is string => typeof id === "string").slice(0, 500);
+    for (const id of ids) await projectConversation(main, store, w, id);
+    return { done: true, result: { projected: ids.length } };
+  }
   const state = await tenant(store.connect, w, async (db) => {
     await db.query("INSERT INTO a_projection(workspace_id) VALUES($1) ON CONFLICT DO NOTHING", [w]);
     return (await db.query<{ watermark: Date; changes_watermark: Date }>("SELECT watermark,changes_watermark FROM a_projection WHERE workspace_id=$1", [w])).rows[0];
