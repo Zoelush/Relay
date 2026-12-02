@@ -173,6 +173,7 @@ export const ROUTE_POLICY: Record<string, RoutePolicy> = {
   "POST object-types": { needs: "workspace.manage" },
   "POST contact-block": { needs: "conversations.manage", body: { blocked: true } },
   "POST attribute-edit": { needs: "contacts.personal_data", body: { name: "plan" } },
+  "POST content-tags": { needs: "knowledge.manage", body: { kind: "article" } },
   "POST portal-settings": { needs: "workspace.manage" },
   "POST presence": { needs: "teammate" },
   "POST realtime-ticket": { needs: "teammate" },

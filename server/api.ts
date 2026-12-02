@@ -19,6 +19,7 @@ import { changePeopleTags, readPeopleTags } from "./people-tags";
 import { changeObjectTypes, readObjectTypes } from "./custom-objects";
 import { changeBlock } from "./blocking";
 import { editAttribute } from "./attribute-edits";
+import { changeContentTags } from "./content-tags";
 import { applyMessengerAttributes } from "./contact-attributes";
 import {
   command,
@@ -1541,6 +1542,7 @@ export async function handleApi(
             "/v1/agent/object-types",
             "/v1/agent/contact-block",
             "/v1/agent/attribute-edit",
+            "/v1/agent/content-tags",
             "/v1/agent/events-settings",
             "/v1/agent/subscription-settings",
             "/v1/agent/outbound",
@@ -1677,6 +1679,7 @@ export async function handleApi(
               "/v1/agent/object-types",
               "/v1/agent/contact-block",
               "/v1/agent/attribute-edit",
+            "/v1/agent/content-tags",
               "/v1/agent/events-settings",
               "/v1/agent/subscription-settings",
               "/v1/agent/outbound-message",
@@ -2251,6 +2254,9 @@ export async function handleApi(
         if (url.pathname === "/v1/agent/people-settings")
           // Phase 01 P1b: whether the messenger may set a verified user's companies.
           return json(await tenant(env.connect, workspace, (db) => changePeopleSettings(db, workspace, principal, p)));
+        if (url.pathname === "/v1/agent/content-tags")
+          // Phase 01 P4c: a tag put on or taken off an article or an outbound message.
+          return json(await tenant(env.connect, workspace, (db) => changeContentTags(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
         if (url.pathname === "/v1/agent/attribute-edit")
           // Phase 01 P4b1: a customer's or company's attribute, set inline where the inbox may write it.
           return json(await tenant(env.connect, workspace, (db) => editAttribute(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));

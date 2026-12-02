@@ -3,6 +3,7 @@ import { FileText, Globe, HeartPulse, LifeBuoy, Sparkles } from "lucide-react";
 import { api, InboxError } from "./api";
 import { ShowMenuButton, SideMenu, useSideMenu } from "./shell";
 import { ArticleEditor } from "./article-editor";
+import { PersonTags, type PersonTag } from "./sidebar-tags";
 import { HelpCenters } from "./help-centers";
 import { PagePanel, Websites } from "./knowledge-sources";
 import { AiIndex } from "./knowledge-index";
@@ -91,6 +92,9 @@ type Detail = {
   file: FileSummary | null;
   /** Phase 07 C1b: the website a synced page comes from. */
   page: Parameters<typeof PagePanel>[0]["page"];
+  /** Phase 01 P4c: an article's tags (null for other kinds), and the tags a manager can put on. */
+  tags: PersonTag[] | null;
+  tagChoices: PersonTag[] | null;
   canManage: boolean;
 };
 
@@ -805,6 +809,13 @@ function RecordView({
             onChanged();
           }}
         />
+      )}
+      {/* Phase 01 P4c: tags apply at once; they aren't part of the draft. */}
+      {detail.tags && detail.tagChoices && (
+        <section className="pg-knowledge-tags" aria-label="Tags">
+          <h3>Tags</h3>
+          <PersonTags key={detail.id} target={{ kind: "article", id: detail.id }} name="this article" tags={detail.tags} route="content-tags" choices={detail.tagChoices} />
+        </section>
       )}
       <Settings
         // A fresh form whenever the saved settings change.

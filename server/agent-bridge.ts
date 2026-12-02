@@ -204,6 +204,7 @@ const routes = {
     "object-types",
     "contact-block",
     "attribute-edit",
+    "content-tags",
     "events-settings",
     "subscription-settings",
     "outbound-message",

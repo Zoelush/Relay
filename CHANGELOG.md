@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: Tags on articles and outbound messages
+
+- **One set of tags, more places:** tag articles, internal articles, chats and banners with the
+  same tags as conversations and people, from the article editor and the Outbound editor.
+- **Instant, never drafted:** a tag applies at once and doesn't need publishing; it's for
+  organising, and customers never see it.
+- **In the API:** articles and outbound messages show their tags, and articles can be tagged and
+  untagged.
+- **Details:** `docs/PEOPLE_STEP10.md`.
+
 ## Unreleased: Teammate attributes
 
 - **A teammate as an attribute:** give customers an account owner, companies a success manager, or

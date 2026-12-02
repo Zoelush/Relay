@@ -208,7 +208,7 @@ export const NO_PERSONAL_DATA: Record<string, string> = {
       "email_settings", "event_definitions", "help_centers", "help_node_locales", "help_nodes", "help_placements", "help_redirects", "inbox_filter_sets",
       "inbox_view_folders", "inbox_views", "knowledge_chunk_vectors", "knowledge_chunks", "knowledge_duplicate_dismissals", "knowledge_duplicate_pairs",
       "knowledge_files", "knowledge_locales", "knowledge_records", "knowledge_revisions", "knowledge_search", "knowledge_source_pages", "knowledge_sources",
-      "macros", "messenger_drafts", "messenger_versions", "meta_pages", "outbound_messages", "outbound_settings", "outbound_versions", "portal_domains",
+      "macros", "messenger_drafts", "messenger_versions", "meta_pages", "outbound_messages", "article_tags", "outbound_message_tags", "outbound_settings", "outbound_versions", "portal_domains",
       "portal_settings", "role_capabilities", "roles", "security_settings", "segments", "sla_policies", "sms_accounts", "sms_numbers", "sms_prices",
       "sso_connections", "sso_domains", "sso_role_mappings", "subscription_types", "tags", "teams", "ticket_states", "ticket_transitions",
       "ticket_type_attributes", "ticket_types", "voice_agents", "voice_settings", "webhook_subscriptions", "whatsapp_numbers", "whatsapp_templates",
