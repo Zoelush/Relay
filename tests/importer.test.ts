@@ -96,7 +96,7 @@ test("the Intercom importer: connect, dry run, import, match and fill, no side e
     assert.equal((await q("a", "SELECT count(*)::int AS n FROM contacts"))[0].n, contactsBefore + 318);
     assert.equal((await q("a", "SELECT count(*)::int AS n FROM import_map WHERE object_type='contact'"))[0].n, 320);
     // Attributes, typed as Intercom's; a name Relay can't use is renamed and reported.
-    const defs = await q<{ owner_type: string; name: string; value_type: string }>("a", "SELECT owner_type,name,value_type FROM attribute_definitions ORDER BY owner_type,name");
+    const defs = await q<{ owner_type: string; name: string; value_type: string }>("a", "SELECT owner_type,name,value_type FROM attribute_definitions WHERE owner_type IN ('contact','company') ORDER BY owner_type,name");
     assert.deepEqual(defs.map((d) => `${d.owner_type}:${d.name}:${d.value_type}`), [
       "company:Account_tier:string",
       "company:renewal_date:date",

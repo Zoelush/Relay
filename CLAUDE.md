@@ -98,7 +98,10 @@ way. Reports hold Intercom ids, never names or emails. Imported conversations (I
 migration 0117) are written only by `importConversation`, whose parts go through `append` with their
 original time and the `imported` flag (no link checks, workflow trigger or delivery); a new side effect
 of `append` must skip imported parts too. Reporting's projection is told the imported conversations by id,
-since their times are behind its watermark.
+since their times are behind its watermark. Imported files (I2b, `docs/IMPORT_STEP3.md`) are checked and scanned by the
+importer before they're stored clean, under the same rules as uploads (types, 10 MB); never widen them for
+imports. Tickets are written through `importConversation`/`importTicketOn` with `importTicketType` and
+`linkImportedTicket` (`server/tickets.ts`); a converted conversation becomes its ticket, never a copy.
 
 ## Build plan
 

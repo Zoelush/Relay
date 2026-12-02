@@ -49,6 +49,20 @@ and verified afterwards.
     tags, attributes, state and assignee, without side effects, counted in reports); I2b attachments
     re-hosted and tickets.
 
+## Decisions for I2b (asked, 2 December 2026)
+
+13. **Ticket types are matched by name; the rest are created** with Intercom's states (each by its
+    category: submitted, in progress, waiting on customer, resolved) and fields. Archived types come
+    only if a ticket uses them.
+14. **Back-office and tracker tickets come as Relay's internal tickets,** never visible to customers,
+    and customer tickets are linked to their tracker as in Intercom.
+15. **Conversation and ticket attributes Relay hasn't got are defined from Intercom's,** typed as
+    Intercom's are (lists, numbers, dates); relationship and file attributes are skipped and
+    reported.
+16. **Attachments Relay doesn't take** (types other than PNG, JPEG, PDF and plain text, or over
+    10 MB) **keep their name in the message and are listed in the report;** Relay's file rules stay
+    as they are.
+
 ## Shape (common to the steps)
 
 - **A run is a background job,** resumable from a checkpoint (each object type's cursor), with a
@@ -75,7 +89,7 @@ and verified afterwards.
   - then admins to teammates (decision 5), tags, data attribute definitions, contacts with their
     attributes and tags, and companies with theirs and their people;
   - the Settings page (connect, dry run, import, and each run's counts), moved forward from I3.
-- **I2a (done) and I2b — conversations, then attachments and tickets** (decision 12; I2a `docs/IMPORT_STEP2.md`, with conversation attributes moved to I2b):
+- **I2a (merged, #134) and I2b (done) — conversations, then attachments and tickets** (decision 12; I2a `docs/IMPORT_STEP2.md`, I2b `docs/IMPORT_STEP3.md`, with conversation attributes moved to I2b):
   - conversations with every part, kept with their original times and authors;
   - notes, conversation tags and attributes, state and assignee;
   - attachments re-hosted in Relay's storage;

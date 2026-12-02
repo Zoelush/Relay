@@ -172,8 +172,8 @@ export async function importTag(db: Sql, w: string, name: string) {
   await db.query("INSERT INTO tags(workspace_id,id,name) VALUES($1,$2,$3)", [w, id, n]);
   return { id, name: n };
 }
-/** Phase 17 I1: a customer's or company's attribute the importer defines, typed as Intercom's is. */
-export async function importAttribute(db: Sql, w: string, owner: "contact" | "company", name: string, valueType: ValueType, options: string[] | null) {
+/** Phase 17 I1: a customer's or company's attribute the importer defines, typed as Intercom's is (I2b: a conversation's too). */
+export async function importAttribute(db: Sql, w: string, owner: "contact" | "company" | "conversation", name: string, valueType: ValueType, options: string[] | null) {
   const id = await newId(db, w, "attribute_definitions", name);
   await db.query("INSERT INTO attribute_definitions(workspace_id,id,name,owner_type,value_type,options) VALUES($1,$2,$3,$4,$5,$6)", [
     w,

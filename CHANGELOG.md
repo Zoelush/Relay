@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: Import tickets and files from Intercom
+
+- **Files come too:** images, PDFs and text files are brought across, checked and virus-scanned,
+  and shown where they were sent. Anything Relay doesn't take keeps its name in the message and is
+  listed in the report.
+- **Tickets, as they were:**
+  - Each ticket keeps its type, state, fields and history; missing ticket types are created with
+    their states.
+  - A conversation that became a ticket stays one conversation.
+  - Back-office and tracker tickets are internal, linked to the tickets they serve.
+- **Conversation attributes** are defined from Intercom's, and filled in.
+- **Details:** `docs/IMPORT_STEP3.md`.
+
 ## Unreleased: Import conversations from Intercom
 
 - **Your history, as it happened:** each conversation comes with every message, reply and note, at

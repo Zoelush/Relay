@@ -70,6 +70,8 @@ export type Fetched = {
   url: string;
   headers: Headers;
   body: string;
+  /** Phase 17 I2b: the body's bytes, when asked for (`binary`), and then `body` is empty. */
+  bytes?: Uint8Array;
 };
 
 /**
@@ -80,7 +82,7 @@ export async function safeFetch(
   raw: string,
   policy: FetchPolicy = {},
   headers: Record<string, string> = {},
-  limits: { maxBytes?: number; timeoutMs?: number } = {},
+  limits: { maxBytes?: number; timeoutMs?: number; binary?: boolean } = {},
 ): Promise<Fetched> {
   const send = policy.fetch ?? fetch;
   const signal = AbortSignal.timeout(limits.timeoutMs ?? FETCH_TIMEOUT_MS);
@@ -120,6 +122,8 @@ export async function safeFetch(
           body: "",
         };
       }
+      if (limits.binary)
+        return { status: 200, url: url.toString(), headers: response.headers, body: "", bytes: await readBytes(response, limits.maxBytes ?? MAX_PAGE_BYTES) };
       return {
         status: 200,
         url: url.toString(),
@@ -171,6 +175,18 @@ export async function safeRequest(
 export const CONNECTOR_AGENT = "RelayBot/1.0 (Relay data connector)";
 
 async function readCapped(response: Response, max: number) {
+  const bytes = await readBytes(response, max);
+  const charset = /charset=([\w-]+)/i.exec(
+    response.headers.get("content-type") ?? "",
+  )?.[1];
+  try {
+    return new TextDecoder(charset ?? "utf-8").decode(bytes);
+  } catch {
+    return new TextDecoder("utf-8").decode(bytes);
+  }
+}
+/** A body's bytes, refused past `max` (declared or as read). */
+async function readBytes(response: Response, max: number) {
   const declared = Number(response.headers.get("content-length"));
   if (declared > max) {
     await response.body?.cancel();
@@ -196,12 +212,5 @@ async function readCapped(response: Response, max: number) {
     bytes.set(c, offset);
     offset += c.length;
   }
-  const charset = /charset=([\w-]+)/i.exec(
-    response.headers.get("content-type") ?? "",
-  )?.[1];
-  try {
-    return new TextDecoder(charset ?? "utf-8").decode(bytes);
-  } catch {
-    return new TextDecoder("utf-8").decode(bytes);
-  }
+  return bytes;
 }

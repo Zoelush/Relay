@@ -6,7 +6,7 @@ import { FetchRefused, safeRequest, type FetchPolicy } from "./safe-fetch";
  *
  * - Every request goes through `safeRequest` (address checks, no redirects, a time limit and a size
  *   cap), with the workspace's token and a pinned `Intercom-Version`.
- * - Reads only: GET, except the few listings Intercom serves by POST (none yet).
+ * - Reads only: GET, except the listings Intercom serves by POST (I2b: the ticket search).
  * - A refusal for too many requests (429) waits as Intercom says (`Retry-After` or
  *   `X-RateLimit-Reset`), up to `maxWaitMs`, then tries once more; past that it's `RateLimited`, and
  *   the run picks up from its checkpoint later.
@@ -41,17 +41,25 @@ function retryAt(headers: Headers, now = Date.now()) {
   return now + 10_000;
 }
 
-export type IntercomClient = { get: <T>(path: string, query?: Record<string, string | number | undefined>) => Promise<T> };
+export type IntercomClient = {
+  get: <T>(path: string, query?: Record<string, string | number | undefined>) => Promise<T>;
+  /** A listing Intercom serves by POST (a search); it reads, never writes. */
+  search: <T>(path: string, body: unknown) => Promise<T>;
+};
 
 export function intercomClient(token: string, region: Region, env: IntercomPolicy = {}): IntercomClient {
   const base = env.baseUrl ?? HOSTS[region];
   const maxWait = env.maxWaitMs ?? 15_000;
-  const once = async (url: string) => {
+  const once = async (url: string, body?: string) => {
     try {
       return await safeRequest(
         url,
         env.policy ?? {},
-        { method: "GET", headers: { authorization: "Bearer " + token, accept: "application/json", "intercom-version": INTERCOM_VERSION } },
+        {
+          method: body === undefined ? "GET" : "POST",
+          headers: { authorization: "Bearer " + token, accept: "application/json", "intercom-version": INTERCOM_VERSION, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+          ...(body === undefined ? {} : { body }),
+        },
         { maxBytes: 20 * 1024 * 1024, timeoutMs: 30_000 },
       );
     } catch (e) {
@@ -59,16 +67,13 @@ export function intercomClient(token: string, region: Region, env: IntercomPolic
       throw e;
     }
   };
-  return {
-    async get<T>(path: string, query: Record<string, string | number | undefined> = {}) {
-      const url = new URL(base + path);
-      for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
-      let r = await once(url.toString());
+  const call = async <T>(url: string, body?: string): Promise<T> => {
+      let r = await once(url, body);
       if (r.status === 429) {
         const at = retryAt(r.headers);
         if (at - Date.now() > maxWait) throw new IntercomError("RATE_LIMITED", 429, at);
         await sleep(Math.max(0, at - Date.now()));
-        r = await once(url.toString());
+        r = await once(url, body);
         if (r.status === 429) throw new IntercomError("RATE_LIMITED", 429, retryAt(r.headers));
       }
       if (r.status === 401) throw new IntercomError("UNAUTHORIZED", 401);
@@ -81,6 +86,15 @@ export function intercomClient(token: string, region: Region, env: IntercomPolic
       } catch {
         throw new IntercomError("UNEXPECTED", r.status);
       }
+  };
+  return {
+    get<T>(path: string, query: Record<string, string | number | undefined> = {}) {
+      const url = new URL(base + path);
+      for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
+      return call<T>(url.toString());
+    },
+    search<T>(path: string, body: unknown) {
+      return call<T>(new URL(base + path).toString(), JSON.stringify(body));
     },
   };
 }
@@ -145,4 +159,34 @@ export type IcConversation = {
   tags?: { tags?: { id: string }[] } | null;
   conversation_rating?: { rating?: number | null; remark?: string | null; created_at?: number | null } | null;
   conversation_parts?: { conversation_parts?: IcPart[]; total_count?: number } | null;
+  /** I2b: its own attributes, and the ticket it became (its id is the conversation's). */
+  custom_attributes?: Record<string, unknown> | null;
+  ticket?: { id?: string | number | null } | null;
+};
+/** Phase 17 I2b: a conversation attribute's definition (`/conversations/attributes`). */
+export type IcConversationAttribute = { id: string; name: string; data_type: string; archived?: boolean; options?: { label: string; archived?: boolean }[] | null };
+export type IcTicketState = { id: string; category: string; internal_label?: string | null; external_label?: string | null };
+export type IcTicketType = {
+  id: string;
+  name: string;
+  description?: string | null;
+  category: string;
+  archived?: boolean;
+  ticket_type_attributes?: { data?: { name: string; data_type: string; input_options?: { list_options?: { label: string }[] } | null; archived?: boolean }[] } | null;
+  ticket_states?: { data?: IcTicketState[] } | null;
+};
+export type IcTicket = {
+  id: string;
+  category: string;
+  ticket_attributes?: Record<string, unknown> | null;
+  ticket_state?: IcTicketState | null;
+  ticket_type?: IcTicketType | null;
+  contacts?: { contacts?: { id: string }[] } | null;
+  admin_assignee_id?: string | number | null;
+  created_at: number;
+  updated_at: number;
+  open?: boolean | null;
+  snoozed_until?: number | null;
+  linked_objects?: { data?: { type: string; id: string | number; category?: string | null }[] } | null;
+  ticket_parts?: { ticket_parts?: IcPart[]; total_count?: number } | null;
 };
