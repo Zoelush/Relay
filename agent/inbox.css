@@ -2444,3 +2444,5 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-import-counts th, .pg-import-counts td { padding:4px 8px; border-bottom:1px solid var(--pg-border); text-align:right; }
 .pg-import-counts th:first-child, .pg-import-counts thead th:first-child { text-align:left; }
 .pg-import-counts thead th { color:var(--pg-muted); font-weight:500; }
+/* Phase 17 I2a: a conversation brought from Intercom says so beside its title. */
+.pg-imported { display:inline-block; margin-top:2px; padding:1px 7px; border:1px solid var(--pg-border); border-radius:999px; color:var(--pg-muted); font-size:11px; }

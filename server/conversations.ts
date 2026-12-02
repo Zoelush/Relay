@@ -175,6 +175,8 @@ export function agentConversation(c: Conversation, personalData: boolean) {
     sla_breached,
   } = c;
   return {
+    // Phase 17 I2a: brought from Intercom (the header says so).
+    imported_from: (c.imported_from as string | null | undefined) ?? null,
     // Where the AI agent stands with it (phase 08 A2a), or null; and the specialist who has it (Z3a).
     ai_state: (c.ai_state as string | null | undefined) ?? null,
     ai_specialist_id: (c.ai_specialist_id as string | null | undefined) ?? null,
@@ -382,9 +384,15 @@ export async function append(
   supersedes: string | null = null,
   /** Phase 12: the channel it arrived on; otherwise the conversation's current one. */
   channel: string | null = null,
+  /**
+   * Phase 17 I2a (docs/IMPORT_STEP2.md): an imported part, from `importConversation` only. It keeps
+   * its original time (`at`), and sets nothing off (decision 6): no link checks or lookups (it's
+   * history, already sent), no workflow trigger and no delivery. Redaction still applies.
+   */
+  imported: { at: string } | null = null,
 ): Promise<Part> {
   // Phase 16 C7a: a teammate can't send a link to a domain the workspace blocks.
-  if (author.type === "teammate") await assertLinksAllowed(db, w, body, data.doc);
+  if (author.type === "teammate" && !imported) await assertLinksAllowed(db, w, body, data.doc);
   // Phase 16 C6b: the workspace's redaction rules, applied as the text is stored (the original is never kept).
   const r = await workspaceRedactor(db, w);
   if (r.on) {
@@ -399,8 +407,10 @@ export async function append(
   }
   const version = (
     await db.query<{ next_seq: string; updated_at: string }>(
-      "UPDATE conversations SET next_seq=next_seq+1,updated_at=GREATEST(clock_timestamp(),updated_at) WHERE workspace_id=$1 AND id=$2 RETURNING next_seq,updated_at",
-      [w, c.id],
+      imported
+        ? "UPDATE conversations SET next_seq=next_seq+1,updated_at=GREATEST($3::timestamptz,updated_at) WHERE workspace_id=$1 AND id=$2 RETURNING next_seq,$3::timestamptz AS updated_at"
+        : "UPDATE conversations SET next_seq=next_seq+1,updated_at=GREATEST(clock_timestamp(),updated_at) WHERE workspace_id=$1 AND id=$2 RETURNING next_seq,updated_at",
+      imported ? [w, c.id, imported.at] : [w, c.id],
     )
   ).rows[0];
   const id = crypto.randomUUID();
@@ -450,9 +460,10 @@ export async function append(
       "INSERT INTO conversation_search_documents(workspace_id,conversation_id,part_id,audience,document,revision) VALUES($1,$2,$3,$4,to_tsvector('simple',$5),$6)",
       [w, c.id, id, audience, body, version.next_seq],
     );
+  c.next_seq = version.next_seq;
+  if (imported) return part;
   // Phase 16 C7a: a customer's links, kept for the reputation lookup (`links.check`).
   if (author.type === "contact" && body) await noteLinks(db, w, c.id, id, findLinks(body).map((l) => l.url));
-  c.next_seq = version.next_seq;
   // Phase 11: what this part triggers (a job per trigger a live workflow listens to).
   await workflowEvent(db, w, c, part);
   // Phase 12: a reply on a conversation whose current channel isn't the messenger is delivered.
@@ -1899,4 +1910,108 @@ async function fileAway(db: Sql, w: string, actor: Extract<Actor, { type: "conta
   const part = await append(db, w, c, { type: "contact", id: actor.identityId, originTimezone: actor.originTimezone }, "customer_message", p.text.trim(), actor.channel && p.channelData ? p.channelData : {});
   await append(db, w, c, { type: "system", id: "relay" }, "system_event", "", { event: "filed_away", reason: "blocked" }, "internal");
   return { conversationId: c.id, partId: part.id, filedAway: true };
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Phase 17 I2a: an imported conversation                                                      */
+/* ------------------------------------------------------------------------------------------ */
+
+/** One imported part, at its original time, by its original author (decisions 5 and 11). */
+export type ImportedPart =
+  | { kind: "customer_message"; at: string; body: string; data?: Record<string, unknown> }
+  | { kind: "teammate_reply" | "internal_note"; at: string; body: string; author: { id: string; name: string }; data?: Record<string, unknown> }
+  | { kind: "state_change"; at: string; to: "open" | "closed" | "snoozed"; author: { id: string; name: string } | null }
+  | { kind: "assignment_change"; at: string; to: string; author: { id: string; name: string } | null }
+  | { kind: "rating"; at: string; value: number; remark: string | null };
+export type ImportedConversation = {
+  brandId: string;
+  identityId: string;
+  channel: string;
+  title: string;
+  createdAt: string;
+  parts: ImportedPart[];
+  /** Where it was when read (decision 9): open, snoozed until a time, or closed; and who has it. */
+  final: { status: "open" | "closed" | "snoozed"; snoozeUntil: string | null; assigned: string; priority: boolean };
+  tagIds: string[];
+};
+
+/**
+ * An imported conversation (docs/IMPORT_STEP2.md, phase 17 I2a), written by the importer only, in
+ * its transaction (which has set `relay.importing`). Every part goes through `append`, so redaction,
+ * search and reporting's sources see it as any other; each keeps its original time and author and
+ * sets nothing off (decision 6): no workflow, Zoe, delivery, SLA, routing or notification, and no
+ * unread marks. Its cycles follow its state changes; its last replies and first response come
+ * from its parts. Its calendar is the one in force now, as a new conversation's is.
+ */
+export async function importConversation(db: Sql, w: string, input: ImportedConversation): Promise<string> {
+  const guard = (await db.query<{ v: string | null }>("SELECT current_setting('relay.importing',true) AS v")).rows[0];
+  assert(guard?.v, "NOT_IMPORTING", "Only an import writes imported conversations.", 500);
+  const id = crypto.randomUUID();
+  const c = (
+    await db.query<Conversation>(
+      `INSERT INTO conversations(workspace_id,id,brand_id,primary_identity_id,token_hash,name,email,title,channel,current_channel,imported_from,created_at,updated_at)
+       VALUES($1,$2,$3,$4,'','Customer','',$5,$6,$6,'intercom',$7,$7) RETURNING *`,
+      [w, id, input.brandId, input.identityId, input.title.slice(0, 200) || "Imported conversation", input.channel, input.createdAt],
+    )
+  ).rows[0];
+  const calendar = await resolveCalendar(db, w, { brandId: input.brandId, channel: input.channel });
+  if (calendar.calendarId)
+    await db.query("UPDATE conversations SET calendar_id=$3,calendar_version=$4 WHERE workspace_id=$1 AND id=$2", [w, id, calendar.calendarId, calendar.version]);
+  const system = { type: "system", id: "relay" };
+  const teammate = (a: { id: string; name: string } | null) => (a ? { type: "teammate", id: a.id, name: a.name } : system);
+  let status = "open";
+  let assigned = "";
+  let lastContact: string | null = null,
+    lastTeammate: string | null = null,
+    firstResponse: string | null = null;
+  const opened = await append(db, w, c, system, "state_change", "", { from: null, to: "open" }, "public", null, null, { at: input.createdAt });
+  await db.query("INSERT INTO conversation_cycles(workspace_id,conversation_id,opened_seq,opened_at) VALUES($1,$2,$3,$4)", [w, id, opened.seq, opened.created_at]);
+  for (const p of input.parts) {
+    const at = { at: p.at };
+    if (p.kind === "customer_message") {
+      await append(db, w, c, { type: "contact", id: input.identityId }, "customer_message", p.body, p.data ?? {}, "public", null, null, at);
+      lastContact = p.at;
+    } else if (p.kind === "teammate_reply" || p.kind === "internal_note") {
+      await append(db, w, c, teammate(p.author), p.kind, p.body, { ...(p.data ?? {}), imported: "intercom" }, p.kind === "internal_note" ? "internal" : "public", null, null, at);
+      if (p.kind === "teammate_reply") {
+        lastTeammate = p.at;
+        firstResponse ??= p.at;
+      }
+    } else if (p.kind === "state_change") {
+      if (p.to === status) continue;
+      const part = await append(db, w, c, teammate(p.author), "state_change", "", { from: status, to: p.to }, "public", null, null, at);
+      if (p.to === "closed")
+        await db.query("UPDATE conversation_cycles SET closed_at=$3,closed_seq=$4 WHERE workspace_id=$1 AND conversation_id=$2 AND closed_at IS NULL", [w, id, part.created_at, part.seq]);
+      if (p.to === "open" && status === "closed")
+        await db.query("INSERT INTO conversation_cycles(workspace_id,conversation_id,opened_seq,opened_at) VALUES($1,$2,$3,$4)", [w, id, part.seq, part.created_at]);
+      status = p.to;
+    } else if (p.kind === "assignment_change") {
+      if (p.to === assigned) continue;
+      await append(db, w, c, teammate(p.author), "assignment_change", "", { before: { teammate: assigned, team: null }, after: { teammate: p.to, team: null } }, "internal", null, null, at);
+      assigned = p.to;
+    } else if (p.kind === "rating") {
+      await append(db, w, c, { type: "contact", id: input.identityId }, "rating", p.remark ?? "", { value: p.value }, "public", null, null, at);
+      await db.query("UPDATE conversations SET rating=$3 WHERE workspace_id=$1 AND id=$2", [w, id, p.value]);
+    }
+  }
+  // Where Intercom had it when it was read (decision 9), if the parts didn't already say so.
+  const last = input.parts.at(-1)?.at ?? input.createdAt;
+  if (input.final.status !== status) {
+    const part = await append(db, w, c, system, "state_change", "", { from: status, to: input.final.status }, "public", null, null, { at: last });
+    if (input.final.status === "closed")
+      await db.query("UPDATE conversation_cycles SET closed_at=$3,closed_seq=$4 WHERE workspace_id=$1 AND conversation_id=$2 AND closed_at IS NULL", [w, id, part.created_at, part.seq]);
+    if (input.final.status !== "closed" && status === "closed")
+      await db.query("INSERT INTO conversation_cycles(workspace_id,conversation_id,opened_seq,opened_at) VALUES($1,$2,$3,$4)", [w, id, part.seq, part.created_at]);
+  }
+  if (input.final.assigned !== assigned)
+    await append(db, w, c, system, "assignment_change", "", { before: { teammate: assigned, team: null }, after: { teammate: input.final.assigned, team: null } }, "internal", null, null, { at: last });
+  await db.query(
+    `UPDATE conversations SET status=$3,assigned=$4,priority=$5,snooze_until=$6,last_contact_reply_at=$7,last_teammate_reply_at=$8,
+       first_response_ms=CASE WHEN $9::timestamptz IS NULL THEN NULL ELSE (extract(epoch from ($9::timestamptz-created_at))*1000)::bigint END
+     WHERE workspace_id=$1 AND id=$2`,
+    [w, id, input.final.status, input.final.assigned, input.final.priority, input.final.status === "snoozed" ? input.final.snoozeUntil : null, lastContact, lastTeammate, firstResponse],
+  );
+  for (const tagId of input.tagIds)
+    await db.query("INSERT INTO conversation_tags(workspace_id,conversation_id,tag_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", [w, id, tagId]);
+  return id;
 }

@@ -4,9 +4,10 @@ import { tenant } from "../../server/db";
 
 /**
  * Importing from Intercom, I1 (docs/IMPORT_STEP1.md, phase 17), end to end against the local
- * relay's own Intercom stand-in (made-up data: 60 people, 8 companies; never a real Intercom).
+ * relay's own Intercom stand-in (made-up data: 60 people, 8 companies, 12 conversations; never a real Intercom).
  * Failure path: a wrong token is refused in words and nothing is connected. Happy path: connected,
- * a dry run writes nothing, an import brings the people in, and the counts add up.
+ * a dry run writes nothing, an import brings the people in, and the counts add up; an imported
+ * conversation (I2a) is in the inbox, still open, said to be imported, with its original replies and note.
  */
 let relay: Awaited<ReturnType<typeof startLocalRelay>>;
 test.use({ viewport: { width: 1440, height: 1000 } });
@@ -51,4 +52,15 @@ test("Intercom is connected, a dry run writes nothing, and an import brings the 
   await expect(done.getByRole("row", { name: /^Companies/ })).toContainText("8");
   await expect(done.getByRole("status")).toHaveText("Everything read is accounted for.");
   expect(await people()).toBe(60);
+  await expect(done.getByRole("row", { name: /^Conversations/ })).toContainText("12");
+
+  // I2a: an imported conversation in the inbox, still open, its history by its original authors.
+  await page.goto(relay.hostOrigin + "/agent");
+  await page.getByRole("button", { name: /Where is my order 1001\?/ }).first().click({ timeout: 20000 });
+  await expect(page.getByText("Imported from Intercom")).toBeVisible();
+  const timeline = page.getByRole("region", { name: "Conversation timeline" });
+  await expect(timeline).toContainText("Thanks for writing in about order 1001.");
+  await expect(timeline).toContainText("Owner Admin");
+  await expect(timeline).toContainText("Checked the order: it shipped.");
+  await expect(page.getByTestId("conversation-state")).toContainText("open");
 });

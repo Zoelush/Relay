@@ -35,6 +35,20 @@ and verified afterwards.
    - The dry run lists every match and conflict first.
 8. **Three steps**, one pull request each (below).
 
+## Decisions for I2 (asked, 2 December 2026)
+
+9. **Open and snoozed conversations arrive as they were,** with the same assignee where they're a
+   Relay teammate (otherwise unassigned). No routing or SLA clock starts for them; an SLA starts only
+   on the next customer message in Relay.
+10. **Each conversation keeps its own channel where Relay has it** (email stays email, so a reply
+    after the cutover goes by email; chat is the messenger). A channel Relay hasn't set up, or doesn't
+    have, arrives as messenger history, noted in the report.
+11. **Intercom's bots' replies are kept as replies by a former author named for the bot** (for
+    example "Fin (Intercom)"); they never count as Zoe's answers or resolutions.
+12. **I2 is two steps:** I2a conversations (every part with its original time and author, notes,
+    tags, attributes, state and assignee, without side effects, counted in reports); I2b attachments
+    re-hosted and tickets.
+
 ## Shape (common to the steps)
 
 - **A run is a background job,** resumable from a checkpoint (each object type's cursor), with a
@@ -61,7 +75,7 @@ and verified afterwards.
   - then admins to teammates (decision 5), tags, data attribute definitions, contacts with their
     attributes and tags, and companies with theirs and their people;
   - the Settings page (connect, dry run, import, and each run's counts), moved forward from I3.
-- **I2 — conversations and tickets:**
+- **I2a (done) and I2b — conversations, then attachments and tickets** (decision 12; I2a `docs/IMPORT_STEP2.md`, with conversation attributes moved to I2b):
   - conversations with every part, kept with their original times and authors;
   - notes, conversation tags and attributes, state and assignee;
   - attachments re-hosted in Relay's storage;
