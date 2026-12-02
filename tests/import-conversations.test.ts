@@ -82,7 +82,7 @@ test("imported conversations: original times and authors, states and cycles, cha
     );
     assert.deepEqual(
       parts.map((p) => p.kind),
-      ["state_change", "customer_message", "teammate_reply", "internal_note", "customer_message", "teammate_reply", "customer_message", "state_change", "rating"],
+      ["state_change", "customer_message", "teammate_reply", "internal_note", "customer_message", "teammate_reply", "customer_message", "customer_message", "state_change", "rating"],
       "an assignment to a former teammate leaves it unassigned, so it's no change",
     );
     assert.ok((await q("a", "SELECT 1 FROM conversation_parts WHERE conversation_id=$1 AND kind='assignment_change'", [await id("conv2")])).length, "an assignment to a teammate is kept");
@@ -95,7 +95,7 @@ test("imported conversations: original times and authors, states and cycles, cha
     assert.ok(parts.some((p) => p.body === "(Attachment: receipt.pdf)"), "an attachment-only message names its file (I2b re-hosts it)");
     assert.equal((await q("a", "SELECT count(*)::int AS n FROM conversation_cycles WHERE conversation_id=$1 AND closed_at IS NOT NULL", [c1]))[0].n, 1);
     assert.equal((await q("a", "SELECT tag_id FROM conversation_tags WHERE conversation_id=$1", [c1]))[0].tag_id, (await q("a", "SELECT relay_id FROM import_map WHERE object_type='tag' AND source_id='t1'"))[0].relay_id);
-    assert.ok(done.report.examples.conversation.conflicts.some((c: any) => c.id === "conv1" && c.why === "Intercom sent 8 of its 11 parts"));
+    assert.ok(done.report.examples.conversation.conflicts.some((c: any) => c.id === "conv1" && c.why === "Intercom sent 9 of its 12 parts"));
     // Open and snoozed ones as they were (decision 9), with their assignee where they're a teammate.
     const [open] = await q("a", "SELECT status,assigned FROM conversations WHERE id=$1", [await id("conv2")]);
     assert.deepEqual([open.status, open.assigned], ["open", "owner"]);

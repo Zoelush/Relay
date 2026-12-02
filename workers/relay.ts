@@ -721,7 +721,7 @@ const relayWorker = {
         runProviderTest(runtime.connect, { key: runtime.connectors!.key }, job);
     // Phase 17 I1: a step of an import from Intercom, its token sealed with the same key.
     if (runtime.connectors)
-      handlers["import.run"] = (job) => runImport(runtime.connect, { key: runtime.connectors!.key }, job);
+      handlers["import.run"] = (job) => runImport(runtime.connect, { key: runtime.connectors!.key, storage: runtime.attachments }, job);
     // Content health's near-duplicate check (phase 07, C2b) reads the same vector store.
     if (runtime.knowledgeIndex)
       handlers["knowledge.duplicates"] = (job) =>

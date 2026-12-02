@@ -9,6 +9,7 @@ import {
   changeTicketType,
   convertToTicket,
   setTicketState,
+  insertImportedTicket,
 } from "./tickets";
 import { linkToTracker, unlinkFromTracker } from "./ticket-links";
 import { resolveCalendar } from "./calendars";
@@ -1916,16 +1917,23 @@ async function fileAway(db: Sql, w: string, actor: Extract<Actor, { type: "conta
 /* Phase 17 I2a: an imported conversation                                                      */
 /* ------------------------------------------------------------------------------------------ */
 
+/**
+ * I2b: a file re-hosted from Intercom, already checked and scanned by the importer and stored as a
+ * clean object (decision 16: only the types and sizes Relay takes).
+ */
+export type ImportedFile = { id: string; name: string; mime: string; size: number; checksum: string; cleanKey: string; previewKey: string | null };
 /** One imported part, at its original time, by its original author (decisions 5 and 11). */
 export type ImportedPart =
-  | { kind: "customer_message"; at: string; body: string; data?: Record<string, unknown> }
-  | { kind: "teammate_reply" | "internal_note"; at: string; body: string; author: { id: string; name: string }; data?: Record<string, unknown> }
+  | { kind: "customer_message"; at: string; body: string; data?: Record<string, unknown>; files?: ImportedFile[] }
+  | { kind: "teammate_reply" | "internal_note"; at: string; body: string; author: { id: string; name: string; teammate?: boolean }; data?: Record<string, unknown>; files?: ImportedFile[] }
   | { kind: "state_change"; at: string; to: "open" | "closed" | "snoozed"; author: { id: string; name: string } | null }
   | { kind: "assignment_change"; at: string; to: string; author: { id: string; name: string } | null }
   | { kind: "rating"; at: string; value: number; remark: string | null };
 export type ImportedConversation = {
   brandId: string;
-  identityId: string;
+  /** Null for a back-office or tracker ticket (I2b), which is internal and has no customer. */
+  identityId: string | null;
+  visibility?: "customer" | "internal";
   channel: string;
   title: string;
   createdAt: string;
@@ -1933,7 +1941,13 @@ export type ImportedConversation = {
   /** Where it was when read (decision 9): open, snoozed until a time, or closed; and who has it. */
   final: { status: "open" | "closed" | "snoozed"; snoozeUntil: string | null; assigned: string; priority: boolean };
   tagIds: string[];
+  /** I2b: conversation attribute values, each already checked against its definition's type. */
+  attributes?: ImportedAttribute[];
+  /** I2b: the ticket it is (decision 13), with its type and state already the importer's. */
+  ticket?: ImportedTicket;
 };
+export type ImportedAttribute = { attributeId: string; kind: string; value: string | number | boolean | string[] };
+export type ImportedTicket = { typeId: string; typeName: string; stateId: string; createdBy: string; at: string };
 
 /**
  * An imported conversation (docs/IMPORT_STEP2.md, phase 17 I2a), written by the importer only, in
@@ -1947,11 +1961,12 @@ export async function importConversation(db: Sql, w: string, input: ImportedConv
   const guard = (await db.query<{ v: string | null }>("SELECT current_setting('relay.importing',true) AS v")).rows[0];
   assert(guard?.v, "NOT_IMPORTING", "Only an import writes imported conversations.", 500);
   const id = crypto.randomUUID();
+  const internal = input.visibility === "internal";
   const c = (
     await db.query<Conversation>(
-      `INSERT INTO conversations(workspace_id,id,brand_id,primary_identity_id,token_hash,name,email,title,channel,current_channel,imported_from,created_at,updated_at)
-       VALUES($1,$2,$3,$4,'','Customer','',$5,$6,$6,'intercom',$7,$7) RETURNING *`,
-      [w, id, input.brandId, input.identityId, input.title.slice(0, 200) || "Imported conversation", input.channel, input.createdAt],
+      `INSERT INTO conversations(workspace_id,id,brand_id,primary_identity_id,token_hash,name,email,title,visibility,channel,current_channel,imported_from,created_at,updated_at)
+       VALUES($1,$2,$3,$4,'',$5,'',$6,$7,$8,$8,'intercom',$9,$9) RETURNING *`,
+      [w, id, input.brandId, internal ? null : input.identityId, internal ? "Team" : "Customer", input.title.slice(0, 200) || "Imported conversation", internal ? "internal" : "customer", internal ? "internal" : input.channel, input.createdAt],
     )
   ).rows[0];
   const calendar = await resolveCalendar(db, w, { brandId: input.brandId, channel: input.channel });
@@ -1964,22 +1979,39 @@ export async function importConversation(db: Sql, w: string, input: ImportedConv
   let lastContact: string | null = null,
     lastTeammate: string | null = null,
     firstResponse: string | null = null;
-  const opened = await append(db, w, c, system, "state_change", "", { from: null, to: "open" }, "public", null, null, { at: input.createdAt });
+  const audience = internal ? "internal" : "public";
+  const opened = await append(db, w, c, system, "state_change", "", { from: null, to: "open" }, audience, null, null, { at: input.createdAt });
+  // I2b: each re-hosted file, recorded as a clean upload and shown as its own part at its message's time.
+  const files = async (list: ImportedFile[] | undefined, author: { type: string; id: string; name?: string }, teammate: string | null, at: string, note: boolean) => {
+    for (const f of list ?? []) {
+      await db.query(
+        `INSERT INTO attachments(workspace_id,id,conversation_id,owner_identity_id,owner_teammate_id,object_key,name,size,mime,status,checksum,clean_key,preview_key,audience,purpose)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'clean',$10,$11,$12,$13,'part')`,
+        [w, f.id, id, author.type === "contact" ? input.identityId : null, teammate, `${encodeURIComponent(w)}/${f.id}/quarantine`, f.name, f.size, f.mime, f.checksum, f.cleanKey, f.previewKey, note || internal ? "internal" : "customer_visible"],
+      );
+      await append(db, w, c, author, "attachment", "", { attachmentId: f.id, name: f.name, mime: f.mime, size: f.size, hasPreview: !!f.previewKey, imported: "intercom" }, note || internal ? "internal" : "public", null, null, { at });
+    }
+  };
   await db.query("INSERT INTO conversation_cycles(workspace_id,conversation_id,opened_seq,opened_at) VALUES($1,$2,$3,$4)", [w, id, opened.seq, opened.created_at]);
   for (const p of input.parts) {
     const at = { at: p.at };
     if (p.kind === "customer_message") {
-      await append(db, w, c, { type: "contact", id: input.identityId }, "customer_message", p.body, p.data ?? {}, "public", null, null, at);
+      if (!input.identityId) continue;
+      const customer = { type: "contact", id: input.identityId };
+      if (p.body) await append(db, w, c, customer, "customer_message", p.body, p.data ?? {}, "public", null, null, at);
+      await files(p.files, customer, null, p.at, false);
       lastContact = p.at;
     } else if (p.kind === "teammate_reply" || p.kind === "internal_note") {
-      await append(db, w, c, teammate(p.author), p.kind, p.body, { ...(p.data ?? {}), imported: "intercom" }, p.kind === "internal_note" ? "internal" : "public", null, null, at);
+      const note = p.kind === "internal_note" || internal;
+      if (p.body) await append(db, w, c, teammate(p.author), note ? "internal_note" : p.kind, p.body, { ...(p.data ?? {}), imported: "intercom" }, note ? "internal" : "public", null, null, at);
+      await files(p.files, teammate(p.author), p.author.teammate ? p.author.id : null, p.at, note);
       if (p.kind === "teammate_reply") {
         lastTeammate = p.at;
         firstResponse ??= p.at;
       }
     } else if (p.kind === "state_change") {
       if (p.to === status) continue;
-      const part = await append(db, w, c, teammate(p.author), "state_change", "", { from: status, to: p.to }, "public", null, null, at);
+      const part = await append(db, w, c, teammate(p.author), "state_change", "", { from: status, to: p.to }, audience, null, null, at);
       if (p.to === "closed")
         await db.query("UPDATE conversation_cycles SET closed_at=$3,closed_seq=$4 WHERE workspace_id=$1 AND conversation_id=$2 AND closed_at IS NULL", [w, id, part.created_at, part.seq]);
       if (p.to === "open" && status === "closed")
@@ -1990,6 +2022,7 @@ export async function importConversation(db: Sql, w: string, input: ImportedConv
       await append(db, w, c, teammate(p.author), "assignment_change", "", { before: { teammate: assigned, team: null }, after: { teammate: p.to, team: null } }, "internal", null, null, at);
       assigned = p.to;
     } else if (p.kind === "rating") {
+      if (!input.identityId || internal) continue;
       await append(db, w, c, { type: "contact", id: input.identityId }, "rating", p.remark ?? "", { value: p.value }, "public", null, null, at);
       await db.query("UPDATE conversations SET rating=$3 WHERE workspace_id=$1 AND id=$2", [w, id, p.value]);
     }
@@ -1997,7 +2030,7 @@ export async function importConversation(db: Sql, w: string, input: ImportedConv
   // Where Intercom had it when it was read (decision 9), if the parts didn't already say so.
   const last = input.parts.at(-1)?.at ?? input.createdAt;
   if (input.final.status !== status) {
-    const part = await append(db, w, c, system, "state_change", "", { from: status, to: input.final.status }, "public", null, null, { at: last });
+    const part = await append(db, w, c, system, "state_change", "", { from: status, to: input.final.status }, audience, null, null, { at: last });
     if (input.final.status === "closed")
       await db.query("UPDATE conversation_cycles SET closed_at=$3,closed_seq=$4 WHERE workspace_id=$1 AND conversation_id=$2 AND closed_at IS NULL", [w, id, part.created_at, part.seq]);
     if (input.final.status !== "closed" && status === "closed")
@@ -2013,5 +2046,48 @@ export async function importConversation(db: Sql, w: string, input: ImportedConv
   );
   for (const tagId of input.tagIds)
     await db.query("INSERT INTO conversation_tags(workspace_id,conversation_id,tag_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", [w, id, tagId]);
+  await importAttributes(db, w, id, input.attributes ?? []);
+  if (input.ticket) await importTicketOn(db, w, id, input.ticket);
   return id;
+}
+
+/**
+ * I2b: conversation attribute values on an imported conversation, as `attribute_set` writes them
+ * (a typed row and the conversation's own copy), each already checked by the importer.
+ */
+async function importAttributes(db: Sql, w: string, id: string, values: ImportedAttribute[]) {
+  for (const a of values) {
+    const kind = a.kind;
+    await db.query(
+      `INSERT INTO conversation_attribute_values(workspace_id,conversation_id,attribute_id,string_value,integer_value,float_value,boolean_value,date_value,option_values)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(workspace_id,conversation_id,attribute_id) DO NOTHING`,
+      [
+        w,
+        id,
+        a.attributeId,
+        kind === "string" ? a.value : null,
+        kind === "integer" ? a.value : null,
+        kind === "float" ? a.value : null,
+        kind === "boolean" ? a.value : null,
+        kind === "date" ? a.value : null,
+        kind === "options" ? [...new Set(a.value as string[])].sort() : null,
+      ],
+    );
+    await db.query("UPDATE conversations SET attributes=attributes||jsonb_build_object($3::text,$4::jsonb) WHERE workspace_id=$1 AND id=$2", [w, id, a.attributeId, JSON.stringify(a.value)]);
+  }
+}
+
+/**
+ * I2b: an imported conversation made the ticket Intercom had it as (decision 13), at the ticket's
+ * time; also for a conversation imported before its ticket was read (Intercom converted it). Nothing
+ * is told the customer: it's history.
+ */
+export async function importTicketOn(db: Sql, w: string, conversationId: string, t: ImportedTicket, attributes: ImportedAttribute[] = []) {
+  const guard = (await db.query<{ v: string | null }>("SELECT current_setting('relay.importing',true) AS v")).rows[0];
+  assert(guard?.v, "NOT_IMPORTING", "Only an import writes imported tickets.", 500);
+  const c = await conversation(db, w, conversationId, true);
+  const number = await insertImportedTicket(db, w, conversationId, t);
+  await append(db, w, c, { type: "system", id: "relay" }, "system_event", "", { event: "ticket_created", number, type: { id: t.typeId, name: t.typeName }, imported: "intercom" }, "internal", null, null, { at: t.at });
+  await importAttributes(db, w, conversationId, attributes);
+  return number;
 }

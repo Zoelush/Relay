@@ -34,13 +34,18 @@ const KINDS: [string, string][] = [
   ["tag", "Tags"],
   ["contact_attribute", "Customer attributes"],
   ["company_attribute", "Company attributes"],
+  // Phase 17 I2b.
+  ["conversation_attribute", "Conversation attributes"],
   ["company", "Companies"],
   ["contact", "People"],
   // Phase 17 I2a.
   ["conversation", "Conversations"],
   ["part", "Messages, notes and changes"],
+  ["attachment", "Files"],
+  ["ticket_type", "Ticket types"],
+  ["ticket", "Tickets"],
 ];
-const STAGES: Record<string, string> = { admins: "teammates", tags: "tags", attributes: "attributes", companies: "companies", contacts: "people", conversations: "conversations", done: "finishing" };
+const STAGES: Record<string, string> = { admins: "teammates", tags: "tags", attributes: "attributes", companies: "companies", contacts: "people", conversations: "conversations", tickets: "tickets", done: "finishing" };
 const STATUS: Record<Run["status"], string> = { running: "Running", paused: "Paused", cancelled: "Cancelled", failed: "Failed", succeeded: "Finished" };
 const REGIONS = { us: "United States", eu: "Europe", au: "Australia" } as const;
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -193,7 +198,7 @@ export function ImportPage({ menu, page }: { menu: MenuState; page: Page }) {
       )}
       <Card
         title="Intercom"
-        description="Bring your people, companies, tags, attributes and conversations from Intercom, each conversation with its replies and notes at their original times. Attachments, tickets and your help center follow in later steps. Nothing imported sends a message or sets off a workflow, and a second import skips what's already here."
+        description="Bring your people, companies, tags, attributes, conversations and tickets from Intercom, each conversation with its replies, notes and files at their original times. Your help center follows in a later step. Nothing imported sends a message or sets off a workflow, and a second import skips what's already here."
       >
         {data && !c && (
           <form

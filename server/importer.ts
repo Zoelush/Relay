@@ -9,15 +9,23 @@ import { attachCompany, upsertCompany, updateCompany } from "./companies";
 import { tagCompany, tagContact } from "./people-tags";
 import { companyAttributesJson, readContactAttributes, setCompanyAttributes, setContactAttributes, typedValue, type ValueType } from "./contact-attributes";
 import { importAttribute, importTag } from "./workspace-data";
-import { importConversation, type ImportedPart } from "./conversations";
+import { importConversation, importTicketOn, type ImportedAttribute, type ImportedFile, type ImportedPart } from "./conversations";
+import { importTicketType, linkImportedTicket } from "./tickets";
+import { detectedType, MAX_ATTACHMENT_BYTES, type AttachmentStorage } from "./attachments";
+import { FetchRefused, safeFetch, type FetchPolicy } from "./safe-fetch";
 import {
   IntercomError,
   intercomClient,
   type IcAdmin,
   type IcCompany,
+  type IcAttachment,
   type IcAuthor,
   type IcContact,
   type IcConversation,
+  type IcConversationAttribute,
+  type IcPart,
+  type IcTicket,
+  type IcTicketType,
   type IcDataAttribute,
   type IcMe,
   type IcPaged,
@@ -53,21 +61,32 @@ import {
  *   11), written by `importConversation`; open ones stay open (decision 9); email stays email where
  *   Relay has it (decision 10). Each page's conversations are named to reporting's projection.
  *
- * TODO(phase 17 I2b): attachments re-hosted, conversation attributes and tickets. TODO(phase 17
- * I3): the help center, macros, the cutover runbook and the 100,000-conversation acceptance run.
+ * - **I2b** (docs/IMPORT_STEP3.md): attachments re-hosted as uploads are (decision 16); conversation
+ *   attributes defined from Intercom's (decision 15); tickets with their types and states (decision
+ *   13), back-office and tracker tickets internal and linked (decision 14). A conversation Intercom
+ *   converted becomes the ticket, never a second copy.
+ *
+ * TODO(phase 17 I3): the help center, macros, the cutover runbook and the 100,000-conversation
+ * acceptance run.
  */
 export type ImportEnvironment = {
   /** RELAY_CONNECTOR_KEY, which seals the token. */
   key: string;
   /** Tests and the local relay: the stand-in's address and loopback host. Never set when deployed. */
   intercom?: IntercomPolicy;
+  /** I2b: where re-hosted attachments are stored (the inbox's file storage), and how they're downloaded. */
+  storage?: AttachmentStorage;
+  /** I2b: tests and the local relay allow the stand-in's loopback host for downloads. Never set when deployed. */
+  downloads?: FetchPolicy;
 };
 export const IMPORT_FLAG = "import_v1";
 const SEAL = ["import:intercom", "token"] as const;
-const STAGES = ["admins", "tags", "attributes", "companies", "contacts", "conversations"] as const;
+const STAGES = ["admins", "tags", "attributes", "companies", "contacts", "conversations", "tickets"] as const;
 type Stage = (typeof STAGES)[number] | "done";
-const KINDS = ["admin", "tag", "contact_attribute", "company_attribute", "company", "contact", "conversation", "part"] as const;
+const KINDS = ["admin", "tag", "contact_attribute", "company_attribute", "conversation_attribute", "company", "contact", "conversation", "part", "attachment", "ticket_type", "ticket"] as const;
 type Kind = (typeof KINDS)[number];
+/** What the id map holds: the kinds above, and (I2b) ticket states and a converted conversation's ticket id. */
+type MapKind = Kind | "ticket_state" | "ticket_conversation";
 type Count = { read: number; created: number; matched: number; already: number; skipped: number; conflicts: number };
 type Report = {
   examples: Partial<Record<Kind, { created?: string[]; matched?: string[]; skipped?: { id: string; why: string }[]; conflicts?: { id: string; why: string }[] }>>;
@@ -269,11 +288,11 @@ function typeOf(a: IcDataAttribute): ValueType | null {
 }
 const iso = (seconds: number | null | undefined) => (typeof seconds === "number" && seconds > 0 ? new Date(seconds * 1000).toISOString() : null);
 
-async function mapped(db: Sql, w: string, kind: Kind, sourceIds: string[]) {
+async function mapped(db: Sql, w: string, kind: MapKind, sourceIds: string[]) {
   const rows = (await db.query<{ source_id: string; relay_id: string }>("SELECT source_id,relay_id FROM import_map WHERE workspace_id=$1 AND source='intercom' AND object_type=$2 AND source_id=ANY($3::text[])", [w, kind, sourceIds])).rows;
   return new Map(rows.map((r) => [r.source_id, r.relay_id]));
 }
-async function remember(db: Sql, w: string, kind: Kind, sourceId: string, relayId: string, runId: string) {
+async function remember(db: Sql, w: string, kind: MapKind, sourceId: string, relayId: string, runId: string) {
   await db.query("INSERT INTO import_map(workspace_id,object_type,source_id,relay_id,run_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING", [w, kind, sourceId, relayId, runId]);
 }
 
@@ -304,17 +323,20 @@ async function fitting(db: Sql, w: string, owner: "contact" | "company", names: 
 type Page =
   | { stage: "admins"; admins: IcAdmin[] }
   | { stage: "tags"; tags: IcTag[] }
-  | { stage: "attributes"; contact: IcDataAttribute[]; company: IcDataAttribute[] }
+  | { stage: "attributes"; contact: IcDataAttribute[]; company: IcDataAttribute[]; conversation: IcConversationAttribute[] }
   | { stage: "companies"; companies: IcCompany[]; next: string | null }
   | { stage: "contacts"; contacts: (IcContact & { tagIds: string[]; companyIds: string[] })[]; next: string | null }
-  | { stage: "conversations"; conversations: IcConversation[]; next: string | null };
+  | { stage: "conversations"; conversations: IcConversation[]; files: Record<string, Rehosted>; next: string | null }
+  | { stage: "tickets"; tickets: IcTicket[]; files: Record<string, Rehosted>; next: string | null };
 
-async function fetchPage(client: IntercomClient, stage: Exclude<Stage, "done">, cursor: string | null): Promise<Page> {
+async function fetchPage(client: IntercomClient, stage: Exclude<Stage, "done">, cursor: string | null, files: (owner: string, groups: { part: string; attachments?: IcAttachment[] | null }[]) => Promise<Record<string, Rehosted>>): Promise<Page> {
   if (stage === "admins") return { stage, admins: (await client.get<{ admins: IcAdmin[] }>("/admins")).admins ?? [] };
   if (stage === "tags") return { stage, tags: (await client.get<{ data: IcTag[] }>("/tags")).data ?? [] };
   if (stage === "attributes") {
     const custom = async (model: string) => ((await client.get<{ data: IcDataAttribute[] }>("/data_attributes", { model })).data ?? []).filter((a) => a.custom && !a.archived);
-    return { stage, contact: await custom("contact"), company: await custom("company") };
+    // I2b: conversation attributes have their own listing.
+    const conversation = ((await client.get<{ data: IcConversationAttribute[] }>("/conversations/attributes")).data ?? []).filter((a) => !a.archived);
+    return { stage, contact: await custom("contact"), company: await custom("company"), conversation };
   }
   if (stage === "companies") {
     const r = await client.get<IcScroll<IcCompany>>("/companies/scroll", { scroll_param: cursor ?? undefined });
@@ -323,8 +345,28 @@ async function fetchPage(client: IntercomClient, stage: Exclude<Stage, "done">, 
   if (stage === "conversations") {
     const list = await client.get<IcPaged<{ id: string }> & { conversations?: { id: string }[] }>("/conversations", { per_page: PER_CONVERSATIONS, starting_after: cursor ?? undefined });
     const conversations: IcConversation[] = [];
-    for (const c of list.conversations ?? list.data ?? []) conversations.push(await client.get<IcConversation>(`/conversations/${encodeURIComponent(c.id)}`, { display_as: "plaintext" }));
-    return { stage, conversations, next: list.pages?.next?.starting_after ?? null };
+    let got: Record<string, Rehosted> = {};
+    for (const c of list.conversations ?? list.data ?? []) {
+      const full = await client.get<IcConversation>(`/conversations/${encodeURIComponent(c.id)}`, { display_as: "plaintext" });
+      conversations.push(full);
+      got = { ...got, ...(await files(full.id, [{ part: "source", attachments: full.source?.attachments }, ...(full.conversation_parts?.conversation_parts ?? []).map((p) => ({ part: p.id, attachments: p.attachments }))])) };
+    }
+    return { stage, conversations, files: got, next: list.pages?.next?.starting_after ?? null };
+  }
+  if (stage === "tickets") {
+    // Intercom lists tickets only by search; every ticket was created after the epoch.
+    const found = await client.search<{ tickets?: { id: string }[]; pages?: { next?: { starting_after?: string } | null } | null }>("/tickets/search", {
+      query: { field: "created_at", operator: ">", value: "0" },
+      pagination: { per_page: PER_CONVERSATIONS, ...(cursor ? { starting_after: cursor } : {}) },
+    });
+    const tickets: IcTicket[] = [];
+    let got: Record<string, Rehosted> = {};
+    for (const t of found.tickets ?? []) {
+      const full = await client.get<IcTicket>(`/tickets/${encodeURIComponent(t.id)}`);
+      tickets.push(full);
+      got = { ...got, ...(await files(full.id, (full.ticket_parts?.ticket_parts ?? []).map((p) => ({ part: p.id, attachments: p.attachments })))) };
+    }
+    return { stage, tickets, files: got, next: found.pages?.next?.starting_after ?? null };
   }
   const r = await client.get<IcPaged<IcContact>>("/contacts", { per_page: PER_PAGE, starting_after: cursor ?? undefined });
   const contacts = [];
@@ -407,9 +449,13 @@ async function writePage(db: Sql, w: string, run: RunRow, page: Page, tally: Tal
         }
       }
     }
+    // I2b: conversation attributes (decision 15), matched by name or defined from Intercom's.
+    for (const a of page.conversation)
+      await conversationAttribute(db, w, run, tally, { name: a.name, data_type: a.data_type, options: (a.options ?? []).filter((o) => !o.archived).map((o) => o.label) });
     return { stage: next("attributes"), cursor: null, attrs };
   }
   if (page.stage === "conversations") return writeConversations(db, w, run, page, tally);
+  if (page.stage === "tickets") return writeTickets(db, w, run, page, tally);
   const attrs = run.checkpoint.attrs ?? { contact: {}, company: {} };
   if (page.stage === "companies") {
     if (!page.companies.length) return { stage: next("companies"), cursor: null };
@@ -523,36 +569,231 @@ async function writePage(db: Sql, w: string, run: RunRow, page: Page, tally: Tal
 }
 
 /** Who wrote a part (decisions 5 and 11): a customer, a Relay teammate, or a former author or bot by name. */
-type Author = { customer: true } | { customer: false; id: string; name: string };
-function authorOf(a: IcAuthor | null | undefined, admins: Map<string, { teammate: string | null; name: string }>): Author {
+type Author = { customer: true } | { customer: false; id: string; name: string; teammate: boolean };
+type Admins = Map<string, { teammate: string | null; name: string }>;
+function authorOf(a: IcAuthor | null | undefined, admins: Admins): Author {
   const type = a?.type ?? "";
   if (type === "user" || type === "lead" || type === "contact") return { customer: true };
   const id = String(a?.id ?? "unknown");
-  if (type === "bot") return { customer: false, id: "intercom-bot:" + id, name: `${(a?.name ?? "").trim() || "Bot"} (Intercom)` };
+  if (type === "bot") return { customer: false, id: "intercom-bot:" + id, name: `${(a?.name ?? "").trim() || "Bot"} (Intercom)`, teammate: false };
   const admin = admins.get(id);
-  if (admin?.teammate) return { customer: false, id: admin.teammate, name: admin.name };
-  return { customer: false, id: "intercom:" + id, name: (admin?.name ?? a?.name ?? "").trim() || "Former teammate" };
+  if (admin?.teammate) return { customer: false, id: admin.teammate, name: admin.name, teammate: true };
+  return { customer: false, id: "intercom:" + id, name: (admin?.name ?? a?.name ?? "").trim() || "Former teammate", teammate: false };
 }
-/** A part's text, or its attachments' names when it has only those (I2b re-hosts the files). */
-function textOf(body: string | null | undefined, attachments: { name?: string | null }[] | null | undefined) {
-  const text = (body ?? "").replace(/\r\n/g, "\n").trim().slice(0, 50_000);
-  if (text) return text;
-  const names = (attachments ?? []).map((a) => (a.name ?? "").trim()).filter(Boolean);
-  return names.length ? `(Attachment: ${names.join(", ")})` : "";
-}
-const STATE_PARTS: Record<string, "open" | "closed" | "snoozed"> = { open: "open", close: "closed", snoozed: "snoozed", unsnoozed: "open", timer_unsnooze: "open" };
-const ASSIGN_PARTS = new Set(["assignment", "default_assignment", "away_mode_assignment", "assign_and_reopen", "assign_and_unsnooze", "admin_assignment"]);
-
-async function writeConversations(db: Sql, w: string, run: RunRow, page: Extract<Page, { stage: "conversations" }>, tally: Tally): Promise<{ stage: Stage; cursor: string | null }> {
-  const write = run.mode === "import";
-  const known = await mapped(db, w, "conversation", page.conversations.map((c) => c.id));
-  const admins = new Map(
+async function adminsOf(db: Sql, w: string): Promise<Admins> {
+  return new Map(
     (await db.query<{ source_id: string; teammate_id: string | null; name: string }>("SELECT source_id,teammate_id,name FROM import_admins WHERE workspace_id=$1 AND source='intercom'", [w])).rows.map((a) => [
       a.source_id,
       { teammate: a.teammate_id, name: a.name },
     ]),
   );
-  const brand = (await db.query<{ id: string }>("SELECT id FROM brands WHERE workspace_id=$1 ORDER BY (id='default') DESC,id LIMIT 1", [w])).rows[0]?.id;
+}
+const STATE_PARTS: Record<string, "open" | "closed" | "snoozed"> = { open: "open", close: "closed", snoozed: "snoozed", unsnoozed: "open", timer_unsnooze: "open" };
+const ASSIGN_PARTS = new Set(["assignment", "default_assignment", "away_mode_assignment", "assign_and_reopen", "assign_and_unsnooze", "admin_assignment"]);
+
+/* ---- I2b: files (decision 16) -------------------------------------------------------------- */
+/** What became of one of Intercom's attachments: re-hosted (checked, scanned, stored clean), or why not. */
+type Rehosted = { file: ImportedFile } | { why: string; name: string };
+const FILE_TYPES = new Set(["image/png", "image/jpeg", "application/pdf", "text/plain"]);
+const fileKey = (owner: string, part: string, i: number) => `${owner}:${part}:${i}`;
+const hex = async (bytes: Uint8Array) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource)), (b) => b.toString(16).padStart(2, "0")).join("");
+/**
+ * One attachment brought across, as an upload is: only a type and size Relay takes, downloaded
+ * through `safeFetch` (Intercom's addresses only, size-capped), its bytes the type Intercom says,
+ * scanned, then stored as a clean object. A dry run only judges type and size.
+ */
+async function rehost(env: ImportEnvironment, w: string, a: IcAttachment, download: boolean): Promise<Rehosted> {
+  const name = (a.name ?? "").trim().slice(0, 200) || "file";
+  const mime = (a.content_type ?? "").split(";")[0].trim().toLowerCase();
+  if (!FILE_TYPES.has(mime)) return { why: `a type Relay doesn't take (${mime || "unknown"})`, name };
+  if ((a.filesize ?? 0) > MAX_ATTACHMENT_BYTES) return { why: "over 10 MB", name };
+  if (!download) return { file: { id: "", name, mime, size: a.filesize ?? 0, checksum: "", cleanKey: "", previewKey: null } };
+  if (!env.storage) return { why: "Relay has no file storage here", name };
+  if (!a.url) return { why: "Intercom gave no address for it", name };
+  let bytes: Uint8Array;
+  try {
+    const r = await safeFetch(a.url, env.downloads ?? {}, {}, { maxBytes: MAX_ATTACHMENT_BYTES, binary: true, timeoutMs: 30_000 });
+    if (r.status !== 200 || !r.bytes?.length) return { why: `it couldn't be downloaded (${r.status})`, name };
+    bytes = r.bytes;
+  } catch (e) {
+    return { why: `it couldn't be downloaded (${e instanceof FetchRefused ? e.code : "error"})`, name };
+  }
+  if (detectedType(bytes) !== mime) return { why: "its contents aren't the type Intercom says", name };
+  if ((await env.storage.scan(bytes)) !== "clean") return { why: "the scan rejected it", name };
+  const id = crypto.randomUUID();
+  const checksum = await hex(bytes);
+  const cleanKey = `${encodeURIComponent(w)}/${id}/${checksum}/clean`;
+  await env.storage.putClean(cleanKey, bytes, mime, name);
+  let previewKey: string | null = null;
+  if (mime.startsWith("image/") && env.storage.preview) {
+    previewKey = `${encodeURIComponent(w)}/${id}/${checksum}/preview.png`;
+    await env.storage.putClean(previewKey, await env.storage.preview(bytes, mime), "image/png", "preview.png");
+  }
+  return { file: { id, name, mime, size: bytes.length, checksum, cleanKey, previewKey } };
+}
+/** Every attachment of a conversation or ticket, re-hosted before its page's transaction. */
+async function rehostAll(env: ImportEnvironment, w: string, owner: string, groups: { part: string; attachments?: IcAttachment[] | null }[], download: boolean) {
+  const out: Record<string, Rehosted> = {};
+  for (const g of groups) for (const [i, a] of (g.attachments ?? []).entries()) out[fileKey(owner, g.part, i)] = await rehost(env, w, a, download);
+  return out;
+}
+
+/* ---- I2b: conversation attributes (decision 15) -------------------------------------------- */
+/** Intercom's conversation (and ticket) attribute type as Relay's; relationships and files aren't imported. */
+function conversationTypeOf(dataType: string, options: string[]): ValueType | null {
+  if (dataType === "string") return "string";
+  if (dataType === "integer") return "integer";
+  if (dataType === "decimal" || dataType === "float") return "float";
+  if (dataType === "boolean") return "boolean";
+  if (dataType === "datetime" || dataType === "date") return "date";
+  if (dataType === "list") return options.length ? "options" : "string";
+  return null;
+}
+/** A conversation attribute Relay has by name, or one defined from Intercom's (a dry run defines none). */
+async function conversationAttribute(db: Sql, w: string, run: RunRow, tally: Tally, a: { name: string; data_type: string; options: string[] }) {
+  const type = conversationTypeOf(a.data_type, a.options);
+  const name = a.name.trim().slice(0, 80);
+  if (!type || !name) {
+    tally.read("conversation_attribute");
+    tally.skipped("conversation_attribute", a.name, `Intercom's ${a.data_type} attributes aren't imported`);
+    return null;
+  }
+  const known = (await mapped(db, w, "conversation_attribute", [name])).get(name);
+  if (known) return known;
+  tally.read("conversation_attribute");
+  const same = (await db.query<{ id: string; value_type: string; archived: boolean }>("SELECT id,value_type,archived_at IS NOT NULL AS archived FROM attribute_definitions WHERE workspace_id=$1 AND owner_type='conversation' AND lower(name)=lower($2)", [w, name])).rows[0];
+  if (same) {
+    tally.matched("conversation_attribute", name);
+    if (same.archived) tally.conflict("conversation_attribute", name, "archived in Relay, so its values aren't imported");
+    else if (same.value_type !== type) tally.conflict("conversation_attribute", name, `Relay's is ${same.value_type}, Intercom's ${type}: values that don't fit are skipped`);
+    if (run.mode === "import") await remember(db, w, "conversation_attribute", name, same.id, run.id);
+    return same.id;
+  }
+  tally.created("conversation_attribute", name);
+  if (run.mode !== "import") return null;
+  const id = await importAttribute(db, w, "conversation", name, type, type === "options" ? [...new Set(a.options.map((o) => o.slice(0, 100)))].slice(0, 100) : null);
+  await remember(db, w, "conversation_attribute", name, id, run.id);
+  return id;
+}
+/** A conversation's (or ticket's) attribute values that fit their Relay attribute; the rest are conflicts. */
+async function conversationValues(db: Sql, w: string, values: Record<string, unknown> | null | undefined, tally: Tally, kind: Kind, id: string): Promise<ImportedAttribute[]> {
+  const out: ImportedAttribute[] = [];
+  for (const [name, raw] of Object.entries(values ?? {})) {
+    if (raw === null || raw === undefined || raw === "" || name.startsWith("_default_")) continue;
+    const attributeId = (await mapped(db, w, "conversation_attribute", [name.trim().slice(0, 80)])).get(name.trim().slice(0, 80));
+    if (!attributeId) continue;
+    const def = (await db.query<{ value_type: string; options: string[] | null; archived: boolean }>("SELECT value_type,options,archived_at IS NOT NULL AS archived FROM attribute_definitions WHERE workspace_id=$1 AND id=$2", [w, attributeId])).rows[0];
+    if (!def || def.archived) continue;
+    const label = (v: unknown) => (typeof v === "object" && v !== null && "label" in v ? String((v as { label: unknown }).label) : String(v));
+    let value: ImportedAttribute["value"] | null = null;
+    if (def.value_type === "string" && ["string", "number", "boolean"].includes(typeof raw)) value = String(raw).slice(0, 10_000);
+    else if (def.value_type === "integer" && Number.isSafeInteger(Number(raw)) && raw !== true && raw !== false) value = Number(raw);
+    else if (def.value_type === "float" && Number.isFinite(Number(raw)) && typeof raw !== "boolean") value = Number(raw);
+    else if (def.value_type === "boolean" && typeof raw === "boolean") value = raw;
+    else if (def.value_type === "date") {
+      const t = typeof raw === "number" ? raw * 1000 : typeof raw === "string" ? Date.parse(raw) : NaN;
+      if (Number.isFinite(t)) value = new Date(t).toISOString().slice(0, 10);
+    } else if (def.value_type === "options") {
+      const labels = (Array.isArray(raw) ? raw : [raw]).map(label);
+      if (labels.length && labels.every((l) => def.options?.includes(l))) value = labels;
+    }
+    if (value === null) tally.conflict(kind, id, `its ${name} doesn't fit Relay's (${def.value_type})`);
+    else out.push({ attributeId, kind: def.value_type, value });
+  }
+  return out;
+}
+
+/* ---- Parts, for conversations and tickets -------------------------------------------------- */
+/**
+ * A conversation's or ticket's parts, as Relay's (decisions 5, 6 and 11): messages with their files
+ * (those that couldn't be brought keep their names in the text), notes, assignments and states.
+ * Other kinds are skipped and counted.
+ */
+function partsOf(
+  owner: string,
+  opening: { at: string; body: string | null | undefined; author: IcAuthor | null | undefined; attachments?: IcAttachment[] | null; subject?: string | null } | null,
+  list: IcPart[],
+  admins: Admins,
+  files: Record<string, Rehosted>,
+  tally: Tally,
+  at: (s: number | null | undefined) => string,
+) {
+  const parts: ImportedPart[] = [];
+  const add = (part: ImportedPart) => {
+    tally.read("part");
+    parts.push(part);
+    tally.created("part", "");
+  };
+  const message = (part: string, body: string | null | undefined, attachments: IcAttachment[] | null | undefined) => {
+    const got: ImportedFile[] = [];
+    const missing: string[] = [];
+    for (const [i] of (attachments ?? []).entries()) {
+      const r = files[fileKey(owner, part, i)];
+      if (!r) continue;
+      tally.read("attachment");
+      if ("file" in r) {
+        got.push(r.file);
+        tally.created("attachment", owner);
+      } else {
+        missing.push(r.name);
+        tally.skipped("attachment", owner, r.why);
+      }
+    }
+    const text = (body ?? "").replace(/\r\n/g, "\n").trim().slice(0, 50_000);
+    const named = missing.length ? `(Attachment: ${missing.join(", ")})` : "";
+    return { text: [text, named].filter(Boolean).join("\n"), files: got.filter((f) => f.id) };
+  };
+  if (opening) {
+    const m = message("source", opening.body, opening.attachments);
+    const who = authorOf(opening.author, admins);
+    const data = opening.subject ? { subject: String(opening.subject).slice(0, 500) } : {};
+    if (m.text || m.files.length)
+      add(who.customer ? { kind: "customer_message", at: opening.at, body: m.text, data, files: m.files } : { kind: "teammate_reply", at: opening.at, body: m.text, author: who, data, files: m.files });
+  }
+  for (const p of list) {
+    const who = authorOf(p.author, admins);
+    const named = who.customer ? null : who;
+    if (p.part_type === "comment" || p.part_type === "note") {
+      const m = message(p.id, p.body, p.attachments);
+      if (!m.text && !m.files.length) {
+        tally.read("part");
+        tally.skipped("part", p.id, "empty");
+      } else if (p.part_type === "note" && !named) {
+        tally.read("part");
+        tally.skipped("part", p.id, "a note with no teammate as its author");
+      } else if (p.part_type === "note" && named) add({ kind: "internal_note", at: at(p.created_at), body: m.text, author: named, files: m.files });
+      else add(named ? { kind: "teammate_reply", at: at(p.created_at), body: m.text, author: named, files: m.files } : { kind: "customer_message", at: at(p.created_at), body: m.text, files: m.files });
+    } else if (ASSIGN_PARTS.has(p.part_type)) {
+      const to = p.assigned_to?.type === "admin" ? (admins.get(String(p.assigned_to.id))?.teammate ?? "") : "";
+      add({ kind: "assignment_change", at: at(p.created_at), to, author: named });
+      if (p.part_type === "assign_and_reopen" || p.part_type === "assign_and_unsnooze") parts.push({ kind: "state_change", at: at(p.created_at), to: "open", author: named });
+    } else if (STATE_PARTS[p.part_type]) add({ kind: "state_change", at: at(p.created_at), to: STATE_PARTS[p.part_type], author: named });
+    else {
+      tally.read("part");
+      tally.skipped("part", p.part_type, `Intercom's ${p.part_type} parts aren't imported`);
+    }
+  }
+  return parts;
+}
+async function identityOf(db: Sql, w: string, contactSource: string | undefined) {
+  const contact = contactSource ? (await mapped(db, w, "contact", [contactSource])).get(contactSource) : undefined;
+  return contact
+    ? (await db.query<{ id: string }>("SELECT m.identity_id AS id FROM identity_contact_mappings m JOIN identities i ON i.workspace_id=m.workspace_id AND i.id=m.identity_id WHERE m.workspace_id=$1 AND m.contact_id=$2 ORDER BY (i.kind='user') DESC,i.id LIMIT 1", [w, contact])).rows[0]?.id
+    : undefined;
+}
+async function liveTags(db: Sql, w: string, sourceIds: string[]) {
+  const live: string[] = [];
+  for (const tagId of (await mapped(db, w, "tag", sourceIds)).values())
+    if (!(await db.query<{ a: boolean }>("SELECT archived_at IS NOT NULL AS a FROM tags WHERE workspace_id=$1 AND id=$2", [w, tagId])).rows[0]?.a) live.push(tagId);
+  return live;
+}
+const brandOf = async (db: Sql, w: string) => (await db.query<{ id: string }>("SELECT id FROM brands WHERE workspace_id=$1 ORDER BY (id='default') DESC,id LIMIT 1", [w])).rows[0]?.id;
+
+async function writeConversations(db: Sql, w: string, run: RunRow, page: Extract<Page, { stage: "conversations" }>, tally: Tally): Promise<{ stage: Stage; cursor: string | null }> {
+  const write = run.mode === "import";
+  const known = await mapped(db, w, "conversation", page.conversations.map((c) => c.id));
+  const admins = await adminsOf(db, w);
+  const brand = await brandOf(db, w);
   const email = (await featureOn(db, w, "channels_v1")) && (await featureOn(db, w, "channel_email_v1"));
   const projected: string[] = [];
   for (const c of page.conversations) {
@@ -562,10 +803,7 @@ async function writeConversations(db: Sql, w: string, run: RunRow, page: Extract
       continue;
     }
     const contactSource = c.contacts?.contacts?.[0]?.id;
-    const contact = contactSource ? (await mapped(db, w, "contact", [contactSource])).get(contactSource) : undefined;
-    const identity = contact
-      ? (await db.query<{ id: string }>("SELECT m.identity_id AS id FROM identity_contact_mappings m JOIN identities i ON i.workspace_id=m.workspace_id AND i.id=m.identity_id WHERE m.workspace_id=$1 AND m.contact_id=$2 ORDER BY (i.kind='user') DESC,i.id LIMIT 1", [w, contact])).rows[0]?.id
-      : undefined;
+    const identity = await identityOf(db, w, contactSource);
     if (!contactSource || !brand || (write && !identity)) {
       tally.skipped("conversation", c.id, !contactSource ? "it has no person" : !brand ? "the workspace has no brand" : "its person wasn't imported");
       continue;
@@ -574,73 +812,197 @@ async function writeConversations(db: Sql, w: string, run: RunRow, page: Extract
     const sourceType = c.source?.type ?? "conversation";
     const channel = sourceType === "email" && email ? "email" : "messenger";
     if (sourceType !== "conversation" && sourceType !== "chat" && channel === "messenger") tally.conflict("conversation", c.id, `arrived on Intercom's ${sourceType}, kept as messenger history`);
-    const parts: ImportedPart[] = [];
-    const add = (part: ImportedPart) => {
-      tally.read("part");
-      parts.push(part);
-      tally.created("part", "");
-    };
     const at = (seconds: number | null | undefined) => iso(seconds) ?? iso(c.created_at) ?? new Date().toISOString();
-    // The opening message.
-    const first = textOf(c.source?.body, c.source?.attachments);
-    const opener = authorOf(c.source?.author, admins);
-    const subject = c.source?.subject ? { subject: String(c.source.subject).slice(0, 500) } : {};
-    if (first) add(opener.customer ? { kind: "customer_message", at: at(c.created_at), body: first, data: subject } : { kind: "teammate_reply", at: at(c.created_at), body: first, author: opener, data: subject });
-    for (const p of c.conversation_parts?.conversation_parts ?? []) {
-      const who = authorOf(p.author, admins);
-      const named = who.customer ? null : { id: who.id, name: who.name };
-      if (p.part_type === "comment" || p.part_type === "note") {
-        const body = textOf(p.body, p.attachments);
-        if (!body) {
-          tally.read("part");
-          tally.skipped("part", p.id, "empty");
-          continue;
-        }
-        if (p.part_type === "note" && !named) {
-          tally.read("part");
-          tally.skipped("part", p.id, "a note with no teammate as its author");
-        } else if (p.part_type === "note" && named) add({ kind: "internal_note", at: at(p.created_at), body, author: named });
-        else add(named ? { kind: "teammate_reply", at: at(p.created_at), body, author: named } : { kind: "customer_message", at: at(p.created_at), body });
-      } else if (ASSIGN_PARTS.has(p.part_type)) {
-        const to = p.assigned_to?.type === "admin" ? (admins.get(String(p.assigned_to.id))?.teammate ?? "") : "";
-        add({ kind: "assignment_change", at: at(p.created_at), to, author: named });
-        if (p.part_type === "assign_and_reopen" || p.part_type === "assign_and_unsnooze") parts.push({ kind: "state_change", at: at(p.created_at), to: "open", author: named });
-      } else if (STATE_PARTS[p.part_type]) add({ kind: "state_change", at: at(p.created_at), to: STATE_PARTS[p.part_type], author: named });
-      else {
-        tally.read("part");
-        tally.skipped("part", p.part_type, `Intercom's ${p.part_type} parts aren't imported`);
-      }
-    }
+    const parts = partsOf(
+      c.id,
+      { at: at(c.created_at), body: c.source?.body, author: c.source?.author, attachments: c.source?.attachments, subject: c.source?.subject },
+      c.conversation_parts?.conversation_parts ?? [],
+      admins,
+      page.files,
+      tally,
+      at,
+    );
     const total = c.conversation_parts?.total_count ?? 0;
     const got = c.conversation_parts?.conversation_parts?.length ?? 0;
     if (total > got) tally.conflict("conversation", c.id, `Intercom sent ${got} of its ${total} parts`);
     const rating = c.conversation_rating?.rating;
     if (typeof rating === "number" && rating >= 1 && rating <= 5)
-      add({ kind: "rating", at: at(c.conversation_rating?.created_at ?? c.updated_at), value: Math.round(rating), remark: c.conversation_rating?.remark ? String(c.conversation_rating.remark).slice(0, 5000) : null });
+      parts.push({ kind: "rating", at: at(c.conversation_rating?.created_at ?? c.updated_at), value: Math.round(rating), remark: c.conversation_rating?.remark ? String(c.conversation_rating.remark).slice(0, 5000) : null });
     parts.sort((a, b) => a.at.localeCompare(b.at));
+    const attributes = await conversationValues(db, w, c.custom_attributes, tally, "conversation", c.id);
     tally.created("conversation", c.id);
     if (!write) continue;
     const state = c.state === "closed" ? "closed" : c.state === "snoozed" ? "snoozed" : "open";
-    const assignee = c.admin_assignee_id ? (admins.get(String(c.admin_assignee_id))?.teammate ?? "") : "";
-    const tags = await mapped(db, w, "tag", (c.tags?.tags ?? []).map((t) => t.id));
-    const live = [];
-    for (const tagId of tags.values()) if (!(await db.query<{ a: boolean }>("SELECT archived_at IS NOT NULL AS a FROM tags WHERE workspace_id=$1 AND id=$2", [w, tagId])).rows[0]?.a) live.push(tagId);
+    const first = parts.find((p) => p.kind === "customer_message" || p.kind === "teammate_reply") as { body: string } | undefined;
     const id = await importConversation(db, w, {
       brandId: brand,
       identityId: identity!,
       channel,
-      title: (c.title ?? "").trim() || (c.source?.subject ?? "").trim() || first.slice(0, 70),
+      title: (c.title ?? "").trim() || (c.source?.subject ?? "").trim() || (first?.body ?? "").slice(0, 70),
       createdAt: at(c.created_at),
       parts,
-      final: { status: state, snoozeUntil: state === "snoozed" ? iso(c.snoozed_until) : null, assigned: assignee, priority: c.priority === "priority" },
-      tagIds: live,
+      final: { status: state, snoozeUntil: state === "snoozed" ? iso(c.snoozed_until) : null, assigned: c.admin_assignee_id ? (admins.get(String(c.admin_assignee_id))?.teammate ?? "") : "", priority: c.priority === "priority" },
+      tagIds: await liveTags(db, w, (c.tags?.tags ?? []).map((t) => t.id)),
+      attributes,
     });
     await remember(db, w, "conversation", c.id, id, run.id);
+    // I2b: the ticket it became, if Intercom names it by another id than the conversation's.
+    if (c.ticket?.id && String(c.ticket.id) !== c.id) await remember(db, w, "ticket_conversation", String(c.ticket.id), id, run.id);
     projected.push(id);
   }
   // Reporting's projection reads by recent change; imported history is older, so it's named.
   if (projected.length) await enqueueJob(db, w, "analytics.project", { ids: projected }, {});
-  return { stage: page.next ? "conversations" : "done", cursor: page.next };
+  return { stage: page.next ? "conversations" : "tickets", cursor: page.next };
+}
+
+/* ---- I2b: tickets (decisions 13 and 14) ----------------------------------------------------- */
+const CATEGORY: Record<string, "customer" | "back_office" | "tracker"> = { Customer: "customer", "Back-office": "back_office", Tracker: "tracker" };
+const KINDS_OF_STATE = ["submitted", "in_progress", "waiting_on_customer", "resolved"] as const;
+type StateKind = (typeof KINDS_OF_STATE)[number];
+/** Intercom's ticket type as Relay's: matched by name, or made with its states and fields (a dry run makes none). */
+async function ticketType(db: Sql, w: string, run: RunRow, tally: Tally, t: IcTicketType) {
+  const known = (await mapped(db, w, "ticket_type", [t.id])).get(t.id);
+  const states = (t.ticket_states?.data ?? []).filter((s) => (KINDS_OF_STATE as readonly string[]).includes(s.category));
+  const relayStates = async (typeId: string) =>
+    (await db.query<{ id: string; kind: StateKind; name: string }>("SELECT id,kind,name FROM ticket_states WHERE workspace_id=$1 AND type_id=$2 AND NOT archived ORDER BY position,id", [w, typeId])).rows;
+  // Each of Intercom's states: the one mapped, or Relay's of the same name, or the first of its kind.
+  const stateMap = async (typeId: string) => {
+    const relay = await relayStates(typeId);
+    const known = await mapped(db, w, "ticket_state", states.map((s) => s.id));
+    const out = new Map<string, string>();
+    for (const s of states) {
+      const id = known.get(s.id) ?? relay.find((r) => r.name.toLowerCase() === (s.internal_label ?? "").toLowerCase() && r.kind === s.category)?.id ?? relay.find((r) => r.kind === s.category)?.id ?? relay.find((r) => (s.category === "resolved") === (r.kind === "resolved"))?.id;
+      if (id) out.set(s.id, id);
+    }
+    return out;
+  };
+  const category = CATEGORY[t.category] ?? "customer";
+  if (known) {
+    const row = (await db.query<{ name: string; category: string }>("SELECT name,category FROM ticket_types WHERE workspace_id=$1 AND id=$2", [w, known])).rows[0];
+    return { id: known, name: row?.name ?? t.name, category: (row?.category ?? category) as typeof category, states: await stateMap(known) };
+  }
+  tally.read("ticket_type");
+  const same = (await db.query<{ id: string; name: string; category: string }>("SELECT id,name,category FROM ticket_types WHERE workspace_id=$1 AND lower(name)=lower($2)", [w, t.name.trim().slice(0, 80)])).rows[0];
+  if (same) {
+    tally.matched("ticket_type", t.id);
+    if (same.category !== category) tally.conflict("ticket_type", t.id, `Relay's ${same.name} is ${same.category.replace("_", "-")}, Intercom's ${category.replace("_", "-")}`);
+    if (run.mode === "import") await remember(db, w, "ticket_type", t.id, same.id, run.id);
+    const map = await stateMap(same.id);
+    if (run.mode === "import") for (const [from, to] of map) await remember(db, w, "ticket_state", from, to, run.id);
+    return { id: same.id, name: same.name, category: same.category as typeof category, states: map };
+  }
+  tally.created("ticket_type", t.id);
+  // Its fields: conversation attributes, matched or defined from Intercom's (decision 15).
+  const fields: string[] = [];
+  for (const a of t.ticket_type_attributes?.data ?? []) {
+    if (a.name.startsWith("_default_") || a.archived) continue;
+    const id = await conversationAttribute(db, w, run, tally, { name: a.name, data_type: a.data_type, options: (a.input_options?.list_options ?? []).map((o) => o.label) });
+    if (id) fields.push(id);
+  }
+  if (run.mode !== "import") return null;
+  const ordered = [...states].sort((a, b) => KINDS_OF_STATE.indexOf(a.category as StateKind) - KINDS_OF_STATE.indexOf(b.category as StateKind));
+  const made = await importTicketType(db, w, {
+    name: t.name,
+    category,
+    description: t.description ?? "",
+    archived: !!t.archived,
+    states: (ordered.length ? ordered : [{ id: "submitted", category: "submitted", internal_label: "Submitted" }, { id: "resolved", category: "resolved", internal_label: "Resolved" }]).map((s) => ({
+      name: (s.internal_label ?? s.category).trim(),
+      customerLabel: (s.external_label ?? s.internal_label ?? s.category).trim(),
+      kind: s.category as StateKind,
+      sourceId: s.id,
+    })),
+    fieldIds: [...new Set(fields)],
+  });
+  await remember(db, w, "ticket_type", t.id, made.id, run.id);
+  for (const s of made.states) if (states.some((x) => x.id === s.sourceId)) await remember(db, w, "ticket_state", s.sourceId, s.id, run.id);
+  return { id: made.id, name: t.name.trim().slice(0, 80), category, states: new Map(made.states.map((s) => [s.sourceId, s.id])) };
+}
+
+async function writeTickets(db: Sql, w: string, run: RunRow, page: Extract<Page, { stage: "tickets" }>, tally: Tally): Promise<{ stage: Stage; cursor: string | null }> {
+  const write = run.mode === "import";
+  const ticketsOn = await featureOn(db, w, "tickets_v1");
+  const known = await mapped(db, w, "ticket", page.tickets.map((t) => t.id));
+  const admins = await adminsOf(db, w);
+  const brand = await brandOf(db, w);
+  const starter = (await db.query<{ id: string }>("SELECT id FROM teammates WHERE workspace_id=$1 AND principal_id=$2", [w, run.started_by])).rows[0]?.id;
+  const projected: string[] = [];
+  for (const t of page.tickets) {
+    tally.read("ticket");
+    if (known.has(t.id)) {
+      tally.already("ticket");
+      continue;
+    }
+    if (!ticketsOn || !t.ticket_type || !brand || !starter) {
+      tally.skipped("ticket", t.id, !ticketsOn ? "tickets are off in Relay" : !t.ticket_type ? "it has no type" : !brand ? "the workspace has no brand" : "whoever started the run isn't a teammate");
+      continue;
+    }
+    const type = await ticketType(db, w, run, tally, t.ticket_type);
+    const category = CATEGORY[t.category] ?? type?.category ?? "customer";
+    const internal = category !== "customer";
+    const at = (seconds: number | null | undefined) => iso(seconds) ?? iso(t.created_at) ?? new Date().toISOString();
+    // A conversation Intercom converted, already imported: it becomes the ticket (no second copy).
+    const converted = (await mapped(db, w, "conversation", [t.id])).get(t.id) ?? (await mapped(db, w, "ticket_conversation", [t.id])).get(t.id);
+    const contactSource = t.contacts?.contacts?.[0]?.id;
+    const identity = internal ? undefined : await identityOf(db, w, contactSource);
+    if (!converted && !internal && (!contactSource || (write && !identity))) {
+      tally.skipped("ticket", t.id, !contactSource ? "it has no person" : "its person wasn't imported");
+      continue;
+    }
+    const attributes = await conversationValues(db, w, t.ticket_attributes, tally, "ticket", t.id);
+    tally.created("ticket", t.id);
+    if (!write || !type) continue;
+    const stateId = (t.ticket_state && type.states.get(t.ticket_state.id)) || [...type.states.values()][0];
+    if (!stateId) {
+      tally.conflict("ticket", t.id, "its type has no state to put it in");
+      continue;
+    }
+    const ticket = { typeId: type.id, typeName: type.name, stateId, createdBy: starter, at: at(t.created_at) };
+    let id: string;
+    if (converted) {
+      if ((await db.query("SELECT 1 FROM tickets WHERE workspace_id=$1 AND conversation_id=$2", [w, converted])).rows.length) {
+        tally.conflict("ticket", t.id, "its conversation is already a ticket in Relay");
+        id = converted;
+      } else {
+        await importTicketOn(db, w, converted, ticket, attributes);
+        id = converted;
+      }
+    } else {
+      const title = String(t.ticket_attributes?._default_title_ ?? "").trim() || `${type.name} ${t.id}`;
+      const description = String(t.ticket_attributes?._default_description_ ?? "").trim();
+      const list = t.ticket_parts?.ticket_parts ?? [];
+      const parts = partsOf(t.id, description ? { at: at(t.created_at), body: description, author: internal ? { type: "admin", id: String(t.admin_assignee_id ?? "unknown") } : { type: "user", id: contactSource ?? "" } } : null, list, admins, page.files, tally, at);
+      parts.sort((a, b) => a.at.localeCompare(b.at));
+      const state = t.open === false ? "closed" : t.snoozed_until ? "snoozed" : "open";
+      id = await importConversation(db, w, {
+        brandId: brand,
+        identityId: internal ? null : identity!,
+        visibility: internal ? "internal" : "customer",
+        channel: "messenger",
+        title,
+        createdAt: at(t.created_at),
+        parts,
+        final: { status: state, snoozeUntil: state === "snoozed" ? iso(t.snoozed_until) : null, assigned: t.admin_assignee_id ? (admins.get(String(t.admin_assignee_id))?.teammate ?? "") : "", priority: false },
+        tagIds: [],
+        attributes,
+        ticket,
+      });
+      projected.push(id);
+    }
+    await remember(db, w, "ticket", t.id, id, run.id);
+    // Decision 14: links between a back-office or tracker ticket and what it serves, once both are here.
+    for (const o of t.linked_objects?.data ?? []) {
+      const other = (await mapped(db, w, "ticket", [String(o.id)])).get(String(o.id)) ?? (await mapped(db, w, "conversation", [String(o.id)])).get(String(o.id));
+      if (!other || other === id) continue;
+      if (internal) await linkImportedTicket(db, w, id, other, category as "back_office" | "tracker", starter);
+      else {
+        const theirs = (await db.query<{ category: string }>("SELECT y.category FROM tickets t JOIN ticket_types y ON y.workspace_id=t.workspace_id AND y.id=t.type_id WHERE t.workspace_id=$1 AND t.conversation_id=$2", [w, other])).rows[0]?.category;
+        if (theirs === "back_office" || theirs === "tracker") await linkImportedTicket(db, w, other, id, theirs, starter);
+      }
+    }
+  }
+  if (projected.length) await enqueueJob(db, w, "analytics.project", { ids: projected }, {});
+  return { stage: page.next ? "tickets" : "done", cursor: page.next };
 }
 
 /** The verification report: what was read against what was written, per kind, and the id map. */
@@ -651,7 +1013,7 @@ async function verify(db: Sql, w: string, run: RunRow) {
     if (!c) continue;
     const accounted = c.created + c.matched + c.already + c.skipped;
     if (accounted !== c.read) out.push(`${kind}: read ${c.read}, accounted for ${accounted}`);
-    if (run.mode === "import" && kind !== "admin" && kind !== "part") {
+    if (run.mode === "import" && kind !== "admin" && kind !== "part" && kind !== "attachment") {
       const inMap = Number((await db.query<{ n: number }>("SELECT count(*)::int AS n FROM import_map WHERE workspace_id=$1 AND source='intercom' AND object_type=$2", [w, kind])).rows[0].n);
       if (inMap < c.created + c.matched) out.push(`${kind}: ${c.created + c.matched} imported this run, ${inMap} in the id map`);
     }
@@ -685,7 +1047,7 @@ export async function runImport(connect: Connect, env: ImportEnvironment, job: J
   if (stage !== "done") {
     const client = intercomClient(await unseal(env.key, w, ...SEAL, conn.token_sealed), conn.region, env.intercom);
     try {
-      page = await fetchPage(client, stage, cp.cursor ?? null);
+      page = await fetchPage(client, stage, cp.cursor ?? null, (owner, groups) => rehostAll(env, w, owner, groups, run.mode === "import"));
     } catch (e) {
       if (!(e instanceof IntercomError)) throw e;
       if (e.code === "UNAUTHORIZED" || e.code === "FORBIDDEN") return fail(words(e));

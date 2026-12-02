@@ -944,3 +944,80 @@ export async function ticketContext(db: Sql, w: string, c: Conversation) {
     },
   };
 }
+
+/* ------------------------------------------------------------------------------------------ */
+/* Phase 17 I2b: imported ticket types and tickets                                             */
+/* ------------------------------------------------------------------------------------------ */
+
+/**
+ * A ticket type the importer makes from Intercom's (decision 13): its states (each of its kind,
+ * named as Intercom names them), every state reachable from every other (Intercom has no
+ * transitions), and its fields, attributes the importer has defined or matched. Archived when
+ * Intercom's is. Ids are made as Settings makes them; the importer has already checked who's
+ * running it.
+ */
+export async function importTicketType(
+  db: Sql,
+  w: string,
+  t: {
+    name: string;
+    category: "customer" | "back_office" | "tracker";
+    description: string;
+    archived: boolean;
+    states: { name: string; customerLabel: string; kind: "submitted" | "in_progress" | "waiting_on_customer" | "resolved"; sourceId: string }[];
+    fieldIds: string[];
+  },
+) {
+  const name = t.name.trim().slice(0, 80) || "Imported tickets";
+  const base = slug(name);
+  const taken = (await db.query("SELECT 1 FROM ticket_types WHERE workspace_id=$1 AND id=$2", [w, base])).rows.length;
+  const id = taken ? `${base}-${crypto.randomUUID().slice(0, 6)}` : base;
+  await db.query("INSERT INTO ticket_types(workspace_id,id,name,category,description,archived) VALUES($1,$2,$3,$4,$5,$6)", [w, id, name, t.category, t.description.slice(0, 500), t.archived]);
+  const states: { id: string; sourceId: string }[] = [];
+  for (const [position, s] of t.states.entries()) {
+    const stateId = `${id}.s${position + 1}`;
+    await db.query("INSERT INTO ticket_states(workspace_id,id,type_id,name,customer_label,kind,position) VALUES($1,$2,$3,$4,$5,$6,$7)", [
+      w,
+      stateId,
+      id,
+      s.name.slice(0, 60) || s.kind,
+      (s.customerLabel || s.name).slice(0, 60) || s.kind,
+      s.kind,
+      position,
+    ]);
+    states.push({ id: stateId, sourceId: s.sourceId });
+  }
+  for (const a of states) for (const b of states) if (a.id !== b.id) await db.query("INSERT INTO ticket_transitions(workspace_id,type_id,from_state,to_state) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING", [w, id, a.id, b.id]);
+  for (const [position, attributeId] of t.fieldIds.entries())
+    await db.query("INSERT INTO ticket_type_attributes(workspace_id,type_id,attribute_id,required_to_close,position) VALUES($1,$2,$3,false,$4) ON CONFLICT DO NOTHING", [w, id, attributeId, position]);
+  return { id, states };
+}
+
+/** An imported ticket's number and row, on its (imported) conversation, dated as Intercom has it. */
+export async function insertImportedTicket(db: Sql, w: string, conversationId: string, t: { typeId: string; stateId: string; createdBy: string; at: string }) {
+  const number = (
+    await db.query<{ number: string }>(
+      `INSERT INTO ticket_counters(workspace_id,next) VALUES($1,2)
+      ON CONFLICT(workspace_id) DO UPDATE SET next=ticket_counters.next+1 RETURNING next-1 AS number`,
+      [w],
+    )
+  ).rows[0].number;
+  await db.query("INSERT INTO tickets(workspace_id,conversation_id,number,type_id,state_id,created_by,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$7)", [
+    w,
+    conversationId,
+    number,
+    t.typeId,
+    t.stateId,
+    t.createdBy,
+    t.at,
+  ]);
+  return Number(number);
+}
+
+/**
+ * An imported link (decision 14): a back-office or tracker ticket and a conversation it serves, as
+ * Intercom linked them, by whoever started the import.
+ */
+export async function linkImportedTicket(db: Sql, w: string, ticketConversationId: string, conversationId: string, kind: "back_office" | "tracker", createdBy: string) {
+  await db.query("INSERT INTO ticket_links(workspace_id,ticket_id,conversation_id,kind,created_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING", [w, ticketConversationId, conversationId, kind, createdBy]);
+}
