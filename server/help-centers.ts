@@ -1000,3 +1000,67 @@ async function redirectTarget(
     ).rows[0]?.target_id ?? null
   );
 }
+
+/* ------------------------------------------------------------------------------------------ */
+/* Phase 17 I3a: imported help centers and collections                                         */
+/* ------------------------------------------------------------------------------------------ */
+
+/**
+ * A help center the importer makes for an Intercom one (docs/IMPORT_STEP4.md, decision 18), on its
+ * brand, with Intercom's languages. It's made switched off (`live` false): it serves nothing until
+ * the cutover turns it on. A brand that already has one keeps it; the importer uses that one.
+ */
+export async function importHelpCenter(db: Sql, w: string, c: { brandId: string; name: string; slugFrom: string; defaultLocale: string; locales: string[] }) {
+  const existing = (await db.query<{ id: string }>("SELECT id FROM help_centers WHERE workspace_id=$1 AND brand_id=$2", [w, c.brandId])).rows[0];
+  if (existing) return { id: existing.id, created: false };
+  await assertWithinLimit(db, w, "help_centers");
+  const locales = [c.defaultLocale, ...c.locales.filter((l) => l !== c.defaultLocale)].slice(0, 30);
+  const slug = await freeCenterSlug(db, w, c.slugFrom || c.name);
+  const id = crypto.randomUUID();
+  await db.query(
+    "INSERT INTO help_centers(workspace_id,id,brand_id,name,slug,default_locale,locales,theme,layout,live) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,false)",
+    [w, id, c.brandId, c.name.trim().slice(0, 120) || "Help center", slug, c.defaultLocale, locales, JSON.stringify(DEFAULT_HELP_THEME), JSON.stringify(DEFAULT_LAYOUT)],
+  );
+  await moveSlug(db, w, "center", "", "", null, slug, id);
+  return { id, created: true };
+}
+
+/**
+ * A collection (no parent) or section the importer makes, in its help center's languages: each
+ * named as Intercom names it there, its slug made as Settings makes it, and Intercom's old slug
+ * redirecting to it.
+ */
+export async function importHelpNode(
+  db: Sql,
+  w: string,
+  n: { centerId: string; parentId: string | null; position: number; locales: { locale: string; name: string; description: string; oldSlug: string | null }[] },
+) {
+  const kind = n.parentId ? "section" : "collection";
+  const id = crypto.randomUUID();
+  await db.query("INSERT INTO help_nodes(workspace_id,id,center_id,kind,parent_id,position) VALUES($1,$2,$3,$4,$5,$6)", [w, id, n.centerId, kind, n.parentId, n.position]);
+  for (const l of n.locales) {
+    const name = l.name.trim().slice(0, 120) || kind;
+    const slug = await freeSlug(slugify(name), kind, nodeSlugTaken(db, w, n.centerId, kind, l.locale));
+    await db.query("INSERT INTO help_node_locales(workspace_id,node_id,center_id,kind,locale,name,description,slug) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", [
+      w,
+      id,
+      n.centerId,
+      kind,
+      l.locale,
+      name,
+      l.description.slice(0, 500),
+      slug,
+    ]);
+    await moveSlug(db, w, kind, n.centerId, l.locale, l.oldSlug && l.oldSlug !== slug ? l.oldSlug : null, slug, id);
+  }
+  return id;
+}
+
+/** An imported article placed in a collection or section, after what's there. */
+export async function importPlacement(db: Sql, w: string, nodeId: string, recordId: string) {
+  await db.query(
+    `INSERT INTO help_placements(workspace_id,node_id,record_id,position)
+     VALUES($1,$2,$3,(SELECT COALESCE(max(position)+1,0) FROM help_placements WHERE workspace_id=$1 AND node_id=$2)) ON CONFLICT DO NOTHING`,
+    [w, nodeId, recordId],
+  );
+}

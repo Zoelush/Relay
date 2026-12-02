@@ -42,7 +42,8 @@ function retryAt(headers: Headers, now = Date.now()) {
 }
 
 export type IntercomClient = {
-  get: <T>(path: string, query?: Record<string, string | number | undefined>) => Promise<T>;
+  /** I3a: `version` asks for another API version for this one call (macros need a newer one). */
+  get: <T>(path: string, query?: Record<string, string | number | undefined>, version?: string) => Promise<T>;
   /** A listing Intercom serves by POST (a search); it reads, never writes. */
   search: <T>(path: string, body: unknown) => Promise<T>;
 };
@@ -50,14 +51,14 @@ export type IntercomClient = {
 export function intercomClient(token: string, region: Region, env: IntercomPolicy = {}): IntercomClient {
   const base = env.baseUrl ?? HOSTS[region];
   const maxWait = env.maxWaitMs ?? 15_000;
-  const once = async (url: string, body?: string) => {
+  const once = async (url: string, body?: string, version = INTERCOM_VERSION) => {
     try {
       return await safeRequest(
         url,
         env.policy ?? {},
         {
           method: body === undefined ? "GET" : "POST",
-          headers: { authorization: "Bearer " + token, accept: "application/json", "intercom-version": INTERCOM_VERSION, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+          headers: { authorization: "Bearer " + token, accept: "application/json", "intercom-version": version, ...(body === undefined ? {} : { "content-type": "application/json" }) },
           ...(body === undefined ? {} : { body }),
         },
         { maxBytes: 20 * 1024 * 1024, timeoutMs: 30_000 },
@@ -67,13 +68,13 @@ export function intercomClient(token: string, region: Region, env: IntercomPolic
       throw e;
     }
   };
-  const call = async <T>(url: string, body?: string): Promise<T> => {
-      let r = await once(url, body);
+  const call = async <T>(url: string, body?: string, version?: string): Promise<T> => {
+      let r = await once(url, body, version);
       if (r.status === 429) {
         const at = retryAt(r.headers);
         if (at - Date.now() > maxWait) throw new IntercomError("RATE_LIMITED", 429, at);
         await sleep(Math.max(0, at - Date.now()));
-        r = await once(url, body);
+        r = await once(url, body, version);
         if (r.status === 429) throw new IntercomError("RATE_LIMITED", 429, retryAt(r.headers));
       }
       if (r.status === 401) throw new IntercomError("UNAUTHORIZED", 401);
@@ -88,10 +89,10 @@ export function intercomClient(token: string, region: Region, env: IntercomPolic
       }
   };
   return {
-    get<T>(path: string, query: Record<string, string | number | undefined> = {}) {
+    get<T>(path: string, query: Record<string, string | number | undefined> = {}, version?: string) {
       const url = new URL(base + path);
       for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
-      return call<T>(url.toString());
+      return call<T>(url.toString(), undefined, version);
     },
     search<T>(path: string, body: unknown) {
       return call<T>(new URL(base + path).toString(), JSON.stringify(body));
@@ -190,3 +191,27 @@ export type IcTicket = {
   linked_objects?: { data?: { type: string; id: string | number; category?: string | null }[] } | null;
   ticket_parts?: { ticket_parts?: IcPart[]; total_count?: number } | null;
 };
+/** Phase 17 I3a: the help center, its collections and articles, and macros. */
+export const MACROS_VERSION = "2.18";
+export type IcHelpCenter = { id: string | number; identifier?: string | null; display_name?: string | null; locales?: string[] | null; default?: boolean | null };
+export type IcCollection = {
+  id: string | number;
+  name: string;
+  description?: string | null;
+  url?: string | null;
+  order?: number | null;
+  parent_id?: string | number | null;
+  help_center_id?: string | number | null;
+  default_locale?: string | null;
+  translated_content?: Record<string, { name?: string | null; description?: string | null } | string | null> | null;
+};
+export type IcArticleContent = { title?: string | null; body?: string | null; state?: string | null; url?: string | null; author_id?: string | number | null };
+export type IcArticle = IcArticleContent & {
+  id: string | number;
+  parent_ids?: (string | number)[] | null;
+  default_locale?: string | null;
+  help_center_audience?: string | null;
+  translated_content?: Record<string, IcArticleContent | string | null> | null;
+};
+export type IcMacro = { id: string; name: string; body?: string | null; body_text?: string | null; visible_to?: string | null };
+export type IcPages = { pages?: { next?: string | { starting_after?: string } | null; page?: number; total_pages?: number } | null };

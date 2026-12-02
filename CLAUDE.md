@@ -101,7 +101,10 @@ of `append` must skip imported parts too. Reporting's projection is told the imp
 since their times are behind its watermark. Imported files (I2b, `docs/IMPORT_STEP3.md`) are checked and scanned by the
 importer before they're stored clean, under the same rules as uploads (types, 10 MB); never widen them for
 imports. Tickets are written through `importConversation`/`importTicketOn` with `importTicketType` and
-`linkImportedTicket` (`server/tickets.ts`); a converted conversation becomes its ticket, never a copy.
+`linkImportedTicket` (`server/tickets.ts`); a converted conversation becomes its ticket, never a copy. Imported articles (I3a, `docs/IMPORT_STEP4.md`) are
+written by `importArticle`, help centers and collections by `importHelpCenter`/`importHelpNode`, macros by
+`importMacro`; Intercom's HTML becomes a document only through `htmlToDoc` (`server/import-html.ts`), which
+`normalizeDoc` checks. An imported help center is made switched off; turning it on is the cutover's.
 
 ## Build plan
 

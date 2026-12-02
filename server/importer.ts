@@ -11,6 +11,10 @@ import { companyAttributesJson, readContactAttributes, setCompanyAttributes, set
 import { importAttribute, importTag } from "./workspace-data";
 import { importConversation, importTicketOn, type ImportedAttribute, type ImportedFile, type ImportedPart } from "./conversations";
 import { importTicketType, linkImportedTicket } from "./tickets";
+import { importArticle, validLocale, type ImportedArticleImage, type ImportedArticleLocale } from "./knowledge";
+import { importHelpCenter, importHelpNode, importPlacement } from "./help-centers";
+import { importMacro } from "./macros";
+import { htmlToDoc, imagesIn } from "./import-html";
 import { detectedType, MAX_ATTACHMENT_BYTES, type AttachmentStorage } from "./attachments";
 import { FetchRefused, safeFetch, type FetchPolicy } from "./safe-fetch";
 import {
@@ -18,12 +22,19 @@ import {
   intercomClient,
   type IcAdmin,
   type IcCompany,
+  MACROS_VERSION,
+  type IcArticle,
+  type IcArticleContent,
+  type IcCollection,
+  type IcHelpCenter,
+  type IcMacro,
   type IcAttachment,
   type IcAuthor,
   type IcContact,
   type IcConversation,
   type IcConversationAttribute,
   type IcPart,
+  type IcPages,
   type IcTicket,
   type IcTicketType,
   type IcDataAttribute,
@@ -66,8 +77,12 @@ import {
  *   13), back-office and tracker tickets internal and linked (decision 14). A conversation Intercom
  *   converted becomes the ticket, never a second copy.
  *
- * TODO(phase 17 I3): the help center, macros, the cutover runbook and the 100,000-conversation
- * acceptance run.
+ * - **I3a** (docs/IMPORT_STEP4.md): help centers on their brands (switched off until the cutover),
+ *   collections and sections (deeper ones join their section), articles in every language as they
+ *   were, their images re-hosted and their old slugs redirected (decisions 17 and 18), and macros,
+ *   shared, their placeholders as variables (decision 19).
+ *
+ * TODO(phase 17 I3b): the cutover runbook and the 100,000-conversation acceptance run.
  */
 export type ImportEnvironment = {
   /** RELAY_CONNECTOR_KEY, which seals the token. */
@@ -81,9 +96,9 @@ export type ImportEnvironment = {
 };
 export const IMPORT_FLAG = "import_v1";
 const SEAL = ["import:intercom", "token"] as const;
-const STAGES = ["admins", "tags", "attributes", "companies", "contacts", "conversations", "tickets"] as const;
+const STAGES = ["admins", "tags", "attributes", "companies", "contacts", "conversations", "tickets", "help_centers", "articles", "macros"] as const;
 type Stage = (typeof STAGES)[number] | "done";
-const KINDS = ["admin", "tag", "contact_attribute", "company_attribute", "conversation_attribute", "company", "contact", "conversation", "part", "attachment", "ticket_type", "ticket"] as const;
+const KINDS = ["admin", "tag", "contact_attribute", "company_attribute", "conversation_attribute", "company", "contact", "conversation", "part", "attachment", "ticket_type", "ticket", "help_center", "collection", "article", "macro"] as const;
 type Kind = (typeof KINDS)[number];
 /** What the id map holds: the kinds above, and (I2b) ticket states and a converted conversation's ticket id. */
 type MapKind = Kind | "ticket_state" | "ticket_conversation";
@@ -327,9 +342,50 @@ type Page =
   | { stage: "companies"; companies: IcCompany[]; next: string | null }
   | { stage: "contacts"; contacts: (IcContact & { tagIds: string[]; companyIds: string[] })[]; next: string | null }
   | { stage: "conversations"; conversations: IcConversation[]; files: Record<string, Rehosted>; next: string | null }
-  | { stage: "tickets"; tickets: IcTicket[]; files: Record<string, Rehosted>; next: string | null };
+  | { stage: "tickets"; tickets: IcTicket[]; files: Record<string, Rehosted>; next: string | null }
+  | { stage: "help_centers"; centers: IcHelpCenter[]; collections: IcCollection[] }
+  | { stage: "articles"; articles: IcArticle[]; images: Record<string, RehostedImage>; next: string | null }
+  | { stage: "macros"; macros: IcMacro[]; next: string | null; unavailable?: string };
 
-async function fetchPage(client: IntercomClient, stage: Exclude<Stage, "done">, cursor: string | null, files: (owner: string, groups: { part: string; attachments?: IcAttachment[] | null }[]) => Promise<Record<string, Rehosted>>): Promise<Page> {
+async function fetchPage(
+  client: IntercomClient,
+  stage: Exclude<Stage, "done">,
+  cursor: string | null,
+  files: (owner: string, groups: { part: string; attachments?: IcAttachment[] | null }[]) => Promise<Record<string, Rehosted>>,
+  image: (src: string) => Promise<RehostedImage>,
+): Promise<Page> {
+  if (stage === "help_centers") {
+    const centers = (await client.get<{ data?: IcHelpCenter[] }>("/help_center/help_centers")).data ?? [];
+    // Every collection, page by page (Intercom pages them by number, 250 at most).
+    const collections: IcCollection[] = [];
+    for (let n = 1; n <= 40; n++) {
+      const r = await client.get<{ data?: IcCollection[] } & IcPages>("/help_center/collections", { page: n, per_page: 250 });
+      collections.push(...(r.data ?? []));
+      if (!r.pages?.next || !(r.data ?? []).length) break;
+    }
+    return { stage, centers, collections };
+  }
+  if (stage === "articles") {
+    const n = Number(cursor ?? 1) || 1;
+    const r = await client.get<{ data?: IcArticle[] } & IcPages>("/articles", { page: n, per_page: PER_CONVERSATIONS });
+    const articles = r.data ?? [];
+    const images: Record<string, RehostedImage> = {};
+    for (const a of articles)
+      for (const c of [a, ...Object.values(a.translated_content ?? {})])
+        if (c && typeof c === "object") for (const src of imagesIn(c.body)) images[src] ??= await image(src);
+    return { stage, articles, images, next: r.pages?.next && articles.length ? String(n + 1) : null };
+  }
+  if (stage === "macros") {
+    try {
+      const r = await client.get<{ data?: IcMacro[] } & IcPages>("/macros", { per_page: 50, starting_after: cursor ?? undefined }, MACROS_VERSION);
+      const next = r.pages?.next;
+      return { stage, macros: r.data ?? [], next: next && typeof next === "object" ? (next.starting_after ?? null) : null };
+    } catch (e) {
+      // A token or workspace that can't read macros: the rest of the import stands.
+      if (e instanceof IntercomError && (e.code === "NOT_FOUND" || e.code === "FORBIDDEN")) return { stage, macros: [], next: null, unavailable: `Intercom didn't let this token read macros (${e.status})` };
+      throw e;
+    }
+  }
   if (stage === "admins") return { stage, admins: (await client.get<{ admins: IcAdmin[] }>("/admins")).admins ?? [] };
   if (stage === "tags") return { stage, tags: (await client.get<{ data: IcTag[] }>("/tags")).data ?? [] };
   if (stage === "attributes") {
@@ -456,6 +512,9 @@ async function writePage(db: Sql, w: string, run: RunRow, page: Page, tally: Tal
   }
   if (page.stage === "conversations") return writeConversations(db, w, run, page, tally);
   if (page.stage === "tickets") return writeTickets(db, w, run, page, tally);
+  if (page.stage === "help_centers") return writeHelpCenters(db, w, run, page, tally);
+  if (page.stage === "articles") return writeArticles(db, w, run, page, tally);
+  if (page.stage === "macros") return writeMacros(db, w, run, page, tally);
   const attrs = run.checkpoint.attrs ?? { contact: {}, company: {} };
   if (page.stage === "companies") {
     if (!page.companies.length) return { stage: next("companies"), cursor: null };
@@ -1002,7 +1061,251 @@ async function writeTickets(db: Sql, w: string, run: RunRow, page: Extract<Page,
     }
   }
   if (projected.length) await enqueueJob(db, w, "analytics.project", { ids: projected }, {});
-  return { stage: page.next ? "tickets" : "done", cursor: page.next };
+  return { stage: page.next ? "tickets" : "help_centers", cursor: page.next };
+}
+
+/* ---- I3a: the help center and macros (decisions 17 to 19) ------------------------------------ */
+/** An article image brought across (PNG or JPEG, 5 MB at most), checked and scanned as uploads are. */
+type RehostedImage = { image: ImportedArticleImage } | { why: string };
+async function rehostImage(env: ImportEnvironment, w: string, src: string): Promise<RehostedImage> {
+  if (!env.storage) return { why: "Relay has no file storage here" };
+  let bytes: Uint8Array;
+  try {
+    const r = await safeFetch(src, env.downloads ?? {}, {}, { maxBytes: 5 * 1024 * 1024, binary: true, timeoutMs: 30_000 });
+    if (r.status !== 200 || !r.bytes?.length) return { why: `it couldn't be downloaded (${r.status})` };
+    bytes = r.bytes;
+  } catch (e) {
+    return { why: `it couldn't be downloaded (${e instanceof FetchRefused ? e.code : "error"})` };
+  }
+  const mime = detectedType(bytes);
+  if (mime !== "image/png" && mime !== "image/jpeg") return { why: "it isn't a PNG or JPEG" };
+  if ((await env.storage.scan(bytes)) !== "clean") return { why: "the scan rejected it" };
+  const id = crypto.randomUUID();
+  const checksum = await hex(bytes);
+  const cleanKey = `${encodeURIComponent(w)}/${id}/${checksum}/clean`;
+  let name = "image";
+  try {
+    name = decodeURIComponent(new URL(src).pathname.split("/").pop() || "image").slice(0, 200) || "image";
+  } catch {}
+  await env.storage.putClean(cleanKey, bytes, mime, name);
+  return { image: { id, name, mime, size: bytes.length, checksum, cleanKey } };
+}
+/** The last part of an address's path: Intercom's slug for an article or collection there. */
+const slugOf = (url: string | null | undefined) => {
+  try {
+    const last = new URL(url ?? "").pathname.split("/").filter(Boolean).pop() ?? "";
+    return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(last) && last.length <= 80 ? last : null;
+  } catch {
+    return null;
+  }
+};
+const localeOf = (l: unknown) => {
+  try {
+    return validLocale(l);
+  } catch {
+    return null;
+  }
+};
+const starterOf = async (db: Sql, w: string, run: RunRow) => (await db.query<{ id: string }>("SELECT id FROM teammates WHERE workspace_id=$1 AND principal_id=$2", [w, run.started_by])).rows[0]?.id;
+
+async function writeHelpCenters(db: Sql, w: string, run: RunRow, page: Extract<Page, { stage: "help_centers" }>, tally: Tally): Promise<{ stage: Stage; cursor: string | null }> {
+  const write = run.mode === "import";
+  if (!(await featureOn(db, w, "help_center_v1"))) {
+    for (const c of page.centers) {
+      tally.read("help_center");
+      tally.skipped("help_center", String(c.id), "help centers are off in Relay");
+    }
+    return { stage: "articles", cursor: null };
+  }
+  // Each Intercom help center on the brand of its name, or the default brand (decision 18).
+  for (const c of page.centers) {
+    const id = String(c.id);
+    tally.read("help_center");
+    if ((await mapped(db, w, "help_center", [id])).has(id)) {
+      tally.already("help_center");
+      continue;
+    }
+    const name = (c.display_name ?? "").trim() || (c.identifier ?? "").trim() || "Help center";
+    const brand =
+      (await db.query<{ id: string }>("SELECT id FROM brands WHERE workspace_id=$1 AND lower(name)=lower($2) ORDER BY id LIMIT 1", [w, name])).rows[0]?.id ?? (await brandOf(db, w));
+    if (!brand) {
+      tally.skipped("help_center", id, "the workspace has no brand");
+      continue;
+    }
+    const locales = [...new Set((c.locales ?? []).map(localeOf).filter((l): l is string => !!l))];
+    const has = (await db.query<{ id: string }>("SELECT id FROM help_centers WHERE workspace_id=$1 AND brand_id=$2", [w, brand])).rows[0]?.id;
+    if (has) {
+      tally.matched("help_center", id);
+      tally.conflict("help_center", id, "its brand has a help center already; its collections join that one");
+      if (write) await remember(db, w, "help_center", id, has, run.id);
+      continue;
+    }
+    tally.created("help_center", id);
+    if (!write) continue;
+    try {
+      const made = await importHelpCenter(db, w, { brandId: brand, name, slugFrom: c.identifier ?? name, defaultLocale: locales[0] ?? "en", locales: locales.length ? locales : ["en"] });
+      await remember(db, w, "help_center", id, made.id, run.id);
+    } catch (e) {
+      if (!(e instanceof DomainError)) throw e;
+      tally.conflict("help_center", id, e.message);
+    }
+  }
+  // Collections, parents first. Relay has collections and sections; deeper ones join their section.
+  const byId = new Map(page.collections.map((c) => [String(c.id), c]));
+  const chain = (c: IcCollection) => {
+    const out = [c];
+    for (let x = c; x.parent_id != null && byId.has(String(x.parent_id)) && out.length < 20; ) out.unshift((x = byId.get(String(x.parent_id))!));
+    return out;
+  };
+  const fallbackCenter = String((page.centers.find((c) => c.default) ?? page.centers[0])?.id ?? "");
+  const ordered = [...page.collections].sort((a, b) => chain(a).length - chain(b).length || (a.order ?? 0) - (b.order ?? 0));
+  for (const c of ordered) {
+    const id = String(c.id);
+    tally.read("collection");
+    if ((await mapped(db, w, "collection", [id])).has(id)) {
+      tally.already("collection");
+      continue;
+    }
+    const path = chain(c);
+    const top = path[0];
+    const centerSource = String(top.help_center_id ?? fallbackCenter);
+    const centerId = (await mapped(db, w, "help_center", [centerSource])).get(centerSource);
+    if (path.length > 2) {
+      // Deeper than a section: its articles join the section it's in.
+      const section = String(path[1].id);
+      tally.matched("collection", id);
+      tally.conflict("collection", id, `nested deeper than Relay's sections; its articles join collection ${section}`);
+      const node = (await mapped(db, w, "collection", [section])).get(section);
+      if (write && node) await remember(db, w, "collection", id, node, run.id);
+      continue;
+    }
+    if (write && !centerId) {
+      tally.skipped("collection", id, "its help center wasn't brought across");
+      continue;
+    }
+    tally.created("collection", id);
+    if (!write) continue;
+    const parent = path.length === 2 ? (await mapped(db, w, "collection", [String(top.id)])).get(String(top.id)) : null;
+    if (path.length === 2 && !parent) {
+      tally.conflict("collection", id, "its parent wasn't brought across");
+      continue;
+    }
+    const center = (await db.query<{ default_locale: string; locales: string[] }>("SELECT default_locale,locales FROM help_centers WHERE workspace_id=$1 AND id=$2", [w, centerId])).rows[0];
+    const translated = (l: string) => {
+      const t = c.translated_content?.[l];
+      return t && typeof t === "object" ? t : null;
+    };
+    const locales = center.locales
+      .map((l) => {
+        const t = translated(l);
+        const name = (t?.name ?? (l === center.default_locale || l === (c.default_locale ?? center.default_locale) ? c.name : "") ?? "").trim();
+        return name ? { locale: l, name, description: (t?.description ?? (l === center.default_locale ? c.description : "") ?? "").trim(), oldSlug: l === center.default_locale ? slugOf(c.url) : null } : null;
+      })
+      .filter((x): x is NonNullable<typeof x> => !!x);
+    if (!locales.some((l) => l.locale === center.default_locale)) locales.unshift({ locale: center.default_locale, name: c.name.trim() || "Collection", description: (c.description ?? "").trim(), oldSlug: slugOf(c.url) });
+    const node = await importHelpNode(db, w, { centerId: centerId!, parentId: parent ?? null, position: c.order ?? 0, locales });
+    await remember(db, w, "collection", id, node, run.id);
+  }
+  return { stage: "articles", cursor: null };
+}
+
+async function writeArticles(db: Sql, w: string, run: RunRow, page: Extract<Page, { stage: "articles" }>, tally: Tally): Promise<{ stage: Stage; cursor: string | null }> {
+  const write = run.mode === "import";
+  const next: Stage = page.next ? "articles" : "macros";
+  if (!(await featureOn(db, w, "knowledge_v1"))) {
+    for (const a of page.articles) {
+      tally.read("article");
+      tally.skipped("article", String(a.id), "knowledge is off in Relay");
+    }
+    return { stage: next, cursor: page.next };
+  }
+  const centers = await featureOn(db, w, "help_center_v1");
+  const admins = await adminsOf(db, w);
+  const starter = await starterOf(db, w, run);
+  for (const a of page.articles) {
+    const id = String(a.id);
+    tally.read("article");
+    if ((await mapped(db, w, "article", [id])).has(id)) {
+      tally.already("article");
+      continue;
+    }
+    // Each language: Intercom's own, then its translations.
+    const contents: [string, IcArticleContent][] = [[a.default_locale ?? "en", a]];
+    for (const [k, v] of Object.entries(a.translated_content ?? {})) if (v && typeof v === "object" && k !== (a.default_locale ?? "en")) contents.push([k, v]);
+    const images = new Map<string, ImportedArticleImage>();
+    const locales: ImportedArticleLocale[] = [];
+    const dropped = new Set<string>();
+    for (const [raw, c] of contents) {
+      const locale = localeOf(raw);
+      if (!locale || !(c.title ?? "").trim()) continue;
+      const srcs = new Map<string, string>();
+      for (const src of imagesIn(c.body)) {
+        const r = page.images[src];
+        tally.read("attachment");
+        if (r && "image" in r) {
+          images.set(src, r.image);
+          srcs.set(src, r.image.id);
+          tally.created("attachment", id);
+        } else tally.skipped("attachment", id, r?.why ?? "it couldn't be downloaded");
+      }
+      const converted = htmlToDoc(c.body, { article: true, images: srcs });
+      for (const d of converted.dropped) dropped.add(d);
+      const published = c.state === "published";
+      if (published && !converted.doc) tally.conflict("article", id, `its ${locale} version is published in Intercom but empty, so it's a draft`);
+      locales.push({ locale, title: String(c.title).trim(), body: converted.doc, published, oldSlug: slugOf(c.url) });
+    }
+    if (!locales.length) {
+      tally.skipped("article", id, "it has no title in any language");
+      continue;
+    }
+    if (dropped.size) tally.conflict("article", id, `brought across without ${[...dropped].join(", ")}`);
+    const audience = a.help_center_audience === "all_users" || a.help_center_audience === "restricted" ? "signed_in" : "public";
+    if (a.help_center_audience === "restricted") tally.conflict("article", id, "its audience was restricted in Intercom; it's for signed-in customers here");
+    const nodes = centers ? [...(await mapped(db, w, "collection", (a.parent_ids ?? []).map(String))).values()] : [];
+    tally.created("article", id);
+    if (!write || !starter) continue;
+    const owner = a.author_id ? (admins.get(String(a.author_id))?.teammate ?? starter) : starter;
+    const recordId = crypto.randomUUID();
+    await importArticle(db, w, { id: recordId, ownerId: owner, audience, forHelpCenter: nodes.length > 0, locales, images: [...new Map([...images.values()].map((i) => [i.id, i])).values()] });
+    for (const node of new Set(nodes)) await importPlacement(db, w, node, recordId);
+    await remember(db, w, "article", id, recordId, run.id);
+  }
+  return { stage: next, cursor: page.next };
+}
+
+async function writeMacros(db: Sql, w: string, run: RunRow, page: Extract<Page, { stage: "macros" }>, tally: Tally): Promise<{ stage: Stage; cursor: string | null }> {
+  const write = run.mode === "import";
+  if (page.unavailable) {
+    tally.read("macro");
+    tally.skipped("macro", "macros", page.unavailable);
+    return { stage: "done", cursor: null };
+  }
+  const starter = await starterOf(db, w, run);
+  for (const m of page.macros) {
+    tally.read("macro");
+    if ((await mapped(db, w, "macro", [m.id])).has(m.id)) {
+      tally.already("macro");
+      continue;
+    }
+    const name = (m.name ?? "").trim().slice(0, 80);
+    const same = name ? (await db.query<{ id: string }>("SELECT id FROM macros WHERE workspace_id=$1 AND shared AND NOT archived AND lower(name)=lower($2)", [w, name])).rows[0]?.id : undefined;
+    if (same) {
+      tally.matched("macro", m.id);
+      if (write) await remember(db, w, "macro", m.id, same, run.id);
+      continue;
+    }
+    const converted = m.body ? htmlToDoc(m.body, { variables: true }) : htmlToDoc((m.body_text ?? "").replace(/\n/g, "<br>"), { variables: true });
+    if (!name || !converted.doc) {
+      tally.skipped("macro", m.id, !name ? "it has no name" : "it has no text");
+      continue;
+    }
+    if (m.visible_to === "specific_teams") tally.conflict("macro", m.id, "Intercom showed it only to some teams; Relay can't, so it's shared");
+    if (converted.dropped.length) tally.conflict("macro", m.id, `brought across without ${converted.dropped.join(", ")}`);
+    tally.created("macro", m.id);
+    if (!write || !starter) continue;
+    await remember(db, w, "macro", m.id, await importMacro(db, w, { name, body: converted.doc, ownerId: starter }), run.id);
+  }
+  return { stage: page.next ? "macros" : "done", cursor: page.next };
 }
 
 /** The verification report: what was read against what was written, per kind, and the id map. */
@@ -1047,7 +1350,13 @@ export async function runImport(connect: Connect, env: ImportEnvironment, job: J
   if (stage !== "done") {
     const client = intercomClient(await unseal(env.key, w, ...SEAL, conn.token_sealed), conn.region, env.intercom);
     try {
-      page = await fetchPage(client, stage, cp.cursor ?? null, (owner, groups) => rehostAll(env, w, owner, groups, run.mode === "import"));
+      page = await fetchPage(
+        client,
+        stage,
+        cp.cursor ?? null,
+        (owner, groups) => rehostAll(env, w, owner, groups, run.mode === "import"),
+        (src) => (run.mode === "import" ? rehostImage(env, w, src) : Promise.resolve({ image: { id: crypto.randomUUID(), name: "", mime: "", size: 0, checksum: "", cleanKey: "" } })),
+      );
     } catch (e) {
       if (!(e instanceof IntercomError)) throw e;
       if (e.code === "UNAUTHORIZED" || e.code === "FORBIDDEN") return fail(words(e));

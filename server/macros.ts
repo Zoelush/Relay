@@ -403,3 +403,21 @@ export async function applyMacro(
     return { mode: m.mode, doc, applied: actions.length, macro: m.name };
   });
 }
+
+/**
+ * Phase 17 I3a (docs/IMPORT_STEP4.md, decision 19): a macro the importer makes from Intercom's, a
+ * reply with its text as Relay's (its placeholders as variables where Relay has one). Intercom's
+ * API gives no macro an owner, so every one is shared, owned by whoever started the import; one
+ * Intercom shows only to some teams is shared too, and the importer reports it.
+ */
+export async function importMacro(db: Sql, w: string, m: { name: string; body: RichDoc; ownerId: string }) {
+  const id = crypto.randomUUID();
+  await db.query("INSERT INTO macros(workspace_id,id,owner_id,shared,name,mode,body,actions) VALUES($1,$2,$3,true,$4,'reply',$5,'[]')", [
+    w,
+    id,
+    m.ownerId,
+    m.name.trim().slice(0, 80) || "Imported macro",
+    JSON.stringify(m.body),
+  ]);
+  return id;
+}

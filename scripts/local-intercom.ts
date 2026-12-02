@@ -113,12 +113,29 @@ export type StandInData = {
   conversationAttributes: { name: string; data_type: string; options?: string[] }[];
   ticketTypes: StandInTicketType[];
   tickets: StandInTicket[];
+  /** I3a: help centers, collections, articles (bodies may name `{{host}}`, the stand-in's own address) and macros. */
+  helpCenters: { id: string; identifier: string; display_name: string; locales: string[]; default: boolean }[];
+  collections: { id: string; name: string; description: string; order: number; parent_id: string | null; help_center_id: string | null; url: string; translated?: Record<string, { name: string; description: string }> }[];
+  articles: {
+    id: string;
+    title: string;
+    body: string;
+    state: "published" | "draft";
+    parent_ids: string[];
+    audience: string;
+    author_id: string;
+    url: string;
+    translations?: Record<string, { title: string; body: string; state: "published" | "draft"; url: string }>;
+  }[];
+  macros: { id: string; name: string; body: string; body_text: string; visible_to: "everyone" | "specific_teams" }[];
 };
 export type StandInOptions = {
   token: string;
   data: StandInData;
   /** Companies per scroll page (Intercom doesn't say; 50 here). */
   scrollPage?: number;
+  /** I3a: refuse macros (403), as a token without access to them would be. */
+  macrosForbidden?: boolean;
   /** Every nth request is refused with 429 and Retry-After (seconds). */
   rateLimit?: { every: number; retryAfter: number };
   /** Requests whose number (1-based) gets a 500, once each. */
@@ -126,7 +143,7 @@ export type StandInOptions = {
 };
 
 /** Made-up data of a given size, the same every time. */
-export function seedStandIn(n: { contacts: number; companies: number; tags?: number; conversations?: number; tickets?: boolean }): StandInData {
+export function seedStandIn(n: { contacts: number; companies: number; tags?: number; conversations?: number; tickets?: boolean; helpCenter?: boolean }): StandInData {
   const tags = Array.from({ length: n.tags ?? 5 }, (_, i) => ({ id: `t${i + 1}`, name: ["VIP", "Churn risk", "Beta", "Enterprise", "Partner"][i] ?? `Tag ${i + 1}` }));
   const companies: StandInCompany[] = Array.from({ length: n.companies }, (_, i) => ({
     id: `co${i + 1}`,
@@ -236,7 +253,60 @@ export function seedStandIn(n: { contacts: number; companies: number; tags?: num
         { id: "tk-refund", category: "Back-office", type: "tt-refund", state: "refund-new", contact: null, title: "Refund for the crash", description: "", attributes: { _default_title_: "Refund for the crash", "Approved by finance": true }, created_at: 1760000400, open: true, admin_assignee_id: null, links: ["tk-1"], parts: [] },
       ]
     : [];
+  const hc = !!n.helpCenter;
+  const site = "https://intercom.help/example/en";
   return {
+    helpCenters: hc
+      ? [
+          { id: "hc1", identifier: "example", display_name: "Example Co", locales: ["en", "fr"], default: true },
+          { id: "hc2", identifier: "partners", display_name: "Partners", locales: ["en"], default: false },
+        ]
+      : [],
+    collections: hc
+      ? [
+          { id: "100001", name: "Getting started", description: "The basics", order: 0, parent_id: null, help_center_id: "hc1", url: `${site}/collections/100001-getting-started`, translated: { fr: { name: "Pour commencer", description: "Les bases" } } },
+          { id: "100002", name: "Billing", description: "", order: 1, parent_id: null, help_center_id: "hc1", url: `${site}/collections/100002-billing` },
+          { id: "100003", name: "Invoices", description: "", order: 0, parent_id: "100002", help_center_id: null, url: `${site}/collections/100003-invoices` },
+          { id: "100004", name: "Old invoices", description: "", order: 0, parent_id: "100003", help_center_id: null, url: `${site}/collections/100004-old-invoices` },
+          { id: "100005", name: "Partner guides", description: "", order: 0, parent_id: null, help_center_id: "hc2", url: "https://intercom.help/partners/en/collections/100005-partner-guides" },
+        ]
+      : [],
+    articles: hc
+      ? [
+          {
+            id: "200001",
+            title: "Reset your password",
+            body: `<h1>Reset your password</h1><p>Open <b>Settings</b>, then <a href="https://example.com/account">Account</a>.</p><ul><li>Choose <i>Reset</i></li><li>Check your email</li></ul><p><img src="{{host}}/downloads/photo.png" alt="The settings page"></p>`,
+            state: "published",
+            parent_ids: ["100001"],
+            audience: "everyone",
+            author_id: "a1",
+            url: `${site}/articles/200001-reset-your-password`,
+            translations: { fr: { title: "Réinitialiser votre mot de passe", body: "<p>Ouvrez <b>Réglages</b>.</p>", state: "published", url: "https://intercom.help/example/fr/articles/200001-reinitialiser-votre-mot-de-passe" } },
+          },
+          { id: "200002", title: "Read an invoice", body: "<p>Each line is a seat.</p>", state: "draft", parent_ids: ["100003"], audience: "everyone", author_id: "a2", url: `${site}/articles/200002-read-an-invoice` },
+          {
+            id: "200003",
+            title: "Invoices from 2019",
+            body: `<p>Kept for seven years.</p><img src="{{host}}/downloads/fake.png"><iframe src="https://example.com/embed/1"></iframe>`,
+            state: "published",
+            parent_ids: ["100004"],
+            audience: "everyone",
+            author_id: "a1",
+            url: `${site}/articles/200003-invoices-from-2019`,
+          },
+          { id: "200004", title: "Your account's limits", body: "<p>Ten projects on Pro.</p>", state: "published", parent_ids: [], audience: "all_users", author_id: "a1", url: `${site}/articles/200004-your-accounts-limits` },
+          { id: "200005", title: "Partner FAQ", body: "<h2>Who can be a partner?</h2><p>Anyone.</p>", state: "published", parent_ids: ["100005"], audience: "everyone", author_id: "a1", url: "https://intercom.help/partners/en/articles/200005-partner-faq" },
+          { id: "200006", title: "Refund rules", body: "", state: "published", parent_ids: ["100002"], audience: "restricted", author_id: "a1", url: `${site}/articles/200006-refund-rules` },
+        ]
+      : [],
+    macros: hc
+      ? [
+          { id: "m1", name: "Thanks for waiting", body: `<p>Hi <attribute key="user.first_name"></attribute>, thanks for waiting!</p>`, body_text: "Hi {{first_name}}, thanks for waiting!", visible_to: "everyone" },
+          { id: "m2", name: "Escalate to billing", body: "<p>I've passed this to our billing team.</p>", body_text: "I've passed this to our billing team.", visible_to: "specific_teams" },
+          { id: "m3", name: "Company hello", body: "<p>Hello from {{ company.name }}!</p>", body_text: "Hello from {{ company.name }}!", visible_to: "everyone" },
+        ]
+      : [],
     conversations,
     conversationAttributes: [
       { name: "Order number", data_type: "string" },
@@ -373,6 +443,62 @@ export async function startIntercomStandIn(options: StandInOptions) {
       return json(res, 200, { type: "ticket.list", tickets: page.map((t) => ({ type: "ticket", id: t.id })), total_count: data.tickets.length, pages: { type: "pages", ...(more ? { next: { starting_after: page.at(-1)!.id } } : {}) } });
     }
     if (req.method !== "GET") return json(res, 405, {});
+    // I3a: help centers, collections and articles (paged by number), macros (by cursor).
+    const numbered = <T,>(all: T[]) => {
+      const n = Math.max(1, Number(url.searchParams.get("page") ?? 1));
+      const per = Math.min(250, Math.max(1, Number(url.searchParams.get("per_page") ?? 20)));
+      const total = Math.max(1, Math.ceil(all.length / per));
+      return { type: "list", data: all.slice((n - 1) * per, n * per), total_count: all.length, pages: { type: "pages", page: n, per_page: per, total_pages: total, next: n < total ? `${p}?page=${n + 1}&per_page=${per}` : null } };
+    };
+    const hosted = (body: string) => body.replaceAll("{{host}}", `http://${req.headers.host}`);
+    if (p === "/help_center/help_centers") return json(res, 200, { type: "list", data: data.helpCenters.map((h) => ({ type: "help_center", ...h, website_turned_on: true })) });
+    if (p === "/help_center/collections")
+      return json(
+        res,
+        200,
+        numbered(
+          data.collections.map((c) => ({
+            type: "collection",
+            id: c.id,
+            name: c.name,
+            description: c.description,
+            order: c.order,
+            parent_id: c.parent_id,
+            help_center_id: c.help_center_id,
+            url: c.url,
+            default_locale: "en",
+            translated_content: { type: "group_translated_content", ...Object.fromEntries(Object.entries(c.translated ?? {}).map(([l, t]) => [l, { type: "group_content", ...t }])) },
+          })),
+        ),
+      );
+    if (p === "/articles")
+      return json(
+        res,
+        200,
+        numbered(
+          data.articles.map((a) => ({
+            type: "article",
+            id: a.id,
+            title: a.title,
+            body: hosted(a.body),
+            state: a.state,
+            parent_ids: a.parent_ids,
+            help_center_audience: a.audience,
+            author_id: a.author_id,
+            url: a.url,
+            default_locale: "en",
+            translated_content: { type: "article_translated_content", ...Object.fromEntries(Object.entries(a.translations ?? {}).map(([l, t]) => [l, { type: "article_content", ...t, body: hosted(t.body) }])) },
+          })),
+        ),
+      );
+    if (p === "/macros") {
+      if (options.macrosForbidden) return json(res, 403, { type: "error.list", errors: [{ code: "api_plan_restricted" }] });
+      const per = Math.min(150, Math.max(1, Number(url.searchParams.get("per_page") ?? 50)));
+      const after = url.searchParams.get("starting_after");
+      const start = after ? data.macros.findIndex((m) => m.id === after) + 1 : 0;
+      const page = data.macros.slice(start, start + per);
+      return json(res, 200, { type: "list", data: page.map((m) => ({ type: "macro", ...m })), pages: { type: "pages", per_page: per, next: start + per < data.macros.length ? { starting_after: page.at(-1)!.id } : null } });
+    }
     if (p === "/conversations/attributes")
       return json(res, 200, { type: "list", data: data.conversationAttributes.map((a, i) => ({ type: "conversation_attribute", id: String(i + 1), name: a.name, data_type: a.data_type, archived: false, options: (a.options ?? []).map((label) => ({ id: label, label, archived: false })) })) });
     const ticket = /^\/tickets\/([^/]+)$/.exec(p);
