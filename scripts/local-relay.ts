@@ -439,7 +439,7 @@ export async function startLocalRelay(
     providers: { key: keys.connector, policy: options.aiProviders?.policy ?? {} },
   };
   // Phase 17 I1: the importer reads the tests' stand-in, or one of its own (never a real Intercom).
-  const intercomStandIn = options.intercom ? null : await startIntercomStandIn({ token: "local-intercom-token-00000000", data: seedStandIn({ contacts: 60, companies: 8, conversations: 12, tickets: true }) });
+  const intercomStandIn = options.intercom ? null : await startIntercomStandIn({ token: "local-intercom-token-00000000", data: seedStandIn({ contacts: 60, companies: 8, conversations: 12, tickets: true, helpCenter: true }) });
   const intercom: IntercomPolicy = options.intercom ?? { baseUrl: intercomStandIn!.baseUrl, policy: { allowHosts: [intercomStandIn!.host] } };
   // I2b: re-hosted attachments go to the inbox's storage; downloads may reach the stand-in only.
   env.importer = { key: keys.connector, intercom, storage: env.attachments, downloads: intercom.policy };

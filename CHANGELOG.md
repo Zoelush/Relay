@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: Import your help center and macros from Intercom
+
+- **Your help center, as it was:** collections and sections, and articles in every language,
+  published or draft as they were in Intercom, with their images.
+- **Old links keep working:** Intercom's article and collection addresses redirect to the new ones.
+- **Off until you switch:** an imported help center stays switched off until you turn it on at the
+  cutover.
+- **Macros come too,** shared with the team, their placeholders turned into Relay's variables.
+- **Details:** `docs/IMPORT_STEP4.md`.
+
 ## Unreleased: Import tickets and files from Intercom
 
 - **Files come too:** images, PDFs and text files are brought across, checked and virus-scanned,

@@ -780,3 +780,60 @@ const touch = (db: Sql, w: string, id: string) =>
     "UPDATE knowledge_records SET updated_at=now() WHERE workspace_id=$1 AND id=$2",
     [w, id],
   );
+
+/* ------------------------------------------------------------------------------------------ */
+/* Phase 17 I3a: an imported article                                                           */
+/* ------------------------------------------------------------------------------------------ */
+
+/** One language of an imported article: its title and body as Relay's, and whether Intercom had it live. */
+export type ImportedArticleLocale = { locale: string; title: string; body: RichDoc | null; published: boolean; oldSlug: string | null };
+/** An image of it, already checked, scanned and stored clean by the importer. */
+export type ImportedArticleImage = { id: string; name: string; mime: string; size: number; checksum: string; cleanKey: string };
+
+/**
+ * An article imported from Intercom (docs/IMPORT_STEP4.md, decision 17), written by the importer
+ * only (its transaction has set `relay.importing`): each language a draft, and published as
+ * revision 1 when Intercom had it live (with a body). A published language gets its slug as a first
+ * publish does, and Intercom's old slug redirects to it, so old links keep working once the help
+ * center moves. Its images are ready article images. Searchable as any published article; Zoe uses
+ * it only once a manager turns that on.
+ */
+export async function importArticle(
+  db: Sql,
+  w: string,
+  a: { id: string; ownerId: string; audience: "public" | "signed_in"; forHelpCenter: boolean; locales: ImportedArticleLocale[]; images: ImportedArticleImage[] },
+) {
+  const guard = (await db.query<{ v: string | null }>("SELECT current_setting('relay.importing',true) AS v")).rows[0];
+  assert(guard?.v, "NOT_IMPORTING", "Only an import writes imported articles.", 500);
+  await db.query(
+    "INSERT INTO knowledge_records(workspace_id,id,source,owner_id,audience,for_ai,for_help_center,for_inbox) VALUES($1,$2,'article',$3,$4,false,$5,true)",
+    [w, a.id, a.ownerId, a.audience, a.forHelpCenter],
+  );
+  for (const i of a.images)
+    await db.query(
+      `INSERT INTO knowledge_files(workspace_id,id,purpose,record_id,name,size,mime,object_key,clean_key,checksum,status,uploaded_by,ready_at)
+       VALUES($1,$2,'article_image',$3,$4,$5,$6,$7,$8,$9,'ready',$10,now())`,
+      [w, i.id, a.id, i.name, i.size, i.mime, `${encodeURIComponent(w)}/${i.id}/quarantine`, i.cleanKey, i.checksum, a.ownerId],
+    );
+  for (const l of a.locales) {
+    const title = l.title.trim().slice(0, 300) || "Untitled";
+    await db.query("INSERT INTO knowledge_locales(workspace_id,record_id,locale,draft_title,draft_body,draft_updated_by) VALUES($1,$2,$3,$4,$5,$6)", [
+      w,
+      a.id,
+      l.locale,
+      title,
+      l.body ? JSON.stringify(l.body) : null,
+      a.ownerId,
+    ]);
+    if (!l.published || !l.body) continue;
+    await db.query("INSERT INTO knowledge_revisions(workspace_id,record_id,locale,revision,title,body,created_by) VALUES($1,$2,$3,1,$4,$5,$6)", [w, a.id, l.locale, title, JSON.stringify(l.body), a.ownerId]);
+    const slug = await freeArticleSlug(db, w, l.locale, title);
+    await db.query(
+      `UPDATE knowledge_locales SET status='published',published_title=draft_title,published_body=$4,published_text=$5,published_revision=1,published_at=now(),published_by=$6,slug=$7
+       WHERE workspace_id=$1 AND record_id=$2 AND locale=$3`,
+      [w, a.id, l.locale, JSON.stringify(l.body), plainText(l.body), a.ownerId, slug],
+    );
+    await moveSlug(db, w, "article", "", l.locale, l.oldSlug && l.oldSlug !== slug ? l.oldSlug : null, slug, a.id);
+  }
+  await indexRecord(db, w, a.id);
+}

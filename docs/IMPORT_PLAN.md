@@ -63,6 +63,17 @@ and verified afterwards.
     10 MB) **keep their name in the message and are listed in the report;** Relay's file rules stay
     as they are.
 
+## Decisions for I3 (asked, 2 December 2026)
+
+17. **Articles arrive as they were:** published ones published, drafts as drafts, in each language;
+    old Intercom article links are redirected to the new ones.
+18. **Each Intercom help center becomes a Relay help center,** on the brand with the same name or on
+    the default brand; collections keep their nesting and order.
+19. **Macros keep their visibility:** shared ones shared; a personal one belongs to its owner when
+    they're a Relay teammate, otherwise it becomes shared and is listed in the report.
+20. **I3 is two steps:** I3a the help center (collections, articles in every language, images,
+    redirects) and macros; I3b the cutover runbook and the timed 100,000-conversation acceptance run.
+
 ## Shape (common to the steps)
 
 - **A run is a background job,** resumable from a checkpoint (each object type's cursor), with a
@@ -95,7 +106,7 @@ and verified afterwards.
   - attachments re-hosted in Relay's storage;
   - tickets with their types and states;
   - all without side effects (decision 6), and projected for reports.
-- **I3 — the help center, macros, and the finish:**
+- **I3a (done) and I3b — the help center and macros, then the finish** (decision 20; I3a `docs/IMPORT_STEP4.md`):
   - help center collections and articles across locales, and macros (as far as Intercom's API
     exposes them);
   - progress and verification in Settings;

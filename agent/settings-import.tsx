@@ -44,8 +44,13 @@ const KINDS: [string, string][] = [
   ["attachment", "Files"],
   ["ticket_type", "Ticket types"],
   ["ticket", "Tickets"],
+  // Phase 17 I3a.
+  ["help_center", "Help centers"],
+  ["collection", "Collections"],
+  ["article", "Articles"],
+  ["macro", "Macros"],
 ];
-const STAGES: Record<string, string> = { admins: "teammates", tags: "tags", attributes: "attributes", companies: "companies", contacts: "people", conversations: "conversations", tickets: "tickets", done: "finishing" };
+const STAGES: Record<string, string> = { admins: "teammates", tags: "tags", attributes: "attributes", companies: "companies", contacts: "people", conversations: "conversations", tickets: "tickets", help_centers: "the help center", articles: "articles", macros: "macros", done: "finishing" };
 const STATUS: Record<Run["status"], string> = { running: "Running", paused: "Paused", cancelled: "Cancelled", failed: "Failed", succeeded: "Finished" };
 const REGIONS = { us: "United States", eu: "Europe", au: "Australia" } as const;
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -198,7 +203,7 @@ export function ImportPage({ menu, page }: { menu: MenuState; page: Page }) {
       )}
       <Card
         title="Intercom"
-        description="Bring your people, companies, tags, attributes, conversations and tickets from Intercom, each conversation with its replies, notes and files at their original times. Your help center follows in a later step. Nothing imported sends a message or sets off a workflow, and a second import skips what's already here."
+        description="Bring your people, companies, tags, attributes, conversations, tickets, help center and macros from Intercom, each conversation with its replies, notes and files at their original times. An imported help center stays switched off until you turn it on. Nothing imported sends a message or sets off a workflow, and a second import skips what's already here."
       >
         {data && !c && (
           <form
