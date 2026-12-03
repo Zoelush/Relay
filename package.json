@@ -21,6 +21,7 @@
     "directory": "node --import tsx scripts/directory.ts",
     "portal:build": "node scripts/build-portal.mjs",
     "eval": "node --import tsx scripts/eval.ts",
+    "help:capture": "npm run messenger:build && npm run agent:build && npm run portal:build && node --import tsx scripts/help-articles/capture.ts",
     "test:postgres": "node --import tsx --test --test-timeout=600000 tests/postgres/*.test.ts",
     "import:acceptance": "node --import tsx scripts/import-acceptance.ts",
     "metrics:doc": "node --import tsx scripts/metrics-doc.ts",

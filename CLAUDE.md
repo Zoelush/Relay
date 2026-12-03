@@ -419,6 +419,9 @@ tests reach their local test site through `sync.policy.allowHosts`, never set wh
 Phases 01–03 are done locally but not hosted; see
 `docs/STATUS.md`. Locally, `/agent?as=grace` signs in as a second
 teammate.
+The local demo's help center carries thirteen articles about Relay (`scripts/help-articles/`,
+`docs/HELP_ARTICLES.md`), seeded once with fixed ids, their pictures put back in memory storage
+every start. When a change alters a screen they show, re-record its scenes with `npm run help:capture -- <scene>`.
 
 ## Known state
 
