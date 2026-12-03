@@ -239,7 +239,7 @@ function TypeRow({ t, onChange }: { t: Subscriptions["types"][number]; onChange:
  * limits every message is held to: at most so many messages to a person in so many days, across
  * all outbound, and quiet hours in their timezone (this one when theirs isn't known).
  */
-type OutboundSettings = { settings: { capCount: number; capDays: number; quietStart: string; quietEnd: string; timezone: string } };
+type OutboundSettings = { settings: { capCount: number; capDays: number; quietStart: string; quietEnd: string; timezone: string; maxPerMinute: number; ceiling: number } };
 export function OutboundPage({ menu, page }: { menu: MenuState; page: Page }) {
   const { data, change, banners } = usePage<OutboundSettings>("outbound", "Outbound couldn't be loaded.", "outbound-settings");
   return (
@@ -255,6 +255,7 @@ function OutboundLimits({ s, onChange }: { s: OutboundSettings["settings"]; onCh
   const [start, setStart] = useState(s.quietStart);
   const [end, setEnd] = useState(s.quietEnd);
   const [timezone, setTimezone] = useState(s.timezone);
+  const [perMinute, setPerMinute] = useState(String(s.maxPerMinute));
   return (
     <Card title="Limits" description="Every outbound message is held to these, whatever its own settings: nobody gets more than the cap, and messages that respect quiet hours wait until they're over.">
       <form
@@ -262,7 +263,7 @@ function OutboundLimits({ s, onChange }: { s: OutboundSettings["settings"]; onCh
         aria-label="Outbound limits"
         onSubmit={(e) => {
           e.preventDefault();
-          void onChange({ capCount: Number(count), capDays: Number(days), quietStart: start, quietEnd: end, timezone }, "Limits saved.");
+          void onChange({ capCount: Number(count), capDays: Number(days), quietStart: start, quietEnd: end, timezone, maxPerMinute: Number(perMinute) }, "Limits saved.");
         }}
       >
         <Field label="At most (messages)">{(id) => <input id={id} type="number" min={1} max={50} value={count} onChange={(e) => setCount(e.target.value)} />}</Field>
@@ -270,6 +271,9 @@ function OutboundLimits({ s, onChange }: { s: OutboundSettings["settings"]; onCh
         <Field label="Quiet from">{(id) => <input id={id} type="time" value={start} onChange={(e) => setStart(e.target.value)} />}</Field>
         <Field label="Quiet until">{(id) => <input id={id} type="time" value={end} onChange={(e) => setEnd(e.target.value)} />}</Field>
         <Field label="Timezone when theirs isn't known">{(id) => <input id={id} placeholder="Europe/London" value={timezone} onChange={(e) => setTimezone(e.target.value)} />}</Field>
+        <Field label={`Launches reach at most (people a minute, up to ${s.ceiling.toLocaleString("en")})`}>
+          {(id) => <input id={id} type="number" min={100} max={s.ceiling} step={100} value={perMinute} onChange={(e) => setPerMinute(e.target.value)} />}
+        </Field>
         <button type="submit" className="pg-primary">
           Save
         </button>

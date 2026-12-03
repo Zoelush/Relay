@@ -176,7 +176,10 @@ interface Env extends Partial<StorageEnv> {
   RELAY_ENABLED?: string;
   ATTACHMENTS_ENABLED?: string;
   PUBLIC_ORIGIN: string;
+  /** Jobs, by lane (phase 17 S2, decision 8): interactive here, and every lane when the others aren't bound. */
   JOBS: Queue<WorkMessage>;
+  JOBS_BACKGROUND?: Queue<WorkMessage>;
+  JOBS_BULK?: Queue<WorkMessage>;
   JOBS_DLQ: Queue<WorkMessage>;
   WORKSPACE_REGISTRY: KVNamespace;
   DEAD_LETTER_QUEUE_NAME: string;
@@ -354,7 +357,7 @@ function environment(env: Env, ctx?: ExecutionContext): ApiEnvironment {
         register(workspace).then(async () => {
           await scheduleInboxProjection(connect, workspace);
           await dispatchJobs(connect, workspace, async (message) => {
-            await env.JOBS.send(message);
+            await sendWork(env, message);
           });
           await env.RELAY_HUB.getByName(workspace).notify(id);
           if (id) await scheduleClock(env, workspace, id);
@@ -364,7 +367,7 @@ function environment(env: Env, ctx?: ExecutionContext): ApiEnvironment {
       background(
         register(workspace).then(() =>
           dispatchJobs(connect, workspace, async (message) => {
-            await env.JOBS.send(message);
+            await sendWork(env, message);
           }),
         ),
       ),
@@ -739,7 +742,7 @@ const relayWorker = {
           }
           await scheduleInboxProjection(runtime.connect, work.workspace);
           await dispatchJobs(runtime.connect, work.workspace, async (m) => {
-            await env.JOBS.send(m);
+            await sendWork(env, m);
           });
           await drainConversationOutbox(
             runtime.connect,
@@ -855,14 +858,20 @@ const relayWorker = {
         await env.RELAY_HUB.getByName(work.workspace).jobChanged(work.jobId);
         await scheduleInboxProjection(runtime.connect, work.workspace);
         await dispatchJobs(runtime.connect, work.workspace, async (m) => {
-          await env.JOBS.send(m);
+          await sendWork(env, m);
         });
         await env.RELAY_HUB.getByName(work.workspace).notify("");
         if (result.state === "dead_letter") {
           await env.JOBS_DLQ.send(work);
           message.ack();
         } else if ("continued" in result && result.continued) {
-          await env.JOBS.send(work);
+          // Its next step, after its pace when it has one (outbound, phase 17 S2).
+          await sendWork(env, work, "waitMs" in result ? result.waitMs : undefined);
+          message.ack();
+        } else if (result.state === "queued" && "waitMs" in result && result.waitMs) {
+          // Held back (giving way to interactive work, or its pace): offered again then, as a new
+          // message, so waiting never uses up its retries.
+          await sendWork(env, work, result.waitMs);
           message.ack();
         } else if (result.retry)
           message.retry({ delaySeconds: Math.min(60, 2 ** message.attempts) });
@@ -914,4 +923,13 @@ const relayWorker = {
     );
   },
 };
+/**
+ * Phase 17 S2 (decision 8): a job goes to its lane's queue, each with its own concurrency
+ * (`scripts/worker-config.mjs`); a sweep goes to the interactive queue. Without the background and
+ * bulk queues bound, every lane shares JOBS and order comes only from the claim's giving way.
+ */
+function sendWork(env: Env, message: WorkMessage, waitMs?: number) {
+  const queue = "sweep" in message ? env.JOBS : message.lane === "bulk" ? (env.JOBS_BULK ?? env.JOBS) : message.lane === "background" ? (env.JOBS_BACKGROUND ?? env.JOBS) : env.JOBS;
+  return waitMs && waitMs > 0 ? queue.send(message, { delaySeconds: Math.min(43_200, Math.ceil(waitMs / 1000)) }) : queue.send(message);
+}
 export default relayWorker;

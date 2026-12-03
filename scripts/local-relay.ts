@@ -135,7 +135,8 @@ import {
   scheduleDueSyncs,
   type SyncEnvironment,
 } from "../server/knowledge-sync";
-import { runJob, type JobHandler } from "../server/jobs";
+import { runJob, waitingJobs, type JobHandler } from "../server/jobs";
+import { turnOrder, type Waiting } from "../server/job-lanes";
 import { reindexSearch } from "../server/search";
 import { rebuildCustomerUnread } from "../server/unread";
 import { computeResponseMetrics } from "../server/business-time";
@@ -1327,30 +1328,26 @@ export async function startLocalRelay(
   const maintain = () => {
     if (maintenance || stopped) return;
     maintenance = (async () => {
+      // Phase 17 S2: waiting jobs lane by lane (interactive, background, bulk), workspaces in turn
+      // within each; a bulk job gives way in `runJob` while interactive work waits in its workspace.
+      const waiting: Waiting[] = [];
       for (const w of ["demo", "other"]) {
         await scheduleInboxProjection(db.connect, w);
-        const pending = await tenant(
-          db.connect,
-          w,
-          async (sql) =>
-            (
-              await sql.query<{ id: string; kind: string }>(
-                "SELECT id,kind FROM jobs WHERE workspace_id=$1 AND state IN ('queued','running') AND (lease_until IS NULL OR lease_until<now()) ORDER BY created_at,id LIMIT 20",
-                [w],
-              )
-            ).rows,
-        );
-        for (const job of pending) {
-          await runJob(db.connect, w, job.id, handlers);
-          // Indexing knowledge and feeding reporting's store change nothing a teammate's inbox
-          // shows: no workspace refresh.
-          if (
-            job.kind !== "knowledge.index" &&
-            job.kind !== "knowledge.duplicates" &&
-            job.kind !== "analytics.project"
-          )
-            await publishBatch(w, [""]);
-        }
+        waiting.push(...(await waitingJobs(db.connect, w)));
+      }
+      for (const job of turnOrder(waiting)) {
+        const w = job.workspace;
+        await runJob(db.connect, w, job.id, handlers);
+        // Indexing knowledge and feeding reporting's store change nothing a teammate's inbox
+        // shows: no workspace refresh.
+        if (
+          job.kind !== "knowledge.index" &&
+          job.kind !== "knowledge.duplicates" &&
+          job.kind !== "analytics.project"
+        )
+          await publishBatch(w, [""]);
+      }
+      for (const w of ["demo", "other"]) {
         const timers = await tenant(
           db.connect,
           w,

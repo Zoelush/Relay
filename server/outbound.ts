@@ -1,7 +1,7 @@
 import { pausedFor } from "./limits";
 import { outboundTagsOf } from "./content-tags";
 import { assert, DomainError, once, tenant, type Connect, type Sql } from "./db";
-import { enqueueJob, type Job } from "./jobs";
+import { enqueueJob, interactiveWaiting, type Job } from "./jobs";
 import { authorize } from "./policy";
 import { resolveContact } from "./people";
 import { compileSegment, inSegment } from "./segments";
@@ -31,7 +31,7 @@ import { featureOn } from "./plans";
  */
 const DAY = 86_400_000;
 type Live = { id: string; title: string; version: number; def: OutboundDefinition; effective_at: Date };
-type Settings = { cap_count: number; cap_days: number; quiet_start: string; quiet_end: string; timezone: string };
+type Settings = { cap_count: number; cap_days: number; quiet_start: string; quiet_end: string; timezone: string; max_per_minute: number };
 
 export async function outboundOn(db: Sql, w: string) {
   // Phase 16 C8a: the rollout flag and the plan (`server/plans.ts`, the one gate).
@@ -39,7 +39,7 @@ export async function outboundOn(db: Sql, w: string) {
 }
 async function settingsOf(db: Sql, w: string): Promise<Settings> {
   await db.query("INSERT INTO outbound_settings(workspace_id) VALUES($1) ON CONFLICT DO NOTHING", [w]);
-  return (await db.query<Settings>("SELECT cap_count,cap_days,quiet_start,quiet_end,timezone FROM outbound_settings WHERE workspace_id=$1", [w])).rows[0];
+  return (await db.query<Settings>("SELECT cap_count,cap_days,quiet_start,quiet_end,timezone,max_per_minute FROM outbound_settings WHERE workspace_id=$1", [w])).rows[0];
 }
 
 /** Live messages, each at the version in force `now` (an edit can be scheduled), within start and stop. */
@@ -319,7 +319,21 @@ async function enter(db: Sql, w: string, m: { id: string }, def: OutboundDefinit
   );
 }
 
-/** `outbound.launch`: a fixed audience (a one-off, or one occurrence) entered, 500 at a time. */
+/** The most people a launch enters a minute in a workspace, until plans set their own (phase 17 S2, decision 12). */
+export const OUTBOUND_CEILING = 6000;
+/**
+ * Phase 17 S2 (decision 9): how long a launch waits before its next step. Its steps keep it within
+ * the workspace's ceiling a minute, and it waits twice as long while interactive work is waiting in
+ * the workspace, back to its pace once that clears.
+ */
+export function launchPace(step: number, perMinute: number, busy: boolean) {
+  return Math.ceil(((step * 60_000) / Math.max(1, Math.min(perMinute, OUTBOUND_CEILING))) * (busy ? 2 : 1));
+}
+
+/**
+ * `outbound.launch`: a fixed audience (a one-off, or one occurrence) entered, up to 500 at a time
+ * (fewer when the ceiling is lower), paced by `launchPace` (phase 17 S2).
+ */
 export async function launchJob(connect: Connect, job: Job) {
   const w = job.workspace_id;
   const { messageId, version, occurrence } = job.payload as { messageId: string; version: number; occurrence: string };
@@ -331,10 +345,13 @@ export async function launchJob(connect: Connect, job: Job) {
     const params: unknown[] = [w];
     const where = await audienceWhere(db, w, def, params, now.getTime());
     params.push(after);
-    const ids = (await db.query<{ id: string }>(`SELECT c.id FROM contacts c WHERE ${where} AND c.id>$${params.length} ORDER BY c.id LIMIT 500`, params)).rows.map((r) => r.id);
+    const perMinute = (await settingsOf(db, w)).max_per_minute;
+    const step = Math.min(500, perMinute);
+    const ids = (await db.query<{ id: string }>(`SELECT c.id FROM contacts c WHERE ${where} AND c.id>$${params.length} ORDER BY c.id LIMIT ${step}`, params)).rows.map((r) => r.id);
     for (const id of ids) await enter(db, w, { id: messageId }, def, version, id, occurrence, now, now);
     const entered = Number((job.result as { entered?: number } | null)?.entered ?? 0) + ids.length;
-    return { done: ids.length < 500, result: { after: ids.at(-1) ?? after, entered } };
+    const done = ids.length < step;
+    return { done, result: { after: ids.at(-1) ?? after, entered }, ...(done ? {} : { waitMs: launchPace(ids.length, perMinute, await interactiveWaiting(db, w)) }) };
   });
 }
 
@@ -483,7 +500,7 @@ export async function readOutbound(db: Sql, w: string, principal: string) {
   }
   const rows = async <T,>(text: string) => (await db.query<T>(text, [w])).rows;
   return {
-    settings: { capCount: s.cap_count, capDays: s.cap_days, quietStart: s.quiet_start, quietEnd: s.quiet_end, timezone: s.timezone },
+    settings: { capCount: s.cap_count, capDays: s.cap_days, quietStart: s.quiet_start, quietEnd: s.quiet_end, timezone: s.timezone, maxPerMinute: s.max_per_minute, ceiling: OUTBOUND_CEILING },
     messages: out,
     // O3: what the editor offers: senders, in-app subscription types, segments, events and attributes.
     choices: {
@@ -631,13 +648,17 @@ export async function changeOutboundSettings(db: Sql, w: string, principal: stri
     const days = Number(p.capDays);
     if (!Number.isInteger(count) || count < 1 || count > 50 || !Number.isInteger(days) || days < 1 || days > 30) invalid("The cap is 1 to 50 messages in 1 to 30 days.");
     for (const k of ["quietStart", "quietEnd"]) if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(p[k]))) invalid("Quiet hours are times (HH:MM).");
+    // Phase 17 S2: the launch pace, kept when not given (older clients).
+    const perMinute = p.maxPerMinute === undefined ? undefined : Number(p.maxPerMinute);
+    if (perMinute !== undefined && (!Number.isInteger(perMinute) || perMinute < 100 || perMinute > OUTBOUND_CEILING))
+      invalid(`Launches reach 100 to ${OUTBOUND_CEILING.toLocaleString("en")} people a minute.`);
     try {
       new Intl.DateTimeFormat("en", { timeZone: String(p.timezone) });
     } catch {
       invalid("Choose a timezone (Europe/London).");
     }
     await settingsOf(db, w);
-    await db.query("UPDATE outbound_settings SET cap_count=$2,cap_days=$3,quiet_start=$4,quiet_end=$5,timezone=$6,updated_by=$7,updated_at=now() WHERE workspace_id=$1", [
+    await db.query("UPDATE outbound_settings SET cap_count=$2,cap_days=$3,quiet_start=$4,quiet_end=$5,timezone=$6,updated_by=$7,updated_at=now(),max_per_minute=coalesce($8,max_per_minute) WHERE workspace_id=$1", [
       w,
       count,
       days,
@@ -645,6 +666,7 @@ export async function changeOutboundSettings(db: Sql, w: string, principal: stri
       p.quietEnd,
       p.timezone,
       t.id,
+      perMinute ?? null,
     ]);
     return readOutbound(db, w, principal);
   });

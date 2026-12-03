@@ -113,6 +113,11 @@ tells the breaker (`server/ai-breaker.ts`: `claimModel`, `modelFailed`, `modelSu
 did without is `ai_answers.degraded`; a new fallback in retrieval records itself there and still decides access in PostgreSQL
 before ranking. A report reading the analytical store goes through `fromStore` (503 `REPORTS_UNAVAILABLE`); nothing in the
 inbox may wait on that store. The inbox and the messenger poll when their socket is down for 10 seconds and say so.
+Every job kind has a lane in `server/job-lanes.ts` (S2, `docs/SCALE_STEP2.md`, migration 0119; a test fails on a kind without
+one): interactive when someone is waiting, background, or bulk when large and patient. A runner takes waiting jobs in
+`turnOrder`; only `runJob`'s claim decides that a bulk job gives way (`GIVES_WAY`), so never claim jobs another way. A step that
+must wait returns `waitMs` (stored as `not_before`), never sleeps; outbound launches keep to `launchPace` within
+`max_per_minute`. Hosted, `sendWork` picks the lane's queue; a held job is sent again with a delay, never retried.
 
 ## Build plan
 
@@ -438,7 +443,8 @@ teammate.
   database: events go to the analytical store, attachments to R2,
   embeddings to the vector store. None of these is provisioned; the
   analytical store and embeddings are not built.
-- Background work: Cloudflare Queues for jobs, Cron Triggers for
+- Background work: Cloudflare Queues for jobs (one per lane when the background and bulk queues
+  are named, phase 17 S2), Cron Triggers for
   schedules, Durable Object alarms for per-entity timers (snooze
   wake-ups, SLA clocks). Implemented in `workers/relay.ts`, not deployed.
 - The agent app's colours are named tokens at the top of `agent/inbox.css`, with light and dark

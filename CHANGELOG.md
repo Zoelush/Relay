@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased: Customers come first when Relay is busy
+
+- **No waiting behind bulk work:** imports, large outbound launches and report updates now give way
+  to the work a customer is waiting on. In a test with all three running, Zoe's replies started
+  within half a second; before, customers waited about a minute.
+- **Launches at a steady pace:** a launch reaches at most 6,000 people a minute. It slows down while
+  your inbox is busy and speeds back up once that clears. You can lower the pace in Settings ›
+  Outbound.
+- **Fair between workspaces:** one workspace's large import no longer holds up another's.
+- **Details:** `docs/SCALE_STEP2.md`.
+
 ## Unreleased: Relay keeps working when a part of it doesn't
 
 - **The AI provider down:** Zoe hands the customer to your team at once, with her usual handover
