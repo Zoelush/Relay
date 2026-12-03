@@ -882,7 +882,7 @@ export async function retrieveKnowledge(
     limit?: number;
     log?: boolean;
   },
-): Promise<{ ready: boolean; model?: string; results: Retrieved[] }> {
+): Promise<{ ready: boolean; model?: string; results: Retrieved[]; fallback?: "keyword" }> {
   const query = options.query.trim().slice(0, 1000);
   const limit = Math.min(Math.max(options.limit ?? 5, 1), 20);
   const active = await tenant(connect, w, async (db) => {
@@ -902,8 +902,15 @@ export async function retrieveKnowledge(
     "The AI index's model is unavailable here.",
     503,
   );
-  const [vector] = await embedder.embed([query]);
-  const matches = await env.vectors.query(active.id, vector, limit * 6);
+  // Phase 17 S1 (decision 3): without the embedder or the vector store, keyword search answers,
+  // within the same access, and says so.
+  let matches: { id: string; score: number }[];
+  try {
+    const [vector] = await embedder.embed([query]);
+    matches = await env.vectors.query(active.id, vector, limit * 6);
+  } catch {
+    return { ready: true, model: active.model, results: await keywordKnowledge(connect, w, query, options.purpose, !!options.signedIn, limit), fallback: "keyword" };
+  }
   if (!matches.length) return { ready: true, model: active.model, results: [] };
   const score = new Map(matches.map((m) => [m.id, m.score]));
   const rows = await tenant(connect, w, async (db) => {
@@ -965,6 +972,41 @@ export async function retrieveKnowledge(
       ),
     );
   return { ready: true, model: active.model, results };
+}
+
+/**
+ * Phase 17 S1: the keyword fallback for `retrieveKnowledge`, passages matched by PostgreSQL full-text
+ * search in their own language, under the same access as the search by meaning.
+ */
+async function keywordKnowledge(connect: Connect, w: string, query: string, purpose: RetrievalPurpose, signedIn: boolean, limit: number): Promise<Retrieved[]> {
+  const terms = [...new Set(query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((t) => t.length >= 2))].slice(0, 16);
+  if (!terms.length) return [];
+  const rows = await tenant(connect, w, async (db) =>
+    (
+      await db.query<{ record_id: string; locale: string; heading: string; text: string; title: string | null; source: string; rank: number }>(
+        `SELECT c.record_id,c.locale,c.heading,c.text,l.published_title AS title,r.source,
+           ts_rank_cd(to_tsvector(relay_text_config(c.locale),c.heading||' '||c.text),to_tsquery(relay_text_config(c.locale),$2),32) AS rank
+         FROM knowledge_chunks c
+         JOIN knowledge_locales l ON l.workspace_id=c.workspace_id AND l.record_id=c.record_id AND l.locale=c.locale AND l.status='published'
+         JOIN knowledge_records r ON r.workspace_id=c.workspace_id AND r.id=c.record_id
+         WHERE c.workspace_id=$1 AND to_tsvector(relay_text_config(c.locale),c.heading||' '||c.text) @@ to_tsquery(relay_text_config(c.locale),$2)
+           AND CASE WHEN $3='ai' THEN r.for_ai AND (r.audience='public' OR (r.audience='signed_in' AND $4::boolean)) ELSE r.for_inbox END
+         ORDER BY rank DESC,c.chunk_id LIMIT $5`,
+        [w, terms.join(" | "), purpose, signedIn, limit * 6],
+      )
+    ).rows,
+  );
+  const perRecord = new Map<string, number>();
+  const out: Retrieved[] = [];
+  const best = rows[0]?.rank || 1;
+  for (const r of rows) {
+    const n = perRecord.get(r.record_id) ?? 0;
+    if (n >= PER_RECORD) continue;
+    perRecord.set(r.record_id, n + 1);
+    out.push({ recordId: r.record_id, title: r.title ?? "", locale: r.locale, source: r.source, heading: r.heading, text: r.text, score: Math.round((r.rank / best) * 1000) / 1000 });
+    if (out.length >= limit) break;
+  }
+  return out;
 }
 
 /** "Try a question" in the AI index page: what the AI agent or the inbox would find. */

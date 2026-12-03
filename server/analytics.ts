@@ -1,4 +1,4 @@
-import { assert, tenant, type Connect, type Sql } from "./db";
+import { assert, DomainError, tenant, type Connect, type Sql } from "./db";
 import { authorize } from "./policy";
 import { enqueueJob, type Job } from "./jobs";
 import { ALWAYS_OPEN, businessMilliseconds, type BusinessSchedule } from "./business-time";
@@ -593,12 +593,14 @@ export async function readReportingStatus(main: Connect, store: AnalyticsStore |
     assert(await reportsOn(db, w), "REPORTS_DISABLED", "Reports are not enabled for this workspace.", 404);
   });
   const { DATASETS, datasetCounts } = await import("./reports");
-  const counts = store ? await datasetCounts(store, w) : {};
+  const counts = store ? await fromStore(() => datasetCounts(store, w)) : {};
   const stored = store
-    ? await tenant(store.connect, w, async (db) => ({
-        asOf: (await db.query<{ projected_at: Date | null }>("SELECT projected_at FROM a_projection WHERE workspace_id=$1", [w])).rows[0]?.projected_at ?? null,
-        conversations: (await db.query<{ n: number }>("SELECT count(*)::int AS n FROM a_conversations WHERE workspace_id=$1", [w])).rows[0].n,
-      }))
+    ? await fromStore(() =>
+        tenant(store.connect, w, async (db) => ({
+          asOf: (await db.query<{ projected_at: Date | null }>("SELECT projected_at FROM a_projection WHERE workspace_id=$1", [w])).rows[0]?.projected_at ?? null,
+          conversations: (await db.query<{ n: number }>("SELECT count(*)::int AS n FROM a_conversations WHERE workspace_id=$1", [w])).rows[0].n,
+        })),
+      )
     : null;
   return {
     connected: !!store,
@@ -619,6 +621,20 @@ export async function scheduleProjection(main: Connect, w: string) {
   });
 }
 
+/**
+ * Phase 17 S1 (decision 4): the analytical store down. Reports say so plainly (503); nothing else
+ * waits on the store, so the inbox is unaffected. A refusal of Relay's own (a bad metric, a period)
+ * passes through as it is.
+ */
+async function fromStore<T>(read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (e) {
+    if (e instanceof DomainError) throw e;
+    throw new DomainError("REPORTS_UNAVAILABLE", "Reports are unavailable right now. The inbox isn't affected; try again in a few minutes.", 503);
+  }
+}
+
 /** `report-metric`: one metric for who may view reports (R3's pages ask through this). */
 /** Who may ask for a report: who may view reports, while reporting is on and its store connected. */
 async function mayReport(main: Connect, store: AnalyticsStore | undefined, w: string, principal: string): Promise<AnalyticsStore> {
@@ -633,14 +649,16 @@ async function mayReport(main: Connect, store: AnalyticsStore | undefined, w: st
 export async function reportMetric(main: Connect, store: AnalyticsStore | undefined, w: string, principal: string, p: Record<string, unknown>) {
   store = await mayReport(main, store, w, principal);
   const { runMetric } = await import("./reports");
-  const result = await runMetric(store!, w, {
-    metric: String(p.metric ?? ""),
-    from: new Date(String(p.from ?? "")),
-    to: new Date(String(p.to ?? "")),
-    timezone: typeof p.timezone === "string" ? p.timezone : undefined,
-    breakdown: typeof p.breakdown === "string" ? (p.breakdown as never) : undefined,
-    filters: p.filters && typeof p.filters === "object" ? (p.filters as never) : undefined,
-  });
+  const result = await fromStore(() =>
+    runMetric(store!, w, {
+      metric: String(p.metric ?? ""),
+      from: new Date(String(p.from ?? "")),
+      to: new Date(String(p.to ?? "")),
+      timezone: typeof p.timezone === "string" ? p.timezone : undefined,
+      breakdown: typeof p.breakdown === "string" ? (p.breakdown as never) : undefined,
+      filters: p.filters && typeof p.filters === "object" ? (p.filters as never) : undefined,
+    }),
+  );
   const keys = result.rows.map((r) => r.key).filter((k): k is string => !!k);
   const labels = keys.length ? await tenant(main, w, (db) => reportLabels(db, w, String(p.breakdown ?? ""), result.metric, keys)) : {};
   return { ...result, labels };
@@ -674,9 +692,11 @@ async function reportLabels(db: Sql, w: string, breakdown: string, metric: strin
 export async function reportFlow(main: Connect, store: AnalyticsStore | undefined, w: string, principal: string, p: Record<string, unknown>) {
   const ready = await mayReport(main, store, w, principal);
   const { conversationFlow } = await import("./reports");
-  return conversationFlow(ready, w, {
-    from: new Date(String(p.from ?? "")),
-    to: new Date(String(p.to ?? "")),
-    filters: p.filters && typeof p.filters === "object" ? (p.filters as never) : undefined,
-  });
+  return fromStore(() =>
+    conversationFlow(ready, w, {
+      from: new Date(String(p.from ?? "")),
+      to: new Date(String(p.to ?? "")),
+      filters: p.filters && typeof p.filters === "object" ? (p.filters as never) : undefined,
+    }),
+  );
 }

@@ -798,6 +798,46 @@ export default function PostgresInbox({
     onActivity,
   ]);
 
+  // Phase 17 S1 (decision 2): live updates down for about 10 seconds, the inbox fetches the list
+  // and the open conversation's newest parts every 5 seconds, and says so; the socket's own
+  // reconnecting carries on, and once it's live this stops.
+  const [polling, setPolling] = useState(false);
+  useEffect(() => {
+    if (connection !== "Reconnecting" && connection !== "Connecting") return;
+    let stopped = false;
+    let tick: ReturnType<typeof setInterval> | undefined;
+    const poll = async () => {
+      if (fatal.current) return;
+      // As the socket's inbox_changed does: the list's views reload, and the snapshot.
+      setViewRevision((n) => n + 1);
+      await load();
+      const id = selectedRef.current;
+      if (!id || stopped) return;
+      try {
+        const page = await api<FirstScreen>("history?" + new URLSearchParams({ conversation: id }));
+        if (stopped || selectedRef.current !== id) return;
+        const entry: Entry = cache.current.get(id) ?? { parts: new Map(), older: page.older };
+        for (const p of page.parts) entry.parts.set(p.id, p);
+        entry.cursor = page.cursor;
+        remember(id, entry);
+        show(id);
+      } catch {}
+    };
+    const start = setTimeout(() => {
+      if (stopped) return;
+      setPolling(true);
+      void poll();
+      tick = setInterval(() => void poll(), 5000);
+    }, 10_000);
+    return () => {
+      stopped = true;
+      clearTimeout(start);
+      clearInterval(tick);
+      // Live again (or gone): the notice goes with the polling.
+      setPolling(false);
+    };
+  }, [connection, load, remember, show]);
+
   useLayoutEffect(() => {
     const el = timelineRef.current;
     // Follow the newest message when opening a conversation, after sending, or when the reader
@@ -1543,7 +1583,7 @@ export default function PostgresInbox({
         role="status"
         title={storage}
       >
-        ● {connection}
+        ● {polling ? "Live updates paused, refreshing every few seconds" : connection}
       </span>
       <span className="pg-visually-hidden" data-testid="storage-source">
         {storage}

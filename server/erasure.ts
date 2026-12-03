@@ -204,7 +204,7 @@ const COUNTS = "counts and timings only, with no one's identity";
 export const NO_PERSONAL_DATA: Record<string, string> = {
   ...Object.fromEntries(
     [
-      "ai_agent_identities", "ai_agents", "ai_connector_oauth_states", "ai_connector_secrets", "ai_connector_tokens", "ai_connector_versions", "ai_connectors",
+      "ai_agent_identities", "ai_agents", "ai_breakers", "ai_connector_oauth_states", "ai_connector_secrets", "ai_connector_tokens", "ai_connector_versions", "ai_connectors",
       "ai_escalation_rules", "ai_guidance_versions", "ai_monitor_settings", "ai_procedure_versions", "ai_procedures", "ai_specialists", "attribute_definitions",
       "audit_settings", "brand_assets", "brands", "business_calendars", "calendar_assignments", "calendars", "community_connections", "email_domains",
       "email_settings", "event_definitions", "help_centers", "help_node_locales", "help_nodes", "help_placements", "help_redirects", "inbox_filter_sets",

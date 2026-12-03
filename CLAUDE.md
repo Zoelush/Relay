@@ -107,6 +107,12 @@ written by `importArticle`, help centers and collections by `importHelpCenter`/`
 `normalizeDoc` checks. An imported help center is made switched off; turning it on is the cutover's. The cutover is `docs/CUTOVER.md`;
 `npm run import:acceptance` (I3b, `docs/IMPORT_STEP5.md`) imports 100,000 conversations into PostgreSQL 17 and must
 stay under an hour — rerun it when the import's write path changes.
+Phase 17's second part is scale and degradation (`docs/SCALE_PLAN.md`; S1 `docs/SCALE_STEP1.md`, migration 0118). A model
+that can't be reached hands over at once (`ai_unavailable`), never retried while the customer waits; only `runAiReply` asks and
+tells the breaker (`server/ai-breaker.ts`: `claimModel`, `modelFailed`, `modelSucceeded`), never the Playground. What an answer
+did without is `ai_answers.degraded`; a new fallback in retrieval records itself there and still decides access in PostgreSQL
+before ranking. A report reading the analytical store goes through `fromStore` (503 `REPORTS_UNAVAILABLE`); nothing in the
+inbox may wait on that store. The inbox and the messenger poll when their socket is down for 10 seconds and say so.
 
 ## Build plan
 
