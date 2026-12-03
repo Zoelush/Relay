@@ -633,6 +633,42 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
     t.session,
     t.uploadFailed,
   ]);
+  // Phase 17 S1 (decision 2): live updates down for about 10 seconds, the messenger fetches the
+  // conversation list and the open conversation every 5 seconds, says so, and stops once the
+  // connection is back.
+  const [polling, setPolling] = useState(false);
+  useEffect(() => {
+    if (!boot.realtime || connected || preview) return;
+    let stopped = false;
+    let tick: ReturnType<typeof setInterval> | undefined;
+    const poll = async () => {
+      await refreshList().catch(() => {});
+      const id = current.current;
+      if (!id || stopped) return;
+      try {
+        const page = await request<{ parts: Part[]; cursor?: string; waiting?: unknown }>("history?" + new URLSearchParams({ conversation: id }));
+        if (stopped || current.current !== id) return;
+        const previous = histories.current.get(id)?.parts ?? [];
+        const ids = new Set(previous.map((p) => p.id));
+        const merged = [...previous, ...page.parts.filter((p) => !ids.has(p.id))];
+        histories.current.set(id, { parts: merged, cursor: page.cursor ?? histories.current.get(id)?.cursor });
+        setParts(merged);
+      } catch {}
+    };
+    const start = setTimeout(() => {
+      if (stopped) return;
+      setPolling(true);
+      void poll();
+      tick = setInterval(() => void poll(), 5000);
+    }, 10_000);
+    return () => {
+      stopped = true;
+      clearTimeout(start);
+      clearInterval(tick);
+      // Connected again (or gone): the notice goes with the polling.
+      setPolling(false);
+    };
+  }, [boot.realtime, connected, preview, refreshList, request]);
   useEffect(() => {
     if (!visible || !documentVisible || space !== "messages" || !selected)
       return;
@@ -1425,6 +1461,11 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
           </div>
         )}
       </main>
+      {polling && (
+        <p className="live-paused" role="status">
+          {t.livePaused}
+        </p>
+      )}
       {error && (
         <div className="error" role="alert">
           {error}

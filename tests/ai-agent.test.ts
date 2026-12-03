@@ -192,7 +192,7 @@ test("the AI agent answers from content the customer may see, refuses below the 
   const answers = (conversationId: string) =>
     sql<any>(
       "a",
-      "SELECT outcome,reason,top_score,threshold,cited,model,prompt_version,passages FROM ai_answers WHERE conversation_id=$1 ORDER BY created_at",
+      "SELECT outcome,reason,trigger,top_score,threshold,cited,model,prompt_version,passages FROM ai_answers WHERE conversation_id=$1 ORDER BY created_at",
       [conversationId],
     );
   try {
@@ -495,7 +495,8 @@ test("the AI agent answers from content the customer may see, refuses below the 
       (await answers(lied.conversationId))[0].reason,
       /cited no passage/,
     );
-    // A failing model is retried, then the customer is told plainly.
+    // Phase 17 S1 (docs/SCALE_STEP1.md): a failing model isn't retried while the customer waits;
+    // she hands over at once, with her usual message, and the answer says why.
     model.impl = {
       model: "down",
       async answer() {
@@ -503,21 +504,13 @@ test("the AI agent answers from content the customer may see, refuses below the 
       },
     };
     const down = await ask("How long do refunds take?");
-    assert.deepEqual(await drain("ai.reply"), ["queued"]);
-    await sql(
-      "a",
-      "UPDATE jobs SET lease_until=NULL WHERE kind='ai.reply' AND state='queued'",
-    );
-    assert.deepEqual(await drain("ai.reply"), ["queued"]);
-    await sql(
-      "a",
-      "UPDATE jobs SET lease_until=NULL WHERE kind='ai.reply' AND state='queued'",
-    );
     assert.deepEqual(await drain("ai.reply"), ["succeeded"]);
-    assert.equal((await answers(down.conversationId))[0].outcome, "failed");
+    const gave = (await answers(down.conversationId))[0];
+    assert.deepEqual([gave.outcome, gave.trigger], ["escalated", "ai_unavailable"]);
     assert.match(
       (await aiParts(down.conversationId))[0].body,
-      /couldn't find an answer/,
+      // Her handover message, by office hours (this team is away just now).
+      /connecting you with someone from the team|Our team is away right now/,
     );
     model.impl = standInAnswerModel();
 

@@ -135,7 +135,7 @@ export const NOT_COPIED: Record<string, string> = {
       "knowledge_index_generations", "knowledge_chunks", "knowledge_chunk_vectors", "knowledge_search",
       "knowledge_revisions", "knowledge_duplicate_runs", "knowledge_duplicate_pairs",
       "knowledge_duplicate_dismissals", "knowledge_sync_runs", "knowledge_sync_frontier", "knowledge_source_pages",
-      "help_redirects", "messenger_drafts", "ai_answers", "ai_resolutions", "ai_model_calls",
+      "help_redirects", "messenger_drafts", "ai_answers", "ai_breakers", "ai_resolutions", "ai_model_calls",
       "ai_reviews", "ai_review_days", "ai_content_gaps", "ai_incidents", "ai_monitor_runs", "ai_monitor_checks",
       "ai_procedure_runs", "ai_action_approvals", "ai_connector_calls", "ai_connector_rate", "ai_connector_pins",
       "api_usage", "canvas_sessions", "canvas_calls", "canvas_app_daily", "webhook_events", "webhook_deliveries",

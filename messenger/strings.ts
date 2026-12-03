@@ -101,6 +101,8 @@ const en = {
   closedNoReply:
     "This conversation is closed. Start a new one if you need more help.",
   privacyLink: "Privacy policy",
+  // Phase 17 S1: live updates down, the messenger fetching new messages itself.
+  livePaused: "Live updates paused, refreshing every few seconds",
 };
 export type Dictionary = typeof en;
 const ar: typeof en = {
@@ -202,6 +204,7 @@ const ar: typeof en = {
   closedNoReply:
     "هذه المحادثة مغلقة. ابدأ محادثة جديدة إذا احتجت إلى مزيد من المساعدة.",
   privacyLink: "سياسة الخصوصية",
+  livePaused: "التحديثات المباشرة متوقفة مؤقتًا، يتم التحديث كل بضع ثوانٍ",
 };
 export function language(locale: string, brandLocale = "en") {
   const dictionaries: Record<string, typeof en> = { en, ar, ...more };

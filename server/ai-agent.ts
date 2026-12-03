@@ -1,4 +1,5 @@
 import { pausedFor } from "./limits";
+import { claimModel, modelFailed, modelSucceeded } from "./ai-breaker";
 import { channels } from "./channels";
 
 /** Whether Zoe may answer on the conversation's channel, and (E4) this message on it. */
@@ -892,8 +893,11 @@ export async function runAiReply(
   const ended = turn && "abandon" in turn ? turn : null;
   // Z3a: the conversation's specialist, once chosen (a null id: Zoe herself).
   const routing = ctx.c as { ai_specialist_id?: string | null; ai_routed_at?: unknown };
-  // A failing model throws, and the job retries; decide gives up on the last attempts.
+  // Phase 17 S1 (decision 1): the breaker. Open: no model call, straight to the team. Due: this
+  // reply is the one that tries.
+  const breaker = await tenant(connect, w, (db) => claimModel(db, w));
   const decision = await decide(connect, env, {
+      modelDown: breaker === "open",
       w,
       agent: ctx.agent,
       question: ctx.question,
@@ -930,8 +934,12 @@ export async function runAiReply(
     guard: decision.guard,
     remembered: decision.remembered,
     keySource: decision.keySource,
+    degraded: decision.degraded,
   };
   const { trigger, outcome, reason } = decision;
+  // S1: the breaker learns how the model did.
+  if (decision.modelOutcome)
+    await tenant(connect, w, (db) => (decision.modelOutcome === "answered" ? modelSucceeded(db, w) : modelFailed(db, w, breaker === "probe")));
   // Written only if nothing changed while the agent worked.
   const written = await tenant(connect, w, async (db) => {
     // B2b: what was sent to model providers for this message, for audit (made either way).
@@ -1163,6 +1171,8 @@ type DecideInput = {
   specialists: Specialist[];
   routed: { specialistId: string | null } | null;
   forced: Specialist | null;
+  /** Phase 17 S1: the breaker is open, so the model isn't called and she hands over at once. */
+  modelDown?: boolean;
   /** B2: the conversation (null in the Playground), the customer's names, and remembered conversations. */
   conversationId: string | null;
   names: string[];
@@ -1198,6 +1208,10 @@ export type Decision = {
   /** B2b: what was sent to model providers, and the conversations she remembered. */
   calls: ModelCall[];
   remembered: string[];
+  /** Phase 17 S1: whether the answering model was called and answered (null: not called). */
+  modelOutcome: "answered" | "failed" | null;
+  /** S1: what this answer did without (recorded on it). */
+  degraded: ("vector_store" | "reranker" | "model")[];
 };
 
 /**
@@ -1345,6 +1359,8 @@ async function decide(
   let applied: string[] = [];
   let excluded: string[] = [];
   let guard: Guard | null = null;
+  // S1: whether the answering model was called and answered, for the breaker (the job records it).
+  let modelOutcome: "answered" | "failed" | null = null;
   // The guidance for whoever answers (Z3a: some applies only when one specialist does), and what
   // she's told about writing: her job, voice and guidelines (Z2).
   const answerGuidance = applicableGuidance(input.guidance, {
@@ -1365,6 +1381,12 @@ async function decide(
   } else if (trigger) {
     outcome = "escalated";
     reason = TRIGGERS[trigger] + (why ? `: “${why}”` : "") + "." + note;
+    body = "";
+  } else if (input.modelDown) {
+    // S1: the breaker is open: no model call, straight to the team.
+    trigger = "ai_unavailable";
+    outcome = "escalated";
+    reason = `${TRIGGERS.ai_unavailable}: it failed repeatedly, so she's handing new conversations to the team for a few minutes.`;
     body = "";
   } else if (!searchable(input.question)) {
     outcome = "clarified";
@@ -1436,9 +1458,10 @@ async function decide(
         raw = await env.model.answer(request, (served) => Object.assign(answerCall, served));
         model = answerCall.model;
         keySource = answerCall.keySource ?? "relay";
-      } catch (e) {
-        // Retried by the job; after a few attempts the customer is told plainly instead.
-        if (input.attempts < GIVE_UP_AFTER) throw e;
+        modelOutcome = "answered";
+      } catch {
+        // Phase 17 S1 (decision 1): no retries while the customer waits: she hands over at once.
+        modelOutcome = "failed";
       }
       // B2b: the customer's own values back in place of their placeholders.
       if (raw?.kind === "answer")
@@ -1467,9 +1490,14 @@ async function decide(
           internal,
         });
       }
-      if (!checked || !reply) {
+      if (modelOutcome === "failed") {
+        trigger = "ai_unavailable";
+        outcome = "escalated";
+        reason = `${TRIGGERS.ai_unavailable}: the answering model couldn't be reached.`;
+        body = "";
+      } else if (!checked || !reply) {
         outcome = "failed";
-        reason = `The answering model failed ${input.attempts} times.`;
+        reason = "The answering model's reply couldn't be used.";
         body = text.unknown;
       } else if (guard) {
         outcome = "unknown";
@@ -1543,6 +1571,8 @@ async function decide(
     keySource,
     calls: calls.map((c) => ({ ...c, redactions: r.counts() })),
     remembered: model ? input.memory.map((m) => m.conversationId) : [],
+    modelOutcome,
+    degraded: [...(retrieval?.degraded ?? []), ...(trigger === "ai_unavailable" ? (["model"] as const) : [])],
   };
 }
 
@@ -1758,8 +1788,11 @@ export type Trigger =
   | "guidance"
   | "language"
   | "spam"
-  | "procedure";
+  | "procedure"
+  | "ai_unavailable";
 const TRIGGERS: Record<Trigger, string> = {
+  // Phase 17 S1 (decision 1): the model couldn't be reached, or the breaker is open.
+  ai_unavailable: "The AI provider was unavailable",
   procedure: "A procedure handed over",
   rule: "An escalation rule matched",
   language: "The customer wrote in a language she doesn't answer in",
@@ -2184,12 +2217,14 @@ async function record(
     procedureRunId?: string | null;
     /** Phase 16 C9d: whose AI key answered (null: no model answered). */
     keySource?: KeySource | null;
+    /** Phase 17 S1: what it did without. */
+    degraded?: string[];
   },
 ) {
   await db.query(
     `INSERT INTO ai_answers(workspace_id,id,agent_id,conversation_id,question_part_id,reply_part_id,outcome,reason,top_score,threshold,passages,cited,model,prompt_version,latency_ms,trigger,handover_team_id,
-       language,detected_language,guidance_version,guidance_applied,specialist_id,specialist_reason,targeted_out,guard,remembered,procedure_run_id,key_source)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28) ON CONFLICT(workspace_id,question_part_id) DO NOTHING`,
+       language,detected_language,guidance_version,guidance_applied,specialist_id,specialist_reason,targeted_out,guard,remembered,procedure_run_id,key_source,degraded)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29) ON CONFLICT(workspace_id,question_part_id) DO NOTHING`,
     [
       w,
       crypto.randomUUID(),
@@ -2224,6 +2259,7 @@ async function record(
       a.remembered ?? [],
       a.procedureRunId ?? null,
       a.keySource ?? null,
+      a.degraded ?? [],
     ],
   );
   if (a.retrieval?.passages.length && a.outcome !== "skipped")
