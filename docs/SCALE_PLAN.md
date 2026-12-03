@@ -36,9 +36,36 @@ Observability and restore, and the launch checklist, wait until asked.
 6. **Hosting-dependent work is local now, hosted later**, as for the importer. Read replicas, the
    realtime tier's horizontal scaling and production queues get a runbook and a named TODO.
 
+## S2 decisions (asked, 3 December 2026)
+
+7. **Three lanes.**
+   - **Interactive:** a person is waiting. This covers Zoe's replies, channel deliveries, inbound
+     messages, file scans, workflow and procedure resumes, and calls.
+   - **Background:** soon, but nobody is waiting. This covers webhooks, the AI index, checks, alerts
+     and charges.
+   - **Bulk:** large and patient. This covers imports, outbound launches, reporting's projection,
+     exports and retention.
+8. **Bulk gives way two ways.**
+   - Interactive work is always taken first. Hosted, each lane has its own Cloudflare queue with its
+     own concurrency; locally, the runner does the same.
+   - A bulk job also checks, before each step, whether interactive work is waiting in its workspace,
+     and pauses briefly if so.
+9. **Outbound is paced adaptively, with a ceiling.** A launch enters people up to a per-workspace
+   ceiling per minute. It slows while interactive work is waiting and speeds back up when that
+   clears.
+10. **Workspaces take turns within a lane.** One workspace's large import doesn't delay another's
+    projection or launch.
+11. **The target:** during a bulk burst on PostgreSQL 17 (an import, a large outbound launch and a
+    reporting projection), interactive work's p95 wait stays under 2 seconds. The wait runs from
+    queued to started. The bulk work must still finish.
+12. **The outbound ceiling is 6,000 people a minute per workspace**, until plans set their own.
+    Settings › Outbound can lower it.
+
 ## Progress
 
-- **S1** — done locally (`docs/SCALE_STEP1.md`, migration 0118).
+- **S1** — merged (#138; `docs/SCALE_STEP1.md`, migration 0118).
+- **S2** — done locally (`docs/SCALE_STEP2.md`, migration 0119): during a bulk burst on PostgreSQL 17,
+  interactive work's p95 wait was 433 ms (965 ms inside the shared suite), against 62.6 s with one lane.
 
 ## The steps
 
