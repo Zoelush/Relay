@@ -44,6 +44,12 @@ export type Retrieval = {
     rerank: number | null;
   }[];
   topScore: number;
+  /**
+   * Phase 17 S1 (decision 3): what this retrieval did without. "vector_store": the embedder or the
+   * vector store failed, so only the keyword half searched; "reranker": the reranker failed, so the
+   * fused order stood. Recorded on the answer.
+   */
+  degraded?: ("vector_store" | "reranker")[];
 };
 const CANDIDATES = 20;
 const RERANKED = 12;
@@ -139,30 +145,37 @@ export async function retrieveForAgent(
       (e) =>
         e.model === generation.model && e.version === generation.model_version,
     );
+  const degraded: NonNullable<Retrieval["degraded"]> = [];
+  let matches: { id: string; score: number }[] = [];
   if (generation && embedder) {
-    const [v] = await embedder.embed([query]);
-    const matches = await env.index.vectors.query(generation.id, v, 60);
-    if (matches.length) {
-      const score = new Map(matches.map((m) => [m.id, m.score]));
-      const rows = await tenant(
-        connect,
-        w,
-        async (db) =>
-          (
-            await db.query<{ chunk_id: string; vector_id: string }>(
-              `WITH ${ALLOWED}
+    // S1: without the embedder or the vector store, keyword search carries on alone.
+    try {
+      const [v] = await embedder.embed([query]);
+      matches = await env.index.vectors.query(generation.id, v, 60);
+    } catch {
+      degraded.push("vector_store");
+    }
+  }
+  if (generation && embedder && matches.length) {
+    const score = new Map(matches.map((m) => [m.id, m.score]));
+    const rows = await tenant(
+      connect,
+      w,
+      async (db) =>
+        (
+          await db.query<{ chunk_id: string; vector_id: string }>(
+            `WITH ${ALLOWED}
                SELECT a.chunk_id,v.vector_id FROM allowed a JOIN knowledge_chunk_vectors v
                  ON v.workspace_id=$1 AND v.generation_id=$11 AND v.chunk_id=a.chunk_id
                WHERE v.vector_id=ANY($12::text[])`,
-              [...base, generation.id, matches.map((m) => m.id)],
-            )
-          ).rows,
-      );
-      vector = rows
-        .map((r) => ({ chunkId: r.chunk_id, score: score.get(r.vector_id)! }))
-        .sort((a, b) => b.score - a.score)
-        .slice(0, CANDIDATES);
-    }
+            [...base, generation.id, matches.map((m) => m.id)],
+          )
+        ).rows,
+    );
+    vector = rows
+      .map((r) => ({ chunkId: r.chunk_id, score: score.get(r.vector_id)! }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, CANDIDATES);
   }
 
   // Reciprocal rank fusion.
@@ -173,7 +186,7 @@ export async function retrieveForAgent(
   vector.forEach((v, i) =>
     fused.set(v.chunkId, (fused.get(v.chunkId) ?? 0) + 1 / (RRF_K + i + 1)),
   );
-  if (!fused.size) return empty;
+  if (!fused.size) return degraded.length ? { ...empty, degraded } : empty;
   const ranked = [...fused].sort(
     (a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1),
   );
@@ -198,13 +211,21 @@ export async function retrieveForAgent(
   );
   const byId = new Map(rows.map((r) => [r.chunk_id, r]));
   const present = top.filter((id) => byId.has(id));
-  const scores = await env.rerank.score(
-    query,
-    present.map((id) => {
-      const r = byId.get(id)!;
-      return `${r.title ?? ""}${r.heading ? ` › ${r.heading}` : ""}\n${r.text}`;
-    }),
-  );
+  // S1: without the reranker, the fused order stands, scaled into the reranker's range.
+  let scores: number[];
+  try {
+    scores = await env.rerank.score(
+      query,
+      present.map((id) => {
+        const r = byId.get(id)!;
+        return `${r.title ?? ""}${r.heading ? ` › ${r.heading}` : ""}\n${r.text}`;
+      }),
+    );
+  } catch {
+    degraded.push("reranker");
+    const best = Math.max(...present.map((id) => fused.get(id)!));
+    scores = present.map((id) => fused.get(id)! / best);
+  }
   const rerank = new Map(present.map((id, i) => [id, scores[i]]));
   const order = [...present].sort(
     (a, b) => rerank.get(b)! - rerank.get(a)! || fused.get(b)! - fused.get(a)!,
@@ -244,6 +265,7 @@ export async function retrieveForAgent(
       rerank: rerank.has(id) ? Math.round(rerank.get(id)! * 1000) / 1000 : null,
     })),
     topScore: chosen.length ? rerank.get(chosen[0])! : 0,
+    ...(degraded.length ? { degraded } : {}),
   };
 }
 

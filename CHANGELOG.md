@@ -13,6 +13,29 @@
 - **Fixed:** the New view dialog opened behind the inbox menu.
 - **Details:** `docs/HELP_ARTICLES.md`.
 
+## Unreleased: Customers come first when Relay is busy
+
+- **No waiting behind bulk work:** imports, large outbound launches and report updates now give way
+  to the work a customer is waiting on. In a test with all three running, Zoe's replies started
+  within half a second; before, customers waited about a minute.
+- **Launches at a steady pace:** a launch reaches at most 6,000 people a minute. It slows down while
+  your inbox is busy and speeds back up once that clears. You can lower the pace in Settings ›
+  Outbound.
+- **Fair between workspaces:** one workspace's large import no longer holds up another's.
+- **Details:** `docs/SCALE_STEP2.md`.
+
+## Unreleased: Relay keeps working when a part of it doesn't
+
+- **The AI provider down:** Zoe hands the customer to your team at once, with her usual handover
+  message, and a note tells the teammate why. After repeated failures she stops trying for a few
+  minutes and new conversations go straight to the team, then she tries again by herself.
+- **Live updates down:** the inbox and the messenger say *"Live updates paused, refreshing every few
+  seconds"* and fetch new messages every 5 seconds until the connection is back.
+- **Zoe's search down:** she answers from a keyword search of the same content, and each answer
+  records it.
+- **Reports down:** reports say they're unavailable; the inbox isn't affected.
+- **Details:** `docs/SCALE_STEP1.md`.
+
 ## Unreleased: The Intercom import, proven at scale, and the cutover runbook
 
 - **Tested on a whole workspace:** 100,000 conversations (908,000 parts), 25,000 people, 2,500

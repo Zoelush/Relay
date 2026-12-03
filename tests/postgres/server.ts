@@ -11,7 +11,7 @@ import { hyperdriveConnection } from "../../server/postgres";
  * and a runtime role that can't bypass row-level security, reached through `pg` (the Hyperdrive
  * path). Each tenant transaction is its own connection, truly in parallel.
  */
-export async function server() {
+export async function server(options: { analytics?: boolean; onCreate?: (owner: { query: (text: string) => Promise<unknown> }) => Promise<void> } = {}) {
   const pg = new EmbeddedPostgres({
     databaseDir: mkdtempSync(join(tmpdir(), "relay-pg-")),
     user: "postgres",
@@ -32,11 +32,25 @@ export async function server() {
   await owner.query(
     "CREATE ROLE relay_runtime LOGIN PASSWORD 'runtime' NOBYPASSRLS; GRANT USAGE ON SCHEMA public TO relay_runtime; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO relay_runtime;",
   );
+  // A test may adjust the schema as the owner before the runtime role connects (lanes.test.ts's baseline).
+  await options.onCreate?.(owner);
   await owner.end();
+  // Reporting's store (phase 14), a separate database on the same server, when a test asks.
+  let analytics: Connect | undefined;
+  if (options.analytics) {
+    await pg.createDatabase("analytics");
+    const store = pg.getPgClient("analytics");
+    await store.connect();
+    for (const file of (await readdir("db/analytics")).filter((x) => x.endsWith(".sql")).sort()) await store.query(await readFile("db/analytics/" + file, "utf8"));
+    await store.query("GRANT USAGE ON SCHEMA public TO relay_runtime; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO relay_runtime;");
+    await store.end();
+  }
   // 127.0.0.1, not localhost: on macOS, resolving localhost to IPv6 first occasionally stalled a
   // connection attempt until the 5-second connect timeout (about half the runs).
   const connect: Connect = hyperdriveConnection({
     connectionString: `postgres://relay_runtime:runtime@127.0.0.1:${(pg as unknown as { options: { port: number } }).options.port}/relay`,
   });
-  return { pg, connect };
+  const port = (pg as unknown as { options: { port: number } }).options.port;
+  if (options.analytics) analytics = hyperdriveConnection({ connectionString: `postgres://relay_runtime:runtime@127.0.0.1:${port}/analytics` });
+  return { pg, connect, analytics };
 }

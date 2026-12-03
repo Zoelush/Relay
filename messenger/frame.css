@@ -454,6 +454,14 @@ footer {
 footer strong {
   color: var(--text);
 }
+/* Phase 17 S1: live updates down; the messenger refreshes by itself and says so. */
+.live-paused {
+  margin: 0;
+  padding: 6px 16px;
+  font-size: 12px;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+}
 .error {
   font-size: 12px;
   line-height: 1.5;

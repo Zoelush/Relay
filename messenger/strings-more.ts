@@ -108,6 +108,7 @@ const fr: Dictionary = {
   closedNoReply:
     "Cette conversation est fermée. Démarrez-en une nouvelle si vous avez encore besoin d'aide.",
   privacyLink: "Politique de confidentialité",
+  livePaused: "Mises à jour en direct en pause, actualisation toutes les quelques secondes",
 };
 
 const es: Dictionary = {
@@ -211,6 +212,7 @@ const es: Dictionary = {
   closedNoReply:
     "Esta conversación está cerrada. Inicia una nueva si necesitas más ayuda.",
   privacyLink: "Política de privacidad",
+  livePaused: "Actualizaciones en directo en pausa; se actualiza cada pocos segundos",
 };
 
 const de: Dictionary = {
@@ -315,6 +317,7 @@ const de: Dictionary = {
   closedNoReply:
     "Diese Unterhaltung ist geschlossen. Beginnen Sie eine neue, wenn Sie weitere Hilfe brauchen.",
   privacyLink: "Datenschutzerklärung",
+  livePaused: "Live-Aktualisierungen pausiert, Aktualisierung alle paar Sekunden",
 };
 
 const pt: Dictionary = {
@@ -418,6 +421,7 @@ const pt: Dictionary = {
   closedNoReply:
     "Esta conversa está fechada. Inicie uma nova se precisar de mais ajuda.",
   privacyLink: "Política de privacidade",
+  livePaused: "Atualizações em direto em pausa; a atualizar a cada poucos segundos",
 };
 
 /** Brazilian Portuguese: European Portuguese with Brazil's usage where it differs. */
@@ -565,6 +569,7 @@ const it: Dictionary = {
   closedNoReply:
     "Questa conversazione è chiusa. Iniziane una nuova se hai bisogno di altro aiuto.",
   privacyLink: "Informativa sulla privacy",
+  livePaused: "Aggiornamenti in tempo reale in pausa, aggiornamento ogni pochi secondi",
 };
 
 const nl: Dictionary = {
@@ -666,6 +671,7 @@ const nl: Dictionary = {
   closedNoReply:
     "Dit gesprek is gesloten. Start een nieuw gesprek als je meer hulp nodig hebt.",
   privacyLink: "Privacybeleid",
+  livePaused: "Live-updates gepauzeerd, verversen om de paar seconden",
 };
 
 export const more: Record<string, Dictionary> = {

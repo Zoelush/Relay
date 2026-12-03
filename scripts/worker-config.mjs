@@ -54,6 +54,9 @@ const config = {
     producers: [
       { binding: "JOBS", queue: process.env.RELAY_QUEUE_NAME },
       { binding: "JOBS_DLQ", queue: process.env.RELAY_DLQ_NAME },
+      // Phase 17 S2 (decision 8): background and bulk jobs in queues of their own, when named.
+      ...(process.env.RELAY_BACKGROUND_QUEUE_NAME ? [{ binding: "JOBS_BACKGROUND", queue: process.env.RELAY_BACKGROUND_QUEUE_NAME }] : []),
+      ...(process.env.RELAY_BULK_QUEUE_NAME ? [{ binding: "JOBS_BULK", queue: process.env.RELAY_BULK_QUEUE_NAME }] : []),
     ],
     consumers: [
       {
@@ -69,6 +72,14 @@ const config = {
         max_batch_timeout: 1,
         max_retries: 5,
       },
+      // Background work runs alongside, at most 10 batches at once; bulk work at most 3, so it never
+      // takes the consumers interactive work needs (the interactive queue scales freely).
+      ...(process.env.RELAY_BACKGROUND_QUEUE_NAME
+        ? [{ queue: process.env.RELAY_BACKGROUND_QUEUE_NAME, max_batch_size: 10, max_batch_timeout: 1, max_retries: 5, max_concurrency: 10, dead_letter_queue: process.env.RELAY_DLQ_NAME }]
+        : []),
+      ...(process.env.RELAY_BULK_QUEUE_NAME
+        ? [{ queue: process.env.RELAY_BULK_QUEUE_NAME, max_batch_size: 1, max_batch_timeout: 1, max_retries: 5, max_concurrency: 3, dead_letter_queue: process.env.RELAY_DLQ_NAME }]
+        : []),
     ],
   },
   triggers: { crons: ["* * * * *"] },
