@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: Help articles about Relay, for demos
+
+- **Thirteen illustrated how-to articles** in the local demo's Relay Help center, in five
+  collections: getting started, the inbox, tickets and service levels, automation and AI, and
+  knowledge and channels. They show the help center, Knowledge and Zoe working on real content,
+  with nothing hosted.
+- **Moving pictures:** clips with a cursor, clicks and captions, and stills with numbered callouts,
+  recorded from Relay itself (`npm run help:capture`).
+- **Kept across restarts:** added once, so a teammate's edits stay, and the pictures load again
+  after every start. `RELAY_LOCAL_HELP_ARTICLES=false` leaves them out.
+- **Fixed:** the New view dialog opened behind the inbox menu.
+- **Details:** `docs/HELP_ARTICLES.md`.
+
 ## Unreleased: The Intercom import, proven at scale, and the cutover runbook
 
 - **Tested on a whole workspace:** 100,000 conversations (908,000 parts), 25,000 people, 2,500

@@ -34,6 +34,7 @@ import {
 import { getIdentity, seedFoundation } from "../server/people";
 import { tenant, digest, type Sql } from "../server/db";
 import { normalizeDoc, plainText, type RichDoc } from "../lib/rich-doc";
+import { seedHelpArticles } from "./help-articles/seed";
 import { handleApi, type ApiEnvironment } from "../server/api";
 import { setContactAttributes } from "../server/contact-attributes";
 import { attachCompany, upsertCompany } from "../server/companies";
@@ -156,6 +157,11 @@ export async function startLocalRelay(
     attachments?: AttachmentStorage;
     agentInbox?: boolean;
     inboxViews?: boolean;
+    /**
+     * The help articles about Relay itself, with their illustrations, in the demo workspace's
+     * help center (docs/HELP_ARTICLES.md). The dev command turns them on; tests leave them off.
+     */
+    helpArticles?: boolean;
     /** Tickets are on locally unless turned off; deployed workspaces default to off. */
     tickets?: boolean;
     /** Business hours and SLAs, likewise on locally unless turned off. */
@@ -842,6 +848,8 @@ export async function startLocalRelay(
         w,
         options.attachments ?? localFiles.storage,
       );
+      if (options.helpArticles && w === "demo")
+        await seedHelpArticles(sql, w, options.attachments ?? localFiles.storage);
       // Seeded articles bypass publishing, so they are indexed for search here.
       await reindexKnowledge(sql, w);
       if (options.tickets === false)
@@ -1952,6 +1960,9 @@ if (
     // Saved views, with the status and sort pickers, are on locally unless turned off
     // (RELAY_LOCAL_INBOX_VIEWS=false). Deployed workspaces default to off.
     inboxViews: process.env.RELAY_LOCAL_INBOX_VIEWS !== "false",
+    // The help articles about Relay, for demos (docs/HELP_ARTICLES.md); RELAY_LOCAL_HELP_ARTICLES=false
+    // leaves them out.
+    helpArticles: process.env.RELAY_LOCAL_HELP_ARTICLES !== "false",
     longTimeline: true,
     exampleEmail: true,
     exampleWhatsApp: true,

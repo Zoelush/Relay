@@ -431,7 +431,7 @@
 .pg-view-query { display:flex; flex-direction:column; gap:8px; padding:10px; }
 .pg-inbox input,.pg-inbox select { font:inherit; color:inherit; background:var(--pg-surface); border:1px solid var(--pg-input-border); padding:7px; border-radius:5px; min-width:0; }
 .pg-virtual-list { flex:1; overflow:auto; min-height:200px; }
-.pg-modal-backdrop { position:fixed; inset:0; z-index:20; background:var(--pg-backdrop); display:grid; place-items:center; padding:25px; }
+.pg-modal-backdrop { position:fixed; inset:0; z-index:50; background:var(--pg-backdrop); display:grid; place-items:center; padding:25px; }
 .pg-view-dialog { background:var(--pg-surface); width:min(760px,95vw); max-height:90vh; overflow:auto; padding:24px; border-radius:16px; box-shadow:0 12px 60px var(--pg-shadow); }
 .pg-view-dialog label { display:flex; align-items:center; gap:12px; margin:12px 0; }
 .pg-view-dialog footer { display:flex; justify-content:flex-end; gap:10px; margin-top:20px; }
@@ -497,7 +497,7 @@ kbd { font:11px ui-monospace, monospace; border:1px solid var(--pg-border-strong
 /* Step C3a: mentions and notifications. */
 .rich-mention, .pg-editor .rich-mention { display:inline-block; padding:0 4px; border-radius:4px; background:var(--pg-selected); color:var(--pg-accent-strong); font-weight:600; }
 /* Attached to <body>, outside .pg-inbox: it sets its own text colour and font. */
-.pg-mention-popup { position:fixed; z-index:40; color:var(--pg-text); font:13px/1.5 system-ui, sans-serif; }
+.pg-mention-popup { position:fixed; z-index:55; color:var(--pg-text); font:13px/1.5 system-ui, sans-serif; }
 .pg-mention-list { list-style:none; margin:0; padding:4px; min-width:200px; max-height:240px; overflow:auto; background:var(--pg-surface); border:1px solid var(--pg-border-strong); border-radius:8px; box-shadow:0 8px 24px var(--pg-shadow-soft); font-size:13px; }
 .pg-mention-list li { display:flex; justify-content:space-between; gap:12px; padding:6px 8px; border-radius:6px; cursor:pointer; }
 .pg-mention-list li[aria-selected="true"] { background:var(--pg-selected); }

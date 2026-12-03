@@ -58,3 +58,4 @@ next-env.d.ts
 
 # Evaluation run reports (phase 08 C1); the baseline is committed.
 /eval/reports/
+scripts/help-articles/*.failed.png
