@@ -88,7 +88,7 @@ npm run index:review
   length; `REVIEW_HISTORY=project` includes reporting's projection of the imported history (about
   70 ms a conversation, so about two hours at full size; skipped by default from half size).
 - `test-results/index-review.txt` is the summary; `test-results/index-review-plans.txt` holds every
-  plan slower than 20 ms.
+  plan slower than 20 ms. `npm run test:e2e` empties `test-results/`, so copy them first.
 - `scripts/acceptance-workspace.ts` is the made-up workspace, shared with `npm run import:acceptance`.
   `tests/postgres/server.ts` gained `statements` (the two extensions and their logs) and `skip`
   (migrations held back).
