@@ -84,6 +84,11 @@ test("a device that switches signed-in users boots the new user apart from the o
     // Ada again on the device: hers are still hers, and Grace's aren't.
     const again = await boot("ada");
     assert.deepEqual((await conversations(again.token)).sort(), ["Ada's order question", "Before signing in"]);
+
+    // A conversation Grace takes part in (copied on it, say) is in her list too, and still in Ada's.
+    await sql("INSERT INTO conversation_participants(workspace_id,conversation_id,identity_id) SELECT 'a',id,$1 FROM conversations WHERE title='Ada''s order question'", [grace.session.identityId]);
+    assert.deepEqual((await conversations(grace.token)).sort(), ["Ada's order question", "Grace's question"]);
+    assert.deepEqual((await conversations(again.token)).sort(), ["Ada's order question", "Before signing in"]);
   } finally {
     await db.close();
   }
