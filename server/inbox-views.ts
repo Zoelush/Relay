@@ -949,9 +949,13 @@ export async function viewPage(
     );
   const text = q.get("q") ?? "";
   assert(text.length <= 300, "INVALID_SEARCH", "Search up to 300 characters.");
+  // The matching documents first (the GIN index), each followed up its merges to the conversation
+  // that's listed: a conversation is found by its own words and by those merged into it. Phase 17
+  // S3a (docs/SCALE.md): the earlier per-row check scanned every member of the view, and timed out
+  // on a twentieth of the acceptance workspace.
   if (text.trim())
     where.push(
-      `EXISTS(WITH RECURSIVE family AS (SELECT c.id UNION ALL SELECT child.id FROM conversations child JOIN family f ON child.merged_into_id=f.id WHERE child.workspace_id=$1) SELECT 1 FROM conversation_search_documents d WHERE d.workspace_id=$1 AND d.conversation_id IN(SELECT id FROM family) AND d.document @@ websearch_to_tsquery('simple',${bind(text)}))`,
+      `c.id IN(WITH RECURSIVE up AS (SELECT x.id,x.merged_into_id FROM conversations x WHERE x.workspace_id=$1 AND x.id IN(SELECT d.conversation_id FROM conversation_search_documents d WHERE d.workspace_id=$1 AND d.document @@ websearch_to_tsquery('simple',${bind(text)})) UNION SELECT x.id,x.merged_into_id FROM up u JOIN conversations x ON x.workspace_id=$1 AND x.id=u.merged_into_id) SELECT id FROM up WHERE merged_into_id IS NULL)`,
     );
   const stamp = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/;
   if (q.get("cursor")) {

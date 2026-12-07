@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: Quick on a large workspace
+
+- **Searching an inbox view stays quick:** search now starts from the words, then finds their
+  conversations. On a workspace of 100,000 conversations it answers in tens of milliseconds; before,
+  it timed out after 15 seconds once a workspace reached about 5,000.
+- **A customer's conversations open at once in the messenger:** the list no longer scans the whole
+  workspace to find someone's few conversations.
+- **Fixed:** after a search the server refused, the error stayed on screen once the search was changed.
+- **How big Relay is built for:** `docs/SCALE.md` sets the first year's load (1,000 workspaces,
+  300,000 conversations a day, 55,000 people online at once, 10× headroom) and the service
+  objectives (99.9% available; a message accepted in 300 ms, the inbox in 1 s).
+- **Details:** `docs/SCALE_STEP3.md`.
+
 ## Unreleased: Help articles about Relay, for demos
 
 - **Thirteen illustrated how-to articles** in the local demo's Relay Help center, in five

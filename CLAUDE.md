@@ -118,6 +118,11 @@ one): interactive when someone is waiting, background, or bulk when large and pa
 `turnOrder`; only `runJob`'s claim decides that a bulk job gives way (`GIVES_WAY`), so never claim jobs another way. A step that
 must wait returns `waitMs` (stored as `not_before`), never sleeps; outbound launches keep to `launchPace` within
 `max_per_minute`. Hosted, `sendWork` picks the lane's queue; a held job is sent again with a delay, never retried.
+The load Relay is built for and its objectives are in `docs/SCALE.md` (S3a, `docs/SCALE_STEP3.md`, migration 0120). A list or
+search reads one index range and stops at its page; never `OR` two ways of finding rows (each loses its index: write
+`id IN (… UNION …)`), and never check rows one by one with a per-row `EXISTS` against a large table (start from the
+index that finds the few, as `searchConversations` and the view search do). `npm run index:review` measures a change on the
+100,000-conversation workspace; add an index only with its before and after, and keep the Mac awake and open while it runs.
 
 ## Build plan
 

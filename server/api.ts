@@ -3863,12 +3863,14 @@ export async function handleApi(
               status: string;
               unread: boolean;
             }>(
+              // The customer's own conversations and those they take part in, each found by its index
+              // (phase 17 S3a, docs/SCALE.md): an OR of the two scanned the whole workspace.
               `WITH RECURSIVE related AS (
      SELECT id FROM contacts WHERE workspace_id=$1 AND id=$5 AND $4::boolean
      UNION ALL SELECT c.id FROM contacts c JOIN related r ON c.merged_into_contact_id=r.id WHERE c.workspace_id=$1
     ), eligible AS (SELECT $2::text AS id UNION SELECT identity_id FROM identity_contact_mappings WHERE workspace_id=$1 AND $4::boolean AND contact_id IN(SELECT id FROM related))
     SELECT c.id,c.title,c.updated_at,c.status,EXISTS(SELECT 1 FROM customer_unread_threads u WHERE u.workspace_id=$1 AND u.audience_type=$6 AND u.audience_id=$5 AND u.conversation_id=c.id) AS unread
-    FROM conversations c WHERE c.workspace_id=$1 AND c.brand_id=$3 AND c.merged_into_id IS NULL AND c.visibility='customer' AND (c.primary_identity_id IN(SELECT id FROM eligible) OR EXISTS(SELECT 1 FROM conversation_participants cp WHERE cp.workspace_id=$1 AND cp.conversation_id=c.id AND cp.identity_id IN(SELECT id FROM eligible)))
+    FROM conversations c WHERE c.workspace_id=$1 AND c.brand_id=$3 AND c.merged_into_id IS NULL AND c.visibility='customer' AND c.id IN(SELECT x.id FROM conversations x WHERE x.workspace_id=$1 AND x.primary_identity_id IN(SELECT id FROM eligible) UNION SELECT cp.conversation_id FROM conversation_participants cp WHERE cp.workspace_id=$1 AND cp.identity_id IN(SELECT id FROM eligible))
     ORDER BY c.updated_at DESC,c.id LIMIT 100`,
               [
                 s.workspace,

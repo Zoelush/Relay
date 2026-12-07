@@ -6,7 +6,7 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   {
-    files: ["tests/**/*.ts", "scripts/load-realtime.ts"],
+    files: ["tests/**/*.ts", "scripts/load-realtime.ts", "scripts/index-review.ts"],
     // Tests intentionally inspect untrusted wire responses and assert their runtime shape.
     rules: { "@typescript-eslint/no-explicit-any": "off" },
   },

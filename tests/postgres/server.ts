@@ -11,14 +11,35 @@ import { hyperdriveConnection } from "../../server/postgres";
  * and a runtime role that can't bypass row-level security, reached through `pg` (the Hyperdrive
  * path). Each tenant transaction is its own connection, truly in parallel.
  */
-export async function server(options: { analytics?: boolean; onCreate?: (owner: { query: (text: string) => Promise<unknown> }) => Promise<void> } = {}) {
+export async function server(
+  options: {
+    analytics?: boolean;
+    onCreate?: (owner: { query: (text: string) => Promise<unknown> }) => Promise<void>;
+    /** Phase 17 S3a's index review: pg_stat_statements, and auto_explain's plans of statements slower than `explainMs`, to `onLog`. */
+    statements?: { explainMs: number; onLog: (line: string) => void };
+    /** Migrations held back, to be applied by the caller later (the review's before and after). */
+    skip?: string[];
+  } = {},
+) {
   const pg = new EmbeddedPostgres({
     databaseDir: mkdtempSync(join(tmpdir(), "relay-pg-")),
     user: "postgres",
     password: "postgres",
     port: 55000 + Math.floor(Math.random() * 1000),
     persistent: false,
-    onLog: () => {},
+    onLog: options.statements ? (m: unknown) => options.statements!.onLog(String(m)) : () => {},
+    ...(options.statements
+      ? {
+          postgresFlags: [
+            "-c", "shared_preload_libraries=pg_stat_statements,auto_explain",
+            "-c", "pg_stat_statements.track=all",
+            "-c", `auto_explain.log_min_duration=${options.statements.explainMs}`,
+            "-c", "auto_explain.log_analyze=on",
+            "-c", "auto_explain.log_buffers=on",
+            "-c", "auto_explain.log_nested_statements=on",
+          ],
+        }
+      : {}),
   });
   await pg.initialise();
   await pg.start();
@@ -26,12 +47,13 @@ export async function server(options: { analytics?: boolean; onCreate?: (owner: 
   const owner = pg.getPgClient("relay");
   await owner.connect();
   for (const file of (await readdir("db/postgres"))
-    .filter((x) => x.endsWith(".sql"))
+    .filter((x) => x.endsWith(".sql") && !options.skip?.includes(x))
     .sort())
     await owner.query(await readFile("db/postgres/" + file, "utf8"));
   await owner.query(
     "CREATE ROLE relay_runtime LOGIN PASSWORD 'runtime' NOBYPASSRLS; GRANT USAGE ON SCHEMA public TO relay_runtime; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO relay_runtime;",
   );
+  if (options.statements) await owner.query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements");
   // A test may adjust the schema as the owner before the runtime role connects (lanes.test.ts's baseline).
   await options.onCreate?.(owner);
   await owner.end();

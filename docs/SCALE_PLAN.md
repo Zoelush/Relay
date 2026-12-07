@@ -61,11 +61,48 @@ Observability and restore, and the launch checklist, wait until asked.
 12. **The outbound ceiling is 6,000 people a minute per workspace**, until plans set their own.
     Settings › Outbound can lower it.
 
+## S3 decisions (asked, 4 December 2026)
+
+13. **Plan for the first year, with 10× headroom.**
+    - 1,000 workspaces; the largest has 100,000 conversations a month.
+    - Across all workspaces: 300,000 conversations and 3 million parts a day.
+    - Online at once: 5,000 teammates and 50,000 messenger sessions.
+    - Peak: 500 events a second.
+    - Headroom to 10× without a redesign.
+14. **The service objectives**, monthly and measured at the edge:
+    - **Availability:** the messenger and the inbox available 99.9% of the time.
+    - **Latency, p95:**
+      - a customer's message accepted in 300 ms;
+      - the inbox's first screen in 1 s;
+      - a live update delivered in 1 s;
+      - Zoe's reply started in 2 s (S2's target).
+15. **Partitioning is planned and rehearsed, not applied.** The plan covers parts and events, with
+    the numbers that decide it. The rehearsal runs on a copy of the acceptance-size workspace:
+    convert, check that every query still uses its index, and time the switch. The schema doesn't
+    change yet.
+16. **The index review fixes its clear wins.**
+    - It runs `pg_stat_statements` on the 100,000-conversation workspace while the inbox, the
+      messenger, the API and reporting's projection are exercised.
+    - Indexes that clearly pay go in an additive migration, each with its plan before and after.
+    - The rest are listed with reasons.
+17. **Live connections are measured and capped.**
+    - The measurement: how long one update takes to reach 1,000 to 10,000 connections.
+    - The cap: a per-workspace cap set from that. Over the cap, a new connection is refused
+      politely and the client polls, as S1's fallback does.
+    - A runbook covers sharding a workspace's hub.
+18. **Two steps:**
+    - **S3a** — the load model, the objectives (`docs/SCALE.md`), the index review and its
+      migration;
+    - **S3b** — the partitioning rehearsal, the live-connection limits and the hosted runbook.
+
 ## Progress
 
 - **S1** — merged (#138; `docs/SCALE_STEP1.md`, migration 0118).
-- **S2** — done locally (`docs/SCALE_STEP2.md`, migration 0119): during a bulk burst on PostgreSQL 17,
+- **S2** — merged (#139; `docs/SCALE_STEP2.md`, migration 0119): during a bulk burst on PostgreSQL 17,
   interactive work's p95 wait was 433 ms (965 ms inside the shared suite), against 62.6 s with one lane.
+- **S3a** — in review (`docs/SCALE_STEP3.md`, `docs/SCALE.md`, migration 0120): the load model and
+  objectives, and the index review on the 100,000-conversation workspace. Two queries rewritten (the
+  inbox's search within a view, the messenger's conversation list) and the indexes erasure needs.
 
 ## The steps
 

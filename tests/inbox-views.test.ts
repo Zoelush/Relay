@@ -527,6 +527,20 @@ test("views: tenant and teammate isolation, sharing permissions, shared filter s
       searched.body.conversations.map((c: any) => c.id),
       ["a-c-0021"],
     );
+    // …and by what was merged into it: a-c-0015's words (merged into a-c-0012 above) find a-c-0012.
+    await sql(
+      "a",
+      "INSERT INTO conversation_parts(workspace_id,id,conversation_id,seq,kind,author_type,author_id,audience,channel,body) VALUES('a','merged-part','a-c-0015',1,'customer_message','contact','k','public','messenger','My chargeback')",
+    );
+    await sql(
+      "a",
+      "INSERT INTO conversation_search_documents(workspace_id,conversation_id,part_id,audience,document,revision) VALUES('a','a-c-0015','merged-part','public',to_tsvector('simple','My chargeback'),1)",
+    );
+    assert.deepEqual(
+      (await page({ view: ownerOpen.id, q: "chargeback" })).body.conversations.map((c: any) => c.id),
+      ["a-c-0012"],
+    );
+    assert.deepEqual((await page({ view: ownerOpen.id, q: "nothing matches this" })).body.conversations, []);
 
     // Move renumbers the teammate's own views so positions never collide. Default views and
     // team inboxes keep their place, and moves skip over them.

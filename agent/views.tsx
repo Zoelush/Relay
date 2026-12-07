@@ -533,6 +533,8 @@ export function InboxViews({
           counts: Record<Status, number> | null;
         }>("view-page?" + q);
         if (version !== generation.current) return;
+        // A list that loads clears an earlier failure (a search that was refused, then changed).
+        if (!next) setError("");
         if (data.counts) setStatusCounts(data.counts);
         setRows((old) => {
           if (!next) return data.conversations;
