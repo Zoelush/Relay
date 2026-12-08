@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { basename } from "node:path";
 import { tenant } from "../server/db";
 import { seedFoundation } from "../server/people";
 import { runJob, waitingJobs, type JobHandler } from "../server/jobs";
@@ -29,7 +30,9 @@ import { server } from "../tests/postgres/server";
  *
  * `pg_stat_statements` records every statement; `auto_explain` logs the plan of any slower than
  * 20 ms. When `db/postgres/0120_index_review.sql` exists it is held back, then applied, and the same
- * workload runs again, so each statement's time is compared before and after.
+ * workload runs again, so each statement's time is compared before and after. `REVIEW_CHANGE` names
+ * another change to apply between the two runs instead (S3b: `db/rehearsal/partition_conversation_parts.sql`);
+ * a change in "-- phase:" blocks is applied one transaction a phase, and each phase is timed.
  *
  * Writes `test-results/index-review.txt` (the summary) and `test-results/index-review-plans.txt`
  * (the slow plans). `REVIEW_SCALE=0.1` builds a tenth of the workspace for a quick look;
@@ -40,6 +43,7 @@ import { server } from "../tests/postgres/server";
 const SCALE = Number(process.env.REVIEW_SCALE ?? 1);
 const ROUNDS = Number(process.env.REVIEW_ROUNDS ?? 150);
 const CANDIDATES = "0120_index_review.sql";
+const CHANGE = process.env.REVIEW_CHANGE;
 // Reporting's projection of the imported history: about 70 ms a conversation (measured at 5%, one
 // transaction per conversation), so about two hours at full size. Projected below half size;
 // otherwise skipped (REVIEW_HISTORY=project or skip to choose), and the workload's changes are
@@ -56,7 +60,9 @@ async function main() {
     console.log(line);
   };
   const logs: string[] = [];
-  const held = existsSync("db/postgres/" + CANDIDATES);
+  const held = !CHANGE && existsSync("db/postgres/" + CANDIDATES);
+  const changeName = CHANGE ? basename(CHANGE) : CANDIDATES;
+  const changing = held || !!CHANGE;
   const { pg, connect, analytics } = await server({
     analytics: true,
     statements: { explainMs: 20, onLog: (line) => logs.push(line) },
@@ -267,20 +273,28 @@ async function main() {
       return { statements, plans, took };
     };
 
-    const before = await measure(held ? "Before 0120" : "As it stands");
+    const before = await measure(changing ? "Before " + changeName : "As it stands");
     say();
     say("Request statuses: " + [...statuses].map(([k, n]) => `${k}: ${n}`).join("; "));
     say(`Projections during the workload: ${spending()}.`);
     mkdirSync("test-results", { recursive: true });
-    writeFileSync("test-results/index-review-plans.txt", `== ${held ? "Before 0120" : "As it stands"}\n` + before.plans + "\n");
-    if (held) {
+    writeFileSync("test-results/index-review-plans.txt", `== ${changing ? "Before " + changeName : "As it stands"}\n` + before.plans + "\n");
+    if (changing) {
+      const text = await readFile(CHANGE ?? "db/postgres/" + CANDIDATES, "utf8");
+      const phases = text.includes("-- phase:")
+        ? text.split(/^-- phase: /m).slice(1).map((block) => ({ name: block.split(/[\s(]/)[0], sql: block.slice(block.indexOf("\n") + 1) }))
+        : [{ name: "", sql: text }];
       const applying = Date.now();
-      await owner.query(await readFile("db/postgres/" + CANDIDATES, "utf8"));
       say();
-      say(`Applied ${CANDIDATES} in ${((Date.now() - applying) / 1000).toFixed(1)} s.`);
+      for (const phase of phases) {
+        const started = Date.now();
+        await owner.query(phase.name ? "BEGIN;\n" + phase.sql + "\nCOMMIT;" : phase.sql);
+        if (phase.name) say(`  ${changeName}, phase ${phase.name}: ${((Date.now() - started) / 1000).toFixed(2)} s.`);
+      }
+      say(`Applied ${changeName} in ${((Date.now() - applying) / 1000).toFixed(1)} s.`);
       statuses.clear();
-      const after = await measure("After 0120");
-      writeFileSync("test-results/index-review-plans.txt", `== Before 0120\n${before.plans}\n\n== After 0120\n${after.plans}\n`);
+      const after = await measure("After " + changeName);
+      writeFileSync("test-results/index-review-plans.txt", `== Before ${changeName}\n${before.plans}\n\n== After ${changeName}\n${after.plans}\n`);
       // Each statement that mattered before, compared.
       const byId = new Map(after.statements.map((s) => [s.queryid, s]));
       say();

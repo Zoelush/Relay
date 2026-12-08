@@ -113,7 +113,7 @@ import { DurableObject } from "cloudflare:workers";
 import { handleApi, isAgent, type ApiEnvironment } from "../server/api";
 import { notifyUninstalled } from "../server/canvas";
 import { hyperdriveConnection } from "../server/postgres";
-import { RealtimeClient, fanOutSignal } from "../server/realtime";
+import { RealtimeClient, fanOutSignal, admitCustomer, liveCustomerCap } from "../server/realtime";
 import { messengerAsset, portalAsset } from "../server/assets";
 import { helpSite } from "../server/help-site";
 import { runBrandImport } from "../server/help-brand";
@@ -124,6 +124,7 @@ import { runDunning } from "../server/dunning";
 import {
   drainConversationOutbox,
   drainJobStatusOutbox,
+  pruneOutbox,
 } from "../server/outbox";
 import {
   dispatchJobs,
@@ -174,6 +175,8 @@ interface Env extends Partial<StorageEnv> {
   RELAY_SUPPORT_STAFF?: string;
   BRIDGE_SECRET: string;
   RELAY_ENABLED?: string;
+  /** Phase 17 S3b: overrides LIVE_CUSTOMER_CAP (server/realtime.ts) for this deployment. */
+  RELAY_LIVE_CUSTOMER_CAP?: string;
   ATTACHMENTS_ENABLED?: string;
   PUBLIC_ORIGIN: string;
   /** Jobs, by lane (phase 17 S2, decision 8): interactive here, and every lane when the others aren't bound. */
@@ -490,6 +493,8 @@ export class RelayHub extends DurableObject<Env> {
       environment(this.env),
       (sender, data) => fanOutSignal(this.clients.values(), sender, data),
       socket.deserializeAttachment()?.workspace,
+      // Phase 17 S3b: the workspace's live customers are capped (teammates always connect).
+      (session) => admitCustomer(this.clients.values(), session, liveCustomerCap(this.env.RELAY_LIVE_CUSTOMER_CAP)),
     );
     this.clients.set(socket, client);
     return client;
@@ -795,6 +800,8 @@ const relayWorker = {
           await scheduleWebhooks(runtime.connect, work.workspace);
           // The audit log (phase 16 C1): events past the workspace's retention.
           await pruneAudit(runtime.connect, work.workspace);
+          // The outbox (phase 17 S3b): rows published more than a week ago.
+          await pruneOutbox(runtime.connect, work.workspace);
           // Data requests (phase 16 C5a): exports past their seven days.
           await expireDataExports(runtime.connect, work.workspace, runtime.attachments);
           // Retention (phase 16 C6a): a run at most hourly where a policy is set.

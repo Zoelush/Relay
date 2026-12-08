@@ -41,7 +41,7 @@ import { attachCompany, upsertCompany } from "../server/companies";
 import { tagCompany, tagContact } from "../server/people-tags";
 import { changeObjectTypes, typeByKey, upsertRecord } from "../server/custom-objects";
 import { notifyUninstalled } from "../server/canvas";
-import { RealtimeClient, fanOutSignal } from "../server/realtime";
+import { RealtimeClient, fanOutSignal, admitCustomer, liveCustomerCap } from "../server/realtime";
 import { messengerAsset, portalAsset } from "../server/assets";
 import { helpSite } from "../server/help-site";
 import { runBrandImport } from "../server/help-brand";
@@ -144,6 +144,7 @@ import { computeResponseMetrics } from "../server/business-time";
 import {
   drainConversationOutbox,
   drainJobStatusOutbox,
+  pruneOutbox,
 } from "../server/outbox";
 import { command, wakeConversation } from "../server/conversations";
 import { purgeDrafts } from "../server/drafts";
@@ -151,6 +152,8 @@ import { purgeHelpSearches, reindexKnowledge } from "../server/help-search";
 
 export async function startLocalRelay(
   options: {
+    /** Phase 17 S3b: the live customer cap (server/realtime.ts), lowered by the tests that reach it. */
+    liveCustomerCap?: string;
     apiPort?: number;
     hostPort?: number;
     directory?: string;
@@ -1403,6 +1406,8 @@ export async function startLocalRelay(
         await scheduleWebhooks(db.connect, w);
         // The audit log (phase 16 C1): events past the workspace's retention.
         await pruneAudit(db.connect, w);
+        // The outbox (phase 17 S3b): rows published more than a week ago.
+        await pruneOutbox(db.connect, w);
         // Data requests (phase 16 C5a): exports past their seven days.
         await expireDataExports(db.connect, w, env.attachments);
         // Retention (phase 16 C6a): a run at most hourly where a policy is set.
@@ -1729,6 +1734,8 @@ export async function startLocalRelay(
       // The same routing as the deployed Worker (server/realtime.ts).
       (sender, data) => fanOutSignal(clients, sender, data),
       w,
+      // Phase 17 S3b: the same cap as the deployed hub.
+      (session) => admitCustomer(clients, session, liveCustomerCap(options.liveCustomerCap ?? process.env.RELAY_LIVE_CUSTOMER_CAP)),
     );
     clients.add(c);
     sockets.set(socket, c);

@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased: Ready for a busy workspace
+
+- **One reply no longer costs every connected customer:** a live update now counts unread messages
+  only for the customers of the conversation that changed, so a busy workspace's hub does the same
+  work for a reply at 10,000 connected customers as at 1,000.
+- **Live updates have a limit per workspace:** past it, a customer's messenger keeps working by
+  checking every few seconds, says so, and tries live updates again after five minutes. Teammates
+  always get live updates.
+- **A conversation opens at once while live updates are paused:** the messenger fetches it straight
+  away instead of on its next check.
+- **The outbox keeps a week:** delivered live-update records older than seven days are removed, for
+  every workspace.
+- **Ready to split the biggest table:** a rehearsed, timed procedure turns conversation parts into
+  16 partitions by workspace, with a way back. Not applied: it waits until a table needs it.
+- **How to run Relay hosted:** `docs/RUNBOOK.md` covers deploys and migrations, capacity, each
+  degradation, the job lanes, the live limit and splitting a hub, the partition switch and the error
+  budget.
+- **Details:** `docs/SCALE_STEP4.md`.
+
 ## Unreleased: Quick on a large workspace
 
 - **Searching an inbox view stays quick:** search now starts from the words, then finds their

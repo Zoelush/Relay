@@ -1,6 +1,6 @@
 import { viewCounts } from "./inbox-views";
 import { unreadNotificationCounts } from "./mentions";
-import { tenant, type Connect } from "./db";
+import { tenant, type Connect, type Sql } from "./db";
 import { isAgent, type RealtimeSession, type Session } from "./api";
 import type { RealtimeClient } from "./realtime";
 import { customerUnreadSnapshots } from "./unread";
@@ -14,6 +14,34 @@ export function sessionKey(s: RealtimeSession) {
       : "contact:" + s.sessionId)
   );
 }
+/**
+ * The customers a change to these conversations can concern (phase 17 S3b, decision 22): each
+ * conversation's own person and its participants, everyone whose unread count it holds, and every
+ * device of the same contact (merges followed both ways). A superset is harmless; a customer left out
+ * would miss an update, so a broadcast ("") still reaches every customer.
+ */
+export async function relatedIdentities(db: Sql, w: string, conversations: string[]) {
+  return new Set(
+    (
+      await db.query<{ id: string }>(
+        `WITH RECURSIVE recipients AS (
+   SELECT primary_identity_id AS id FROM conversations WHERE workspace_id=$1 AND id=ANY($2::text[])
+   UNION SELECT identity_id FROM conversation_participants WHERE workspace_id=$1 AND conversation_id=ANY($2::text[])
+   UNION SELECT identity_id FROM customer_unread_threads WHERE workspace_id=$1 AND conversation_id=ANY($2::text[]) AND identity_id IS NOT NULL
+  ), up AS (
+   SELECT m.contact_id AS id,0 AS depth FROM identity_contact_mappings m WHERE m.workspace_id=$1 AND m.identity_id IN(SELECT id FROM recipients)
+   UNION SELECT contact_id,0 FROM customer_unread_threads WHERE workspace_id=$1 AND conversation_id=ANY($2::text[]) AND contact_id IS NOT NULL
+   UNION SELECT c.merged_into_contact_id,up.depth+1 FROM up JOIN contacts c ON c.workspace_id=$1 AND c.id=up.id WHERE c.merged_into_contact_id IS NOT NULL AND up.depth<32
+  ), down AS (
+   SELECT id,0 AS depth FROM up
+   UNION SELECT c.id,down.depth+1 FROM down JOIN contacts c ON c.workspace_id=$1 AND c.merged_into_contact_id=down.id WHERE down.depth<32
+  ) SELECT id FROM recipients UNION SELECT m.identity_id FROM identity_contact_mappings m WHERE m.workspace_id=$1 AND m.contact_id IN(SELECT id FROM down)`,
+        [w, conversations],
+      )
+    ).rows.map((r) => r.id),
+  );
+}
+
 /** One authorization/counter snapshot per workspace fanout, not one database round trip per socket. */
 export async function notifyWorkspace(
   connect: Connect,
@@ -21,11 +49,11 @@ export async function notifyWorkspace(
   clients: Iterable<RealtimeClient>,
   conversationId: string | string[],
 ) {
-  const peers = [...clients].filter((c) => c.session?.workspace === w),
+  let peers = [...clients].filter((c) => c.session?.workspace === w),
     sessions = peers.map((c) => c.session!);
   if (!peers.length) return;
-  const agents = sessions.filter(isAgent),
-    customers = sessions.filter((s): s is Session => !isAgent(s));
+  const agents = sessions.filter(isAgent);
+  let customers = sessions.filter((s): s is Session => !isAgent(s));
   const snapshot = await tenant(connect, w, async (db) => {
     const hints =
       typeof conversationId === "string" ? [conversationId] : conversationId;
@@ -40,6 +68,17 @@ export async function notifyWorkspace(
             [w, hints],
           )
         ).rows.map((r) => r.id);
+    // Decision 22: only the customers this change concerns are checked, counted and told; the rest
+    // of a busy workspace's messenger sessions are left alone. A customer watching one of these
+    // conversations is told whatever the query says.
+    if (!aliases.includes("") && customers.length) {
+      const related = await relatedIdentities(db, w, aliases);
+      const watching = (c: RealtimeClient) => aliases.some((id) => c.subscriptions.has(id));
+      const keep = peers.map((c, i) => isAgent(sessions[i]) || related.has((sessions[i] as Session).identityId) || watching(c));
+      peers = peers.filter((_, i) => keep[i]);
+      sessions = sessions.filter((_, i) => keep[i]);
+      customers = sessions.filter((s): s is Session => !isAgent(s));
+    }
     const inboxEnabled =
       !agents.some((s) => s.inbox) ||
       !!(
@@ -54,7 +93,7 @@ export async function notifyWorkspace(
         [w, [...new Set(agents.map((s) => s.teammateId))]],
       )
     ).rows;
-    const active = (
+    const active = !customers.length ? [] : (
       await db.query<{ id: string }>(
         "SELECT s.id FROM messenger_sessions s JOIN workspace_features f ON f.workspace_id=s.workspace_id AND f.name='messenger_v2' AND f.enabled WHERE s.workspace_id=$1 AND s.id=ANY($2::text[]) AND s.revoked_at IS NULL AND s.expires_at>now()",
         [w, customers.map((s) => s.sessionId)],
