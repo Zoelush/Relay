@@ -129,6 +129,12 @@ reaches every customer. Each workspace's hub admits at most `LIVE_CUSTOMER_CAP` 
 both hubs; teammates never count); over it the socket closes with 4429 and the messenger polls. The sweep prunes published
 outbox rows after a week (`pruneOutbox`). Partitioning conversation parts is rehearsed (`db/rehearsal/`), not applied; how to
 operate all of it hosted is `docs/RUNBOOK.md`, and `npm run load:hub` measures the hub.
+Every request is traced (O1, `docs/OBSERVABILITY_STEP1.md`, migration 0122): `handleApi` continues a `traceparent` or
+starts one, `tenant()` puts the trace id in `relay.trace_id`, and the traced tables' `trace_id` columns default to it, so a
+new write path needs nothing. A job continues the trace it was queued in (`runJob`); work that starts outside a request
+and continues a recorded trace wraps itself in `span(name, attributes, work, traceId)`. Spans carry names, ids, timings
+and outcomes, never content (`server/trace.ts`). A new table one customer action writes to gets the same `trace_id`
+default, and `readTrace` (`server/trace-view.ts`) shows it if the Trace panel should.
 
 ## Build plan
 

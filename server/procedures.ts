@@ -5,7 +5,7 @@ import { zoeAccess } from "./zoe";
 import { actionsEnabled, pinnedVersion, runConnector, type ConnectorEnvironment } from "./connectors";
 import { matchKeywords, matchRule, rulesOf, validRules, type Facts, type Rule } from "./ai-escalation";
 import { buildClassifyPrompt, type ClassifierPort } from "./ai-model";
-import { redactor, type ModelCall } from "./ai-privacy";
+import { redactor, timedCall, type ModelCall } from "./ai-privacy";
 import {
   CompileError,
   blankSource,
@@ -544,7 +544,7 @@ export async function procedureTurn(
     calls.push(call);
     try {
       // Phase 16 C9d: the record says who served it (a workspace's fallback, perhaps).
-      wantsPerson = (await env.classify.classify(request, (served) => Object.assign(call, served))).wantsHuman;
+      wantsPerson = (await timedCall(call, () => env.classify!.classify(request, (served) => Object.assign(call, served)))).wantsHuman;
     } catch {
       // Without the classifier the procedure carries on; the button still hands over.
     }

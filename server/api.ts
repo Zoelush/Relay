@@ -335,6 +335,8 @@ import { changeImport, readImport, type ImportEnvironment } from "./importer";
 import { changeBilling, readBilling, readInvoice, readInvoiceUnits, receivePaymentWebhook, type BillingEnvironment } from "./invoices";
 import { invoicePdf } from "./invoice-pdf";
 import { searchConversations } from "./search";
+import { parseTraceparent, routeName, span, traceparentOf } from "./trace";
+import { findTrace, readTrace } from "./trace-view";
 import {
   viewCounts,
   viewsEnabled,
@@ -1047,7 +1049,32 @@ export function errorFingerprint(error: unknown) {
     ...(frame ? { at: `${frame[1]}:${frame[2]}` } : {}),
   };
 }
+/**
+ * Phase 17 O1: every API request is a span. It continues the caller's trace (`traceparent`, as the
+ * messenger sends for each action) or starts one, and answers with its own `traceparent`.
+ */
 export async function handleApi(
+  req: Request,
+  env: ApiEnvironment,
+): Promise<Response> {
+  return span(
+    routeName(req.method, new URL(req.url).pathname),
+    { kind: "server" },
+    async (context, attributes) => {
+      const response = await routeApi(req, env);
+      attributes.status = response.status;
+      try {
+        response.headers.set("traceparent", traceparentOf(context));
+        if (response.headers.has("access-control-allow-origin")) response.headers.set("access-control-expose-headers", "traceparent");
+      } catch {
+        // A response with immutable headers (a fetched one passed through) keeps its own.
+      }
+      return response;
+    },
+    parseTraceparent(req.headers.get("traceparent")),
+  );
+}
+async function routeApi(
   req: Request,
   env: ApiEnvironment,
 ): Promise<Response> {
@@ -1090,7 +1117,7 @@ export async function handleApi(
           "access-control-allow-origin": origin ?? "null",
           "access-control-allow-methods": "GET, POST, OPTIONS",
           "access-control-allow-headers":
-            "Content-Type, Authorization, Idempotency-Key",
+            "Content-Type, Authorization, Idempotency-Key, traceparent",
           vary: "Origin",
         },
       });
@@ -1527,6 +1554,8 @@ export async function handleApi(
             "/v1/agent/ai-answers",
             "/v1/agent/ai-approval",
             "/v1/agent/ai-audit",
+            "/v1/agent/trace",
+            "/v1/agent/trace-lookup",
             "/v1/agent/workflows",
             "/v1/agent/workflow-runs",
             "/v1/agent/workflow-estimate",
@@ -3097,6 +3126,12 @@ export async function handleApi(
                 });
           }),
         );
+      if (url.pathname === "/v1/agent/trace")
+        // Phase 17 O1: one conversation's traces, rebuilt from its records (who manages the workspace, and Relay support).
+        return json(await tenant(env.connect, workspace, (db) => readTrace(db, workspace, principal, url.searchParams.get("conversation") ?? "")));
+      if (url.pathname === "/v1/agent/trace-lookup")
+        // Phase 17 O1: the conversations behind the reference a customer quotes.
+        return json(await tenant(env.connect, workspace, (db) => findTrace(db, workspace, principal, url.searchParams.get("code") ?? "")));
       if (url.pathname === "/v1/agent/ai-audit")
         // Phase 09 D4: Zoe's actions in one conversation, in time order (and as text).
         return json(

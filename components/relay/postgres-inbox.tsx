@@ -1859,6 +1859,10 @@ export default function PostgresInbox({
             page={settingsPage}
             onPage={(page) => setArea("settings", page)}
             onDirectory={() => void load()}
+            onOpenConversation={(id) => {
+              setArea("inbox");
+              pick(id);
+            }}
             theme={theme}
             onTheme={setTheme}
             macros={{

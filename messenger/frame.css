@@ -469,6 +469,16 @@ footer strong {
   color: #962c18;
   padding: 10px 16px;
 }
+/* Phase 17 O1: the reference a customer quotes. */
+.error-reference {
+  display: block;
+  font-size: 11px;
+  opacity: 0.85;
+}
+.error-reference code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  user-select: all;
+}
 .error button {
   display: block;
   background: transparent;

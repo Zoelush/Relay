@@ -1,3 +1,4 @@
+import { currentTraceId, recordSpan } from "./trace";
 import { pausedFor } from "./limits";
 import { featureOn } from "./plans";
 import { assert, DomainError, once, tenant, type Connect, type Sql } from "./db";
@@ -464,6 +465,8 @@ export async function runConnector(
   } catch {
     // Inputs that never validated: the template, not a filled address.
   }
+  // Phase 17 O1: the call as a span of the current trace (the record below carries the trace id too).
+  recordSpan("connector call", currentTraceId(), durationMs, result === "ok", { kind: "client", method: def.method, result, status, attempts });
   await tenant(connect, w, async (db) => {
     await db.query(
       `INSERT INTO ai_connector_calls(workspace_id,id,connector_id,version,draft,source,invoked_by,conversation_id,method,url,inputs,outputs,status,attempts,duration_ms,result,error,approval_id,idempotency_key)

@@ -1,3 +1,4 @@
+import { TracePanel } from "./trace";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { CanvasCards } from "./canvas";
@@ -431,6 +432,8 @@ export function ContextSidebar({
         )}
       </section>
       <AiAudit conversationId={conversationId} refresh={refresh} />
+      {/* Phase 17 O1: how its messages travelled, for who manages the workspace. */}
+      <TracePanel conversationId={conversationId} refresh={refresh} />
       {c.participants.length > 0 && (
         <section aria-labelledby="ctx-participants">
           <h3 id="ctx-participants">Participants</h3>

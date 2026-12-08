@@ -1506,6 +1506,21 @@ h2 .pg-zoe-status { vertical-align:middle; margin-left:6px; }
 .pg-ai-audit small { color:var(--pg-text-2); }
 .pg-ai-audit details code { display:block; margin-top:2px; font-size:11.5px; overflow-wrap:anywhere; white-space:pre-wrap; }
 .pg-ai-audit button { padding:4px 10px; border:1px solid var(--pg-border); border-radius:8px; background:var(--pg-surface); color:var(--pg-text); font-size:12.5px; }
+/* Phase 17 O1: a conversation's traces, and finding one by its reference. */
+.pg-trace details { margin-top:6px; }
+.pg-trace summary { cursor:pointer; font-size:12.5px; }
+.pg-trace summary code, .pg-trace-matches code { font-size:12px; }
+.pg-trace-steps { list-style:none; margin:6px 0 8px; padding:0; display:flex; flex-direction:column; gap:6px; }
+.pg-trace-steps li { display:flex; gap:8px; align-items:flex-start; font-size:12.5px; line-height:1.45; }
+.pg-trace-mark { flex:none; width:8px; height:8px; margin-top:5px; border-radius:50%; border:2px solid var(--pg-border-strong); background:var(--pg-surface); }
+.pg-trace-steps li[data-ok="true"] .pg-trace-mark { border-color:var(--pg-tint-green); background:var(--pg-tint-green); }
+.pg-trace-steps li[data-ok="false"] .pg-trace-mark { border-color:var(--pg-danger-text); background:var(--pg-danger-text); }
+.pg-trace-steps li[data-ok="false"] strong { color:var(--pg-danger-text); }
+.pg-trace-steps .pg-muted { font-size:11.5px; overflow-wrap:anywhere; }
+.pg-trace-find { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px; }
+.pg-trace-find label { display:flex; flex-direction:column; gap:4px; font-size:13px; }
+.pg-trace-find input { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; width:22ch; }
+.pg-trace-matches { margin:12px 0 0; padding-left:18px; display:flex; flex-direction:column; gap:6px; }
 
 /* Workflows (phase 11 W2): the list by trigger, and the builder's canvas, cards and panel. */
 .pg-wf-list { display:flex; flex-direction:column; gap:16px; }

@@ -121,6 +121,9 @@ export const ROUTE_POLICY: Record<string, RoutePolicy> = {
   "GET ticket-preview": { needs: "conversations.manage" },
   "GET ticket-types": { needs: "teammate" },
   "GET tickets": { needs: "teammate" },
+  // Phase 17 O1: any teammate gets an answer (`allowed: false` without workspace.manage); finding by reference needs it.
+  "GET trace": { needs: "teammate" },
+  "GET trace-lookup": { needs: "workspace.manage" },
   "GET view-page": { needs: "teammate" },
   "GET views": { needs: "teammate" },
   "GET voice-settings": { needs: "workspace.manage" },

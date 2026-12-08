@@ -50,6 +50,8 @@ const routes = {
     "ai-settings",
     "ai-approval",
     "ai-audit",
+    "trace",
+    "trace-lookup",
     "workflows",
     "workflow-runs",
     "workflow-estimate",

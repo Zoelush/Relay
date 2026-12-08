@@ -48,6 +48,7 @@ import {
   recordModelCalls,
   redactor,
   type ModelCall,
+  timedCall,
   type Remembered,
 } from "./ai-privacy";
 import {
@@ -1318,7 +1319,7 @@ async function decide(
     calls.push(classifyCall);
     try {
       // Phase 16 C9d: the record says who served it (a workspace's fallback, perhaps).
-      seen = await env.classify.classify(request, (served) => Object.assign(classifyCall, served));
+      seen = await timedCall(classifyCall, () => env.classify!.classify(request, (served) => Object.assign(classifyCall, served)));
     } catch {
       // Decision (docs/AI_STEP2.md): a failing classifier doesn't hand everything over. The agent
       // answers with A1's safeguards, and two failed answers still hand over.
@@ -1455,7 +1456,7 @@ async function decide(
       calls.push(answerCall);
       try {
         // Phase 16 C9d: the model that answered and whose key, for the answer's record and billing.
-        raw = await env.model.answer(request, (served) => Object.assign(answerCall, served));
+        raw = await timedCall(answerCall, () => env.model.answer(request, (served) => Object.assign(answerCall, served)));
         model = answerCall.model;
         keySource = answerCall.keySource ?? "relay";
         modelOutcome = "answered";

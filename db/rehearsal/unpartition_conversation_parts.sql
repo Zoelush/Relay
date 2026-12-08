@@ -30,6 +30,7 @@ ALTER INDEX conversation_parts_pkey RENAME TO conversation_parts_hashed_pkey;
 ALTER INDEX conversation_parts_workspace_id_conversation_id_seq_key RENAME TO conversation_parts_hashed_seq_key;
 ALTER INDEX parts_timeline RENAME TO parts_timeline_hashed;
 ALTER INDEX part_superseding RENAME TO part_superseding_hashed;
+ALTER INDEX conversation_parts_trace_code RENAME TO conversation_parts_trace_code_hashed;
 -- The partitioned table, kept for now, keeps no keys either (they would stop erasure).
 ALTER TABLE conversation_parts_hashed DROP CONSTRAINT conversation_parts_workspace_id_conversation_id_fkey;
 -- Nothing reaches the partitioned table while it waits to be dropped.
@@ -46,6 +47,7 @@ ALTER INDEX conversation_parts_unpartitioned_pkey RENAME TO conversation_parts_p
 ALTER INDEX conversation_parts_unpartitioned_seq_key RENAME TO conversation_parts_workspace_id_conversation_id_seq_key;
 ALTER INDEX parts_timeline_unpartitioned RENAME TO parts_timeline;
 ALTER INDEX part_superseding_unpartitioned RENAME TO part_superseding;
+ALTER INDEX conversation_parts_trace_code_unpartitioned RENAME TO conversation_parts_trace_code;
 ALTER TABLE conversation_parts ADD CONSTRAINT conversation_parts_workspace_id_conversation_id_fkey FOREIGN KEY (workspace_id, conversation_id) REFERENCES conversations(workspace_id, id);
 ALTER TABLE conversation_parts ADD CONSTRAINT conversation_parts_workspace_id_supersedes_id_fkey FOREIGN KEY (workspace_id, supersedes_id) REFERENCES conversation_parts(workspace_id, id);
 ALTER TABLE conversation_part_delivery_events ADD CONSTRAINT conversation_part_delivery_events_workspace_id_part_id_fkey FOREIGN KEY (workspace_id, part_id) REFERENCES conversation_parts(workspace_id, id);

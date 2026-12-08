@@ -140,7 +140,7 @@ Found while building S3b, and decided on the recommended side:
 - **S3a** — merged (#141; `docs/SCALE_STEP3.md`, `docs/SCALE.md`, migration 0120): the load model and
   objectives, and the index review on the 100,000-conversation workspace. Two queries rewritten (the
   inbox's search within a view, the messenger's conversation list) and the indexes erasure needs.
-- **S3b** — done locally (`docs/SCALE_STEP4.md`, `docs/RUNBOOK.md`, migration 0121): the hub's fan-out
+- **S3b** — merged (#142; `docs/SCALE_STEP4.md`, `docs/RUNBOOK.md`, migration 0121): the hub's fan-out
   measured and fixed (72 ms at 8,000 customers, from 118 ms), the live cap at 8,000 customers a
   workspace, the outbox pruned after a week, and conversation parts switched to 16 partitions and back
   on the 100,000-conversation workspace (a 0.61 s write pause).
