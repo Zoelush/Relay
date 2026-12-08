@@ -135,6 +135,14 @@ new write path needs nothing. A job continues the trace it was queued in (`runJo
 and continues a recorded trace wraps itself in `span(name, attributes, work, traceId)`. Spans carry names, ids, timings
 and outcomes, never content (`server/trace.ts`). A new table one customer action writes to gets the same `trace_id`
 default, and `readTrace` (`server/trace-view.ts`) shows it if the Trace panel should.
+Operator data lives in the reserved tenant `relay-ops` (O2, `docs/OBSERVABILITY_STEP2.md`, migration 0123), under the same
+row-level security: a workspace's records are read in its own transaction and written there as the row's `subject`, never in
+one statement. Requests are counted in memory (`countRequest` in `handleApi`) and added to their minute (`flushCounters`);
+everything else is re-derived from records by the sweep (`rollupWorkspace`, each query one index range, replacing its
+minutes). A new signal gets a query in `RECORD_QUERIES` and, if it alerts, a rule in `evaluate` (`server/ops-rules.ts`); alerts
+open and resolve only in `checkOperations` and are emailed only through `email.alert` (kind `ops`). Staff reach `/ops` only
+through `admitOps` (the support provider and staff list); its session is no teammate and opens nothing else, and the page shows
+counts, timings and workspace ids, never a conversation, a person or anyone's words.
 
 ## Build plan
 

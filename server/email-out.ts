@@ -652,11 +652,13 @@ export async function sendAlert(connect: Connect, env: EmailOutEnvironment, job:
         billing_stage: string | null;
         billing_number: string | null;
         billing_text: string | null;
+        ops_alert_id: string | null;
+        ops_event: string | null;
       }>(
         `SELECT a.id,a.kind,a.address,a.status,i.metric,i.baseline,i.latest_value,i.opened_at,i.status AS incident_status,h.url,h.disabled_at,
            a.link_sealed,m.name AS inviter,(SELECT brand FROM workspace WHERE id=a.workspace_id) AS workspace_name,v.expires_at AS invite_expires_at,
            u.subject AS usage_subject,u.threshold AS usage_threshold,u.used AS usage_used,u.of AS usage_of,
-           b.stage AS billing_stage,bi.number AS billing_number,b.text AS billing_text
+           b.stage AS billing_stage,bi.number AS billing_number,b.text AS billing_text,a.ops_alert_id,a.ops_event
          FROM email_alerts a
          LEFT JOIN usage_alerts u ON u.workspace_id=a.workspace_id AND u.id=a.usage_alert_id
          LEFT JOIN billing_alerts b ON b.workspace_id=a.workspace_id AND b.id=a.billing_alert_id
@@ -733,6 +735,30 @@ export async function sendAlert(connect: Connect, env: EmailOutEnvironment, job:
       },
       quote: null,
       footer: "You get this because you manage billing for this Relay workspace.",
+    });
+  } else if (ready.kind === "ops") {
+    // Phase 17 O2: an operations alert opened or resolved, to the on-call address (counts and ids only).
+    const { opsAlertOf } = await import("./ops");
+    const { alertWords } = await import("./ops-rules");
+    const a = await tenant(connect, w, (db) => opsAlertOf(db, ready.ops_alert_id!));
+    if (!a) {
+      await tenant(connect, w, (db) => db.query("UPDATE email_alerts SET status='failed',error='The alert is gone.',updated_at=now() WHERE workspace_id=$1 AND id=$2", [w, ready.id]));
+      return { done: true, result: { sent: false } };
+    }
+    const said = alertWords({ rule: a.rule, subject: a.subject, value: Number(a.value), threshold: Number(a.threshold), volume: Number(a.volume) });
+    const resolved = ready.ops_event === "resolved";
+    const at = (d: Date) => new Date(d).toUTCString().replace(" GMT", " UTC");
+    subject = `${resolved ? "Resolved" : a.severity === "urgent" ? "Urgent" : "Warning"}: ${said.title}`;
+    words = composeReply({
+      brand: "Relay",
+      said: {
+        author: "Relay operations",
+        body: resolved
+          ? `This alert, opened ${at(a.opened_at)}, was back to normal for two checks in a row and resolved ${at(a.resolved_at ?? new Date())}.\n\n${said.detail}\n\nThe Operations page (/ops) has the history.`
+          : `${said.detail}\n\nOpened ${at(a.opened_at)}. It resolves by itself after two normal checks in a row. See the Operations page (/ops) on Relay's own host.`,
+      },
+      quote: null,
+      footer: "You get this because this address is Relay's on-call address (RELAY_ONCALL_EMAIL).",
     });
   } else if (ready.kind === "billing") {
     // Phase 16 C10c: a charge was declined, a last try is coming, or sending has paused.

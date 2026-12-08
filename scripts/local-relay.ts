@@ -64,6 +64,7 @@ import { processBrandAsset } from "../server/brand-assets";
 import { resolveQuiet } from "../server/ai-resolutions";
 import { sampleForReview } from "../server/zoe-review";
 import { checkMonitors } from "../server/zoe-monitors";
+import { checkOperations, OPS_TENANT, rollupWorkspace } from "../server/ops";
 import { runConnectorTest } from "../server/connectors";
 import { runProviderTest } from "../server/ai-providers";
 import { runImport } from "../server/importer";
@@ -226,6 +227,11 @@ export async function startLocalRelay(
     aiAgent?: boolean;
     /** Phase 16 C4a: a stand-in OpenID Connect provider on this loopback port, for single sign-on. */
     idpPort?: number;
+    /**
+     * Phase 17 O2: operations alerts' on-call address (the stand-in email keeps what's sent), the
+     * rules' minimum volume, and how often rollups and the check run (a minute unless a test asks).
+     */
+    ops?: { oncall?: string; minimumVolume?: number; everyMs?: number };
     /** Messenger drafts (messenger settings M1), likewise on locally unless turned off. */
     messengerV3?: boolean;
     /** Website sync's fetch policy and renderer (tests reach a local test site this way). */
@@ -393,6 +399,8 @@ export async function startLocalRelay(
     emailSending: { sendingDomain: LOCAL_SENDING_DOMAIN, region: LOCAL_SES_REGION },
     // Phase 16 C4a: single sign-on reaches only the local stand-in provider.
     sso: { policy: { allowHosts: options.idpPort ? [`127.0.0.1:${options.idpPort}`] : [] } },
+    // Phase 17 O2: operations alerts go to the stand-in email's on-call address.
+    ops: { oncall: options.ops?.oncall ?? "oncall@relay-staff.test", minimumVolume: options.ops?.minimumVolume, flushEveryMs: options.ops?.everyMs },
     // Phase 16 C7b: Relay support signs in with the same stand-in provider (its staff list: Rae).
     support: options.idpPort
       ? {
@@ -1349,6 +1357,8 @@ export async function startLocalRelay(
         await scheduleInboxProjection(db.connect, w);
         waiting.push(...(await waitingJobs(db.connect, w)));
       }
+      // Phase 17 O2: the operations tenant's alert emails.
+      waiting.push(...(await waitingJobs(db.connect, OPS_TENANT)));
       for (const job of turnOrder(waiting)) {
         const w = job.workspace;
         await runJob(db.connect, w, job.id, handlers);
@@ -1411,6 +1421,8 @@ export async function startLocalRelay(
         await pruneAudit(db.connect, w);
         // The outbox (phase 17 S3b): rows published more than a week ago.
         await pruneOutbox(db.connect, w);
+        // Operations (phase 17 O2): this workspace's last minutes from its records.
+        await rollupWorkspace(db.connect, w, { everyMs: options.ops?.everyMs ?? 60_000 });
         // Data requests (phase 16 C5a): exports past their seven days.
         await expireDataExports(db.connect, w, env.attachments);
         // Retention (phase 16 C6a): a run at most hourly where a policy is set.
@@ -1455,6 +1467,8 @@ export async function startLocalRelay(
           ).then(() => {}),
         );
       }
+      // Operations (phase 17 O2): the once-a-minute check; its alert emails run with the next jobs.
+      await checkOperations(db.connect, env.ops, { everyMs: options.ops?.everyMs ?? 60_000 });
     })()
       .catch(() => {
         console.error("Local recovery failed; persisted work will retry.");
@@ -1701,7 +1715,7 @@ export async function startLocalRelay(
     }
     const { value: response, timing } = await db.measure(() =>
       // The public API (phase 15 D1) and its reference go to the API too.
-      /^\/(v1\/|rest(\/|$)|developers$|oauth\/(token|revoke)$)/.test(new URL(req.url).pathname)
+      /^\/(v1\/|rest(\/|$)|developers$|oauth\/(token|revoke)$|ops(\/|$))/.test(new URL(req.url).pathname)
         ? handleApi(req, env)
         : messengerAsset(req, db.connect, (r) =>
             portalAsset(r, db.connect, (x) =>

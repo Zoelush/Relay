@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased: Relay watches its own health
+
+- **An Operations page for Relay's staff** at `/ops`, signed in with Relay's staff accounts. It shows:
+  - each service objective, with how much of its monthly error budget is left;
+  - delivery and webhook failures;
+  - Zoe's handover rate against her usual;
+  - outbound sending against its usual.
+
+  It never shows a conversation, a person or what anyone wrote.
+- **Alerts by email:** when an objective's budget burns too fast, deliveries or a workspace's webhooks
+  fail, Zoe hands over far more than usual, or outbound sending surges or stalls, the on-call address
+  gets an email. It gets another when things are back to normal.
+- **Details:** `docs/OBSERVABILITY_STEP2.md`.
+
 ## Unreleased: One customer's message, followed end to end
 
 - **Every message leaves a trace:** what happened after a customer wrote in, in order, with how long

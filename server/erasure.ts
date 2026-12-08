@@ -251,6 +251,9 @@ export const NO_PERSONAL_DATA: Record<string, string> = {
       "ai_connector_rate", "outbound_occurrences", "ticket_counters", "workflow_ticks",
     ].map((t) => [t, COUNTS]),
   ),
+  ...Object.fromEntries(
+    ["ops_minutes", "ops_hours", "ops_marks", "ops_alerts", "ops_logins", "ops_sessions"].map((t) => [t, "the operations tenant's own (phase 17 O2): counts, timings and Relay staff, never a customer"]),
+  ),
   identity_keys: "the workspace's identity verification keys (wrapped), not anyone's identity",
   migration_runs: "Relay's own migration bookkeeping",
   relay_schema_migrations: "Relay's own migration bookkeeping",

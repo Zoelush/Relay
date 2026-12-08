@@ -151,7 +151,8 @@ gives the names back. Its pause is longer than the switch's (it compares the tab
 ## The error budget
 
 99.9% a month (`docs/SCALE.md`) is 43 minutes and 50 seconds when the messenger or the inbox doesn't
-answer. Track it from the edge's own availability checks.
+answer. Track it from the edge's own availability checks, and on the Operations page (`/ops`, O2), which
+shows each objective's burn rate and what's left of its 30-day budget.
 
 - **Spending it:** a deploy, a migration's lock, an incident. The partition switch's pause is part of
   it.
@@ -159,3 +160,22 @@ answer. Track it from the edge's own availability checks.
 - **All spent:** a freeze until the month turns, except fixes.
 - **What doesn't spend it:** S1's degradations (an answer with less is available), a customer polling
   over the live cap, a report unavailable.
+
+## Operations and alerts (O2)
+
+- **Set up:**
+  - `RELAY_SUPPORT_OIDC_ISSUER`, `RELAY_SUPPORT_OIDC_CLIENT_ID`, `RELAY_SUPPORT_OIDC_CLIENT_SECRET` (a
+    secret) and `RELAY_SUPPORT_STAFF`: the same as support access. Register
+    `https://<Relay's host>/ops/callback` as a redirect URI with the provider.
+  - `RELAY_ONCALL_EMAIL`: where alerts go. Without it, alerts are only on the page.
+- **The page:** `https://<Relay's host>/ops`. A session lasts 8 hours. Every view is in the
+  `relay-ops` tenant's audit log.
+- **An urgent alert** is a fast burn (14× over both an hour and 5 minutes) or channel deliveries failing
+  over 5%. Act on it now, with "When something is down" above.
+- **A warning** is a slow burn (6× over both 6 hours and 30 minutes) or a business signal. Look within
+  the working day.
+- **Alerts resolve by themselves** after two normal checks in a row. On-call gets an email on opening
+  and on resolving.
+- **If the page shows no traffic** while Relay is serving, the sweep isn't running. Check the cron
+  trigger and the JOBS queue's consumer. Request counts are written by the API processes themselves,
+  about once a minute.

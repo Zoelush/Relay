@@ -255,6 +255,8 @@ import { changeRetention, readRetention } from "./retention";
 import { changeDataProtection, readDataProtection } from "./redaction";
 import { changeLinks, linkVerdict, readLinks } from "./links";
 import type { LinkReputation } from "./link-reputation";
+import { countRequest, flushCounters, flushDue, type OpsEnvironment } from "./ops";
+import { handleOps } from "./ops-access";
 import { changeSupport, finishSupport, isSupportToken, readSupport, recordSupportView, resolveSupportSession, signOutSupport, startSupport, type SupportEnvironment } from "./support";
 import { isSupport } from "./policy";
 import { readHealthCheck } from "./health-check";
@@ -398,6 +400,10 @@ export interface ApiEnvironment {
   importer?: ImportEnvironment;
   /** Single sign-on (phase 16 C4a): the fetch policy for identity providers (tests allow their loopback provider). */
   sso?: { policy?: FetchPolicy };
+  /** Phase 17 O2: the on-call address alerts are emailed to, and (tests) the rules' minimum volume. */
+  ops?: OpsEnvironment;
+  /** Phase 17 O2: the Worker's `ctx.waitUntil`, so writing the request counters never delays a response. */
+  waitUntil?: (work: Promise<unknown>) => void;
 }
 export type Session = {
   workspace: string;
@@ -1057,12 +1063,24 @@ export async function handleApi(
   req: Request,
   env: ApiEnvironment,
 ): Promise<Response> {
+  const started = performance.now();
+  const path = new URL(req.url).pathname;
   return span(
-    routeName(req.method, new URL(req.url).pathname),
+    routeName(req.method, path),
     { kind: "server" },
     async (context, attributes) => {
-      const response = await routeApi(req, env);
+      const response = await routeApi(req, env).catch((e) => {
+        countRequest(req.method, path, 500, performance.now() - started);
+        throw e;
+      });
       attributes.status = response.status;
+      // Phase 17 O2: counted for the objectives, added to the minute's rows about once a minute.
+      countRequest(req.method, path, response.status, performance.now() - started);
+      if (flushDue(Date.now(), env.ops?.flushEveryMs)) {
+        const flushing = flushCounters(env.connect);
+        if (env.waitUntil) env.waitUntil(flushing);
+        else await flushing;
+      }
       try {
         response.headers.set("traceparent", traceparentOf(context));
         if (response.headers.has("access-control-allow-origin")) response.headers.set("access-control-expose-headers", "traceparent");
@@ -1102,6 +1120,8 @@ async function routeApi(
   // Phase 15 D1: the public REST API, its own surface with its own errors and headers.
   // Phase 16 C3a: signing in and out, and invitations, forwarded by the host (no principal yet).
   if (url.pathname.startsWith("/v1/auth/")) return handleAuth(req, env);
+  // Phase 17 O2: the Operations page and its staff sign-in, on Relay's own host.
+  if (url.pathname === "/ops" || url.pathname.startsWith("/ops/")) return handleOps(req, env);
   if (url.pathname === "/rest" || url.pathname.startsWith("/rest/")) return handleRest(req, { connect: env.connect, rateLimiter: env.rateLimiter, storage: env.attachments, webhooks: env.webhooks });
   // Phase 15 D4: OAuth's token and revoke endpoints (RFC 6749 and 7009), for apps' servers.
   if (url.pathname === "/oauth/token") return oauthToken(req, env.connect);
