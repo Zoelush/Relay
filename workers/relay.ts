@@ -9,6 +9,7 @@ import { processBrandAsset } from "../server/brand-assets";
 import { resolveQuiet } from "../server/ai-resolutions";
 import { sampleForReview } from "../server/zoe-review";
 import { checkMonitors } from "../server/zoe-monitors";
+import { checkOperations, OPS_TENANT, rollupWorkspace } from "../server/ops";
 import { runConnectorTest } from "../server/connectors";
 import { expireApprovals } from "../server/procedures";
 import { resumeDueWorkflows, resumeWorkflow, startWorkflows } from "../server/workflow-engine";
@@ -175,6 +176,8 @@ interface Env extends Partial<StorageEnv> {
   /** Comma-separated staff emails. */
   RELAY_SUPPORT_STAFF?: string;
   BRIDGE_SECRET: string;
+  /** Phase 17 O2: where operations alerts are emailed (Relay's on-call address). */
+  RELAY_ONCALL_EMAIL?: string;
   RELAY_ENABLED?: string;
   /** Phase 17 S3b: overrides LIVE_CUSTOMER_CAP (server/realtime.ts) for this deployment. */
   RELAY_LIVE_CUSTOMER_CAP?: string;
@@ -338,6 +341,9 @@ function environment(env: Env, ctx?: ExecutionContext): ApiEnvironment {
             staff: env.RELAY_SUPPORT_STAFF.split(",").map((s) => s.trim()).filter(Boolean),
           }
         : undefined,
+    // Phase 17 O2: operations alerts' on-call address; the request counters are written after the response.
+    ops: { oncall: env.RELAY_ONCALL_EMAIL },
+    waitUntil: ctx ? (work) => ctx.waitUntil(work) : undefined,
     // Procedures (phase 09 D2) call connectors from the reply job.
     ai: (() => {
       const ai = aiAgent(env);
@@ -560,7 +566,7 @@ const relayWorker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
     const url = new URL(request.url);
     // The public API (phase 15 D1) and its reference are the API's too.
-    if (url.pathname.startsWith("/v1/") || url.pathname === "/realtime" || /^\/(rest(\/|$)|developers$|oauth\/(token|revoke)$)/.test(url.pathname)) {
+    if (url.pathname.startsWith("/v1/") || url.pathname === "/realtime" || /^\/(rest(\/|$)|developers$|oauth\/(token|revoke)$|ops(\/|$))/.test(url.pathname)) {
       if (env.RELAY_ENABLED !== "true")
         return Response.json(
           {
@@ -805,6 +811,13 @@ const relayWorker = {
           await pruneAudit(runtime.connect, work.workspace);
           // The outbox (phase 17 S3b): rows published more than a week ago.
           await pruneOutbox(runtime.connect, work.workspace);
+          // Operations (phase 17 O2): this workspace's last minutes from its records, then the
+          // once-a-minute check (whichever sweep claims it) and the alert emails it queued.
+          await rollupWorkspace(runtime.connect, work.workspace);
+          if ((await checkOperations(runtime.connect, runtime.ops)).checked)
+            await dispatchJobs(runtime.connect, OPS_TENANT, async (m) => {
+              await sendWork(env, m);
+            });
           // Data requests (phase 16 C5a): exports past their seven days.
           await expireDataExports(runtime.connect, work.workspace, runtime.attachments);
           // Retention (phase 16 C6a): a run at most hourly where a policy is set.

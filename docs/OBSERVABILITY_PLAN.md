@@ -75,11 +75,58 @@ Taken as defaults, not asked:
 - **Trace ids live as long as their records.** Span logs live as long as the hosted log store keeps
   them.
 
+## Decisions for O2 (asked, 8 December 2026)
+
+9. **Staff sign in at `/ops`, on Relay's own host.**
+   - They use Relay's support identity provider and staff list (`RELAY_SUPPORT_OIDC_*`,
+     `RELAY_SUPPORT_STAFF`).
+   - A session lasts at most 8 hours. Each view is kept in the operations tenant's audit log.
+   - No workspace grant is needed: the page shows counts, timings and workspace ids, never
+     conversations, people or text.
+10. **Request counters plus records.**
+    - Each API process counts its requests in memory: the outcome and fixed latency buckets.
+    - About once a minute it adds them to that minute's rows.
+    - The sweep derives everything else from Relay's records, per workspace:
+      - live-update delay;
+      - Zoe's reply wait;
+      - channel delivery failures;
+      - webhook failures;
+      - Zoe's handovers;
+      - outbound sends.
+11. **Operator data lives in a reserved tenant, `relay-ops`.** It is under the same row-level security,
+    with the workspace it describes as a column (`subject`). A workspace's records are read in its own
+    transaction and written in the operations tenant's, never in one statement.
+12. **Alert rules.**
+    - **Objectives:**
+      - urgent at a 14× burn rate over both 1 hour and 5 minutes;
+      - warning at 6× over both 6 hours and 30 minutes.
+    - **Business signals** over 15 minutes, each with a minimum volume:
+      - channel delivery failures over 5%;
+      - one workspace's webhook failures over 25%;
+      - Zoe's handover rate double its usual for that hour;
+      - outbound sends 3× their usual rate, or stalled while a launch has people waiting.
+
+Taken as defaults for O2, not asked:
+- **Retention:** minute rows are kept 14 days and hourly rows about 400 days.
+- **Minimum volume:** 20 events in a rule's shortest window.
+- **One open alert per rule and workspace.**
+  - An alert resolves after 2 checks in a row that are back to normal.
+  - It is emailed on opening and on resolving, to the on-call address in deployment config
+    (`RELAY_ONCALL_EMAIL`).
+  - The email goes through the existing alert path (`email.alert`, `sendAlert`) and its suppression
+    list.
+- **The `relay-ops` workspace row is made on first use,** since jobs, alerts and the audit log refer to
+  it. Nobody is a teammate there, so no sign-in reaches it but `/ops`.
+- **"Usual"** is the same hour of the day over the 7 days before.
+
 ## Progress
 
-- **O1** — done locally (`docs/OBSERVABILITY_STEP1.md`, migration 0122): one trace from the messenger's
+- **O1** — merged (#143; `docs/OBSERVABILITY_STEP1.md`, migration 0122): one trace from the messenger's
   send through the API, jobs, Zoe's model and connector calls, her reply and back out (live update,
   deliveries, webhooks), kept on the records; the Trace panel; the customer's reference and
   Settings › Traces.
-- **O2** — not started.
+- **O2** — done locally (`docs/OBSERVABILITY_STEP2.md`, migration 0123): per-minute rollups in the
+  `relay-ops` tenant (request counters plus the sweep's records), the staff-only Operations page at
+  `/ops` (objectives and error budgets, signals, alerts), and burn-rate and business alerts emailed to
+  on-call.
 - **O3** — not started.

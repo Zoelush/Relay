@@ -134,6 +134,11 @@ export const EXPLICIT_ACTIONS = {
   "support.signed_in": { label: "Relay support signed in", area: "Security" },
   "support.sign_in_refused": { label: "Relay support sign-in refused", area: "Security" },
   "support.viewed": { label: "Relay support opened a page", area: "Security" },
+  // Phase 17 O2: Relay staff at /ops, kept in the operations tenant's log.
+  "ops.signed_in": { label: "Relay staff signed in to Operations", area: "Security" },
+  "ops.sign_in_refused": { label: "Relay staff sign-in to Operations refused", area: "Security" },
+  "ops.viewed": { label: "Relay staff opened Operations", area: "Security" },
+  "ops.signed_out": { label: "Relay staff signed out of Operations", area: "Security" },
   "two_factor.reset": { label: "Two-factor turned off for a teammate", area: "Security" },
   "two_factor.recovery_codes_replaced": { label: "Recovery codes replaced", area: "Security" },
   "two_factor.recovery_code_used": { label: "Recovery code used", area: "Security" },
