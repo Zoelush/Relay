@@ -1,3 +1,4 @@
+import { logSpan, setSpanSink } from "../server/trace";
 import {
   rebuildViews,
   projectionJob,
@@ -279,6 +280,8 @@ export async function startLocalRelay(
     exampleWorkflow?: boolean;
   } = {},
 ) {
+  // Phase 17 O1: span lines on the console only when asked for (the Worker always writes them).
+  if (process.env.RELAY_TRACE_LOG) setSpanSink(logSpan);
   const db = await localDatabase(
       options.directory ? resolve(options.directory, "postgres") : undefined,
     ),

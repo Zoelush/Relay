@@ -1,4 +1,5 @@
 import { tenant, type Connect } from "./db";
+import { recordSpan } from "./trace";
 
 /** Mark only after dispatch. A crash between dispatch and marking deliberately redelivers. */
 export async function drainConversationOutbox(
@@ -12,14 +13,19 @@ export async function drainConversationOutbox(
     workspace,
     async (db) =>
       (
-        await db.query<{ id: string; resource_id: string }>(
-          "SELECT id,resource_id FROM outbox WHERE workspace_id=$1 AND published_at IS NULL AND kind='conversation' ORDER BY created_at,id LIMIT 500",
+        await db.query<{ id: string; resource_id: string; trace_id: string | null; waited_ms: number }>(
+          `SELECT id,resource_id,trace_id,(extract(epoch FROM clock_timestamp()-created_at)*1000)::int AS waited_ms
+           FROM outbox WHERE workspace_id=$1 AND published_at IS NULL AND kind='conversation' ORDER BY created_at,id LIMIT 500`,
           [workspace],
         )
       ).rows,
   );
   if (!rows.length && !hints.length) return 0;
+  const started = performance.now();
   await dispatch([...new Set([...hints, ...rows.map((r) => r.resource_id)])]);
+  // Phase 17 O1: the way back, as a span of each change's trace: how long it waited, then the fan-out.
+  const took = performance.now() - started;
+  for (const r of rows) recordSpan("realtime publish", r.trace_id, r.waited_ms + took, true, { kind: "producer", waitedMs: r.waited_ms });
   if (rows.length)
     await tenant(connect, workspace, (db) =>
       db.query(

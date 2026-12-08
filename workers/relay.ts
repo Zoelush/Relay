@@ -1,3 +1,4 @@
+import { logSpan, setSpanSink } from "../server/trace";
 import {
   rebuildViews,
   projectionJob,
@@ -553,6 +554,8 @@ export class RelayHub extends DurableObject<Env> {
     }
   }
 }
+// Phase 17 O1: each hop's span as a JSON line in the Worker's log (exported as OpenTelemetry hosted).
+setSpanSink(logSpan);
 const relayWorker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
     const url = new URL(request.url);

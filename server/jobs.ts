@@ -1,4 +1,5 @@
 import { tenant, assert, type Connect, type Sql, DomainError } from "./db";
+import { span } from "./trace";
 import { BULK_PER_WORKSPACE, laneOf, YIELD_DELAY_MS, YIELD_LIMIT_SECONDS, type Lane, type Waiting } from "./job-lanes";
 
 export type Job = {
@@ -16,6 +17,8 @@ export type Job = {
   last_error: string | null;
   lane: Lane;
   not_before: Date | null;
+  /** Phase 17 O1: the trace it was queued in, which its run continues. */
+  trace_id?: string | null;
 };
 /**
  * A job's step. `waitMs` (phase 17 S2) holds its next step back that long (outbound's pace); it
@@ -172,7 +175,7 @@ export async function runJob(
     async (db) =>
       (
         await db.query<Job>(
-          `UPDATE jobs SET state='running',attempts=attempts+1,version=version+1,lease_token=$3,lease_until=now()+interval '2 minutes',updated_at=now(),yielded_at=NULL,not_before=NULL
+          `UPDATE jobs SET state='running',attempts=attempts+1,version=version+1,lease_token=$3,lease_until=now()+interval '2 minutes',updated_at=now(),yielded_at=NULL,not_before=NULL,started_at=COALESCE(started_at,now())
            WHERE workspace_id=$1 AND id=$2 AND state IN ('queued','running') AND (lease_until IS NULL OR lease_until<now()) AND (not_before IS NULL OR not_before<=now()) AND ${GIVES_WAY} RETURNING *`,
           [w, id, lease],
         )
@@ -206,7 +209,12 @@ export async function runJob(
       "Job handler unavailable.",
       503,
     );
-    const outcome = await handlers[job.kind](job);
+    // Phase 17 O1: the run continues the trace it was queued in (what it writes carries it).
+    const outcome = await span(`job ${job.kind}`, { kind: "consumer", lane: job.lane, attempt: job.attempts }, async (_context, attributes) => {
+      const done = await handlers[job.kind](job);
+      attributes.done = done.done;
+      return done;
+    }, job.trace_id);
     const state = outcome.done ? "succeeded" : "queued";
     const waitMs = !outcome.done && outcome.waitMs && outcome.waitMs > 0 ? Math.ceil(outcome.waitMs) : 0;
     await tenant(connect, w, (db) =>

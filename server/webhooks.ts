@@ -3,6 +3,7 @@ import { authorize } from "./policy";
 import { seal, unseal } from "./connectors";
 import { checkAddress, FetchRefused, safeRequest, type FetchPolicy } from "./safe-fetch";
 import { enqueueJob, type Job } from "./jobs";
+import { span } from "./trace";
 import { developerOn } from "./developer";
 import { readCompany } from "./companies";
 import { contactOut, CONTACT_SELECT, cursor, invalid, listOf, readConversation, type ContactRow, type Context } from "./rest";
@@ -304,8 +305,8 @@ async function payloadData(db: Sql, w: string, e: { topic: string; resource_type
 async function fanOut(connect: Connect, w: string) {
   return tenant(connect, w, async (db) => {
     const events = (
-      await db.query<{ id: string; topic: string; resource_type: string; resource_id: string; detail: Record<string, unknown>; created_at: Date }>(
-        "SELECT id,topic,resource_type,resource_id,detail,created_at FROM webhook_events WHERE workspace_id=$1 AND dispatched_at IS NULL ORDER BY created_at,id LIMIT 200 FOR UPDATE SKIP LOCKED",
+      await db.query<{ id: string; topic: string; resource_type: string; resource_id: string; detail: Record<string, unknown>; created_at: Date; trace_id: string | null }>(
+        "SELECT id,topic,resource_type,resource_id,detail,created_at,trace_id FROM webhook_events WHERE workspace_id=$1 AND dispatched_at IS NULL ORDER BY created_at,id LIMIT 200 FOR UPDATE SKIP LOCKED",
         [w],
       )
     ).rows;
@@ -316,7 +317,8 @@ async function fanOut(connect: Connect, w: string) {
         const payload = { type: "webhook_event", id: e.id, topic: e.topic, created_at: iso(e.created_at), workspace_id: w, data: await payloadData(db, w, e) };
         // First due at the event's own time, so events go out in the order they happened.
         for (const s of to)
-          await db.query("INSERT INTO webhook_deliveries(workspace_id,id,subscription_id,event_id,topic,payload,next_attempt_at) VALUES($1,$2,$3,$4,$5,$6,$7)", [
+          // Phase 17 O1: each delivery keeps the trace of the change that raised its event.
+          await db.query("INSERT INTO webhook_deliveries(workspace_id,id,subscription_id,event_id,topic,payload,next_attempt_at,trace_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", [
             w,
             crypto.randomUUID(),
             s.id,
@@ -324,6 +326,7 @@ async function fanOut(connect: Connect, w: string) {
             e.topic,
             JSON.stringify(payload),
             e.created_at,
+            e.trace_id,
           ]);
       }
       await db.query("UPDATE webhook_events SET dispatched_at=now() WHERE workspace_id=$1 AND id=$2", [w, e.id]);
@@ -336,15 +339,16 @@ async function fanOut(connect: Connect, w: string) {
 async function deliverDue(connect: Connect, env: WebhookEnvironment, w: string) {
   const due = await tenant(connect, w, async (db) =>
     (
-      await db.query<{ id: string; subscription_id: string; event_id: string; topic: string; payload: unknown; attempts: number; first_attempt_at: Date | null }>(
-        `SELECT d.id,d.subscription_id,d.event_id,d.topic,d.payload,d.attempts,d.first_attempt_at FROM webhook_deliveries d
+      await db.query<{ id: string; subscription_id: string; event_id: string; topic: string; payload: unknown; attempts: number; first_attempt_at: Date | null; trace_id: string | null }>(
+        `SELECT d.id,d.subscription_id,d.event_id,d.topic,d.payload,d.attempts,d.first_attempt_at,d.trace_id FROM webhook_deliveries d
          JOIN webhook_subscriptions s ON s.workspace_id=d.workspace_id AND s.id=d.subscription_id AND s.active AND s.deleted_at IS NULL
          WHERE d.workspace_id=$1 AND d.status='pending' AND d.next_attempt_at<=now() ORDER BY d.next_attempt_at,d.id LIMIT 25`,
         [w],
       )
     ).rows,
   );
-  for (const d of due) {
+  // Phase 17 O1: each attempt is a span of its delivery's trace.
+  for (const d of due) await span(`webhook ${d.topic}`, { kind: "client", attempt: d.attempts + 1 }, async (_context, attributes) => {
     const sub = await tenant(connect, w, async (db) =>
       (await db.query<{ url: string; secret_sealed: string; previous_secret_sealed: string | null; previous_until: Date | null }>(
         "SELECT url,secret_sealed,previous_secret_sealed,previous_until FROM webhook_subscriptions WHERE workspace_id=$1 AND id=$2",
@@ -411,7 +415,8 @@ async function deliverDue(connect: Connect, env: WebhookEnvironment, w: string) 
       await db.query("UPDATE webhook_subscriptions SET failing_since=COALESCE(failing_since,now()) WHERE workspace_id=$1 AND id=$2", [w, d.subscription_id]);
       await disableIfFailing(db, w, d.subscription_id);
     });
-  }
+    Object.assign(attributes, { status, delivered: ok });
+  }, d.trace_id);
   return due.length;
 }
 

@@ -1,5 +1,6 @@
 import type { Connect, Sql } from "./db";
 import { tenant } from "./db";
+import { span } from "./trace";
 import type { Turn } from "./ai-model";
 import { isDate } from "./ai-guard";
 
@@ -104,7 +105,30 @@ export type ModelCall = {
   provider?: string | null;
   keySource?: "relay" | "workspace";
   failover?: string | null;
+  /** Phase 17 O1: how long the call took, and whether it answered (filled in by `timedCall`). */
+  ms?: number;
+  outcome?: "ok" | "failed";
 };
+
+/**
+ * Phase 17 O1: a model call as a span of the current trace (provider, model, time, outcome), its
+ * time and outcome kept on the call's record. What was sent stays out of the span.
+ */
+export async function timedCall<T>(call: ModelCall, work: () => Promise<T>): Promise<T> {
+  return span(`model ${call.kind}`, { kind: "client" }, async (_context, attributes) => {
+    const started = performance.now();
+    let answered = false;
+    try {
+      const result = await work();
+      answered = true;
+      return result;
+    } finally {
+      call.ms = Math.round(performance.now() - started);
+      call.outcome = answered ? "ok" : "failed";
+      Object.assign(attributes, { provider: call.provider ?? null, model: call.model, outcome: call.outcome, failover: call.failover ?? null });
+    }
+  });
+}
 
 /** Records the calls made for one customer message. */
 export async function recordModelCalls(
@@ -127,8 +151,8 @@ export async function recordModelCalls(
     ).rows[0]?.controls ?? {};
   for (const c of calls)
     await db.query(
-      `INSERT INTO ai_model_calls(workspace_id,id,conversation_id,question_part_id,kind,model,sent,redacted,redactions,controls,provider,key_source,failover)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      `INSERT INTO ai_model_calls(workspace_id,id,conversation_id,question_part_id,kind,model,sent,redacted,redactions,controls,provider,key_source,failover,duration_ms,outcome)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
       [
         w,
         crypto.randomUUID(),
@@ -143,6 +167,8 @@ export async function recordModelCalls(
         c.provider ?? null,
         c.keySource ?? "relay",
         c.failover ?? null,
+        c.ms ?? null,
+        c.outcome ?? null,
       ],
     );
 }

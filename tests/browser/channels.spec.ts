@@ -91,5 +91,5 @@ test("a suppressed address is sent nothing: the reply says so; a manual block is
   await expect(page.getByRole("status")).toHaveText("Lifted casey@example.com.");
   await expect(list).not.toContainText("casey@example.com");
   await page.getByText("Lifted (1)").click();
-  await expect(page.locator("details")).toContainText("casey@example.com");
+  await expect(page.locator("details").filter({ hasText: "Lifted (1)" })).toContainText("casey@example.com");
 });

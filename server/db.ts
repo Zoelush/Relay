@@ -6,6 +6,15 @@ export interface Sql {
 }
 export type Connect = () => Promise<Sql & { close(): Promise<void> }>;
 
+/**
+ * Phase 17 O1: where `tenant()` reads the current trace id. `server/trace.ts` registers itself here
+ * (the dependency points that way so code shared with the browser, which imports this file, never
+ * pulls in `node:async_hooks`).
+ */
+let traceSource: () => string | null = () => null;
+export function setTraceSource(source: () => string | null) {
+  traceSource = source;
+}
 /** Tenant context is transaction-local: safe with Hyperdrive transaction pooling. */
 export async function tenant<T>(
   connect: Connect,
@@ -17,8 +26,10 @@ export async function tenant<T>(
   const db = await connect();
   try {
     await db.query("BEGIN");
-    await db.query("SELECT set_config('relay.workspace_id',$1,true)", [
+    // Phase 17 O1: the current trace id, which each traced table's `trace_id` defaults to (0122).
+    await db.query("SELECT set_config('relay.workspace_id',$1,true),set_config('relay.trace_id',$2,true)", [
       workspaceId,
+      traceSource() ?? "",
     ]);
     const result = await work(db);
     await db.query("COMMIT");

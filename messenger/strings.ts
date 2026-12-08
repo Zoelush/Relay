@@ -103,6 +103,8 @@ const en = {
   privacyLink: "Privacy policy",
   // Phase 17 S1: live updates down, the messenger fetching new messages itself.
   livePaused: "Live updates paused, refreshing every few seconds",
+  // Phase 17 O1: a failed request's reference, for the customer to quote.
+  reference: "Reference",
 };
 export type Dictionary = typeof en;
 const ar: typeof en = {
@@ -205,6 +207,7 @@ const ar: typeof en = {
     "هذه المحادثة مغلقة. ابدأ محادثة جديدة إذا احتجت إلى مزيد من المساعدة.",
   privacyLink: "سياسة الخصوصية",
   livePaused: "التحديثات المباشرة متوقفة مؤقتًا، يتم التحديث كل بضع ثوانٍ",
+  reference: "المرجع",
 };
 export function language(locale: string, brandLocale = "en") {
   const dictionaries: Record<string, typeof en> = { en, ar, ...more };

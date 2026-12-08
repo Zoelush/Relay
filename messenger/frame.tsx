@@ -9,6 +9,21 @@ import "./frame.css";
 /** Phase 17 S3b (docs/SCALE.md, "Live limits"): the hub's close code when a workspace's live customers are full, and when to try again. */
 const LIVE_FULL = 4429;
 const LIVE_RETRY_MS = 5 * 60_000;
+/**
+ * Phase 17 O1 (docs/OBSERVABILITY_PLAN.md, decisions 3 and 4): each request starts a trace
+ * (`traceparent`) the server continues. When one fails, the customer sees its first 8 characters
+ * as a reference to quote; support finds the conversation and its trace from it.
+ */
+class ReferencedError extends Error {
+  constructor(message: string, public reference: string) {
+    super(message);
+  }
+}
+function newTrace() {
+  const hex = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (x) => x.toString(16).padStart(2, "0")).join("");
+  const traceId = hex(16);
+  return { traceId, traceparent: `00-${traceId}-${hex(8)}-01` };
+}
 
 type Part = {
   id: string;
@@ -269,7 +284,9 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
     [selected, setSelected] = useState<string | null>(null),
     [parts, setParts] = useState<Part[]>([]),
     [draft, setDraft] = useState(""),
-    [error, setError] = useState(""),
+    [error, setErrorText] = useState(""),
+    // Phase 17 O1: the failed request's reference, shown with its error.
+    [reference, setReference] = useState(""),
     [busy, setBusy] = useState(false),
     [canRetry, setCanRetry] = useState(false),
     [connected, setConnected] = useState(false),
@@ -318,6 +335,11 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
     document.addEventListener("visibilitychange", changed);
     return () => document.removeEventListener("visibilitychange", changed);
   }, []);
+  /** An error to show: a failed request's carries its reference (O1); plain text clears it. */
+  const setError = useCallback((value: string | Error) => {
+    setErrorText(typeof value === "string" ? value : value.message);
+    setReference(value instanceof ReferencedError ? value.reference : "");
+  }, []);
   const request = useCallback(
     async <T = Record<string, unknown>,>(
       path: string,
@@ -339,21 +361,29 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
               }
             : new Promise<never>(() => {})
         ) as T;
-      const r = await fetch(api + "/v1/messenger/" + path, {
-        method: body ? "POST" : "GET",
-        credentials: "omit",
-        headers: {
-          Authorization: "Bearer " + boot.token,
-          ...(body
-            ? { "Content-Type": "application/json", "Idempotency-Key": key }
-            : {}),
-        },
-        ...(body ? { body: JSON.stringify(body) } : {}),
-      });
-      const data = (await r.json()) as T & { error?: { message: string } };
+      const trace = newTrace();
+      const code = trace.traceId.slice(0, 8);
+      let r: Response, data: T & { error?: { message: string } };
+      try {
+        r = await fetch(api + "/v1/messenger/" + path, {
+          method: body ? "POST" : "GET",
+          credentials: "omit",
+          headers: {
+            Authorization: "Bearer " + boot.token,
+            traceparent: trace.traceparent,
+            ...(body
+              ? { "Content-Type": "application/json", "Idempotency-Key": key }
+              : {}),
+          },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        });
+        data = (await r.json()) as T & { error?: { message: string } };
+      } catch {
+        throw new ReferencedError(t.error, code);
+      }
       if (!r.ok) {
         if (r.status === 401) sendParent("identityRequired");
-        throw new Error(data.error?.message || t.error);
+        throw new ReferencedError(data.error?.message || t.error, code);
       }
       return data;
     },
@@ -460,7 +490,7 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
         if (active) setConversations(data.conversations);
       })
       .catch((e) => {
-        if (active) setError(e.message);
+        if (active) setError(e as Error);
       });
     const listener = (event: MessageEvent) => {
       if (
@@ -503,6 +533,7 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
     dir,
     locale,
     request,
+    setError,
   ]);
   useEffect(() => {
     if (!boot.realtime) return;
@@ -630,7 +661,7 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
           timer = setTimeout(connect, Math.min(30000, 500 * 2 ** attempt++));
         };
       } catch (e) {
-        setError((e as Error).message);
+        setError(e as Error);
         if (!stopped) timer = setTimeout(connect, 5000);
       }
     }
@@ -646,6 +677,7 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
     boot.session.workspace,
     refreshList,
     request,
+    setError,
     t.session,
     t.uploadFailed,
   ]);
@@ -749,7 +781,7 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
       await refreshList();
     } catch (e) {
       setCanRetry(true);
-      setError((e as Error).message);
+      setError(e as Error);
     } finally {
       setBusy(false);
     }
@@ -766,7 +798,7 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
         crypto.randomUUID(),
       );
     } catch (e) {
-      setError((e as Error).message);
+      setError(e as Error);
     } finally {
       setBusy(false);
     }
@@ -803,7 +835,7 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
         );
     } catch (e) {
       setUploadState("");
-      setError((e as Error).message);
+      setError(e as Error);
     } finally {
       if (fileInput.current) fileInput.current.value = "";
     }
@@ -1488,6 +1520,12 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
       {error && (
         <div className="error" role="alert">
           {error}
+          {reference && (
+            <small className="error-reference">
+              {" "}
+              {t.reference}: <code>{reference}</code>
+            </small>
+          )}
           {canRetry && (
             <button
               disabled={busy}

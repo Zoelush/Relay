@@ -141,6 +141,8 @@ export async function settingsOverview(db: Sql, w: string, principal: string) {
   }
   // Phase 15 D1: personal access tokens and the API's usage, for every teammate (their own tokens).
   if (await flag(db, w, "developer_api_v1")) pages.push("developers");
+  // Phase 17 O1: finding a conversation by the reference a customer quotes.
+  if (manage) pages.push("traces");
   // Phase 15 D3: webhooks, for who manages the workspace.
   if (manage && (await flag(db, w, "developer_api_v1"))) pages.push("webhooks");
   // Phase 15 D4: apps registered here, and apps installed here.

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased: One customer's message, followed end to end
+
+- **Every message leaves a trace:** what happened after a customer wrote in, in order, with how long
+  each part took and whether it worked. That covers Zoe's work and the model she asked (and how long
+  it took), deliveries by email or other channels, the live update to the inbox, and webhooks.
+- **A Trace panel on each conversation,** for those who manage the workspace and for Relay support
+  with access. It shows how things ran, never what anyone wrote.
+- **Customers can quote a reference:** when something goes wrong in the messenger, the error shows a
+  short reference. Settings › Traces finds the conversation from it.
+- **Details:** `docs/OBSERVABILITY_STEP1.md`.
+
 ## Unreleased: Ready for a busy workspace
 
 - **One reply no longer costs every connected customer:** a live update now counts unread messages

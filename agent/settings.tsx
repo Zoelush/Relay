@@ -42,6 +42,7 @@ import {
   BellOff,
   BarChart3,
   KeyRound,
+  Route,
   Webhook,
   AppWindow,
   LayoutGrid,
@@ -87,6 +88,7 @@ import { VoicePage } from "./settings-voice";
 import { EventsPage, OutboundPage, SubscriptionsPage } from "./settings-outbound";
 import { ReportingPage } from "./settings-reporting";
 import { DevelopersPage } from "./settings-developers";
+import { TracesPage } from "./settings-traces";
 import { AuditPage } from "./settings-audit";
 import { SessionsPage, SignInSettingsPage } from "./settings-signin";
 import { AccessPage } from "./settings-access";
@@ -316,6 +318,14 @@ const PAGES: Page[] = [
     label: "API tokens",
     description: "Tokens for Relay's API, what each may do, and how much they're used.",
     icon: KeyRound,
+    group: "Developers",
+  },
+  {
+    // Phase 17 O1: the reference a customer quotes, to its conversation and trace.
+    id: "traces",
+    label: "Traces",
+    description: "Find a conversation from the reference a customer quotes, and see how its messages travelled.",
+    icon: Route,
     group: "Developers",
   },
   {
@@ -660,6 +670,7 @@ export function Settings({
   onLink,
   onProfile,
   onDirectory,
+  onOpenConversation,
 }: {
   page: string;
   onPage: (page: string) => void;
@@ -672,6 +683,8 @@ export function Settings({
   onProfile: (profile: Profile) => void;
   /** Teams or tags changed: the app reloads its directory of names. */
   onDirectory?: () => void;
+  /** Phase 17 O1: opens a conversation in the inbox (Settings › Traces). */
+  onOpenConversation?: (id: string) => void;
 }) {
   const menu = useSideMenu("settings");
   // The brand the Messenger page shows; the Brands page can open one directly.
@@ -828,6 +841,8 @@ export function Settings({
             <ReportingPage menu={menu} page={current} />
           ) : current.id === "developers" ? (
             <DevelopersPage menu={menu} page={current} />
+          ) : current.id === "traces" ? (
+            <TracesPage menu={menu} page={current} onOpenConversation={onOpenConversation} />
           ) : current.id === "webhooks" ? (
             <WebhooksPage menu={menu} page={current} />
           ) : current.id === "apps" ? (

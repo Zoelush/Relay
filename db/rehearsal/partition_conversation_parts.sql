@@ -21,6 +21,8 @@ ALTER TABLE conversation_parts_hashed ADD CONSTRAINT conversation_parts_hashed_p
 ALTER TABLE conversation_parts_hashed ADD CONSTRAINT conversation_parts_hashed_seq_key UNIQUE (workspace_id, conversation_id, seq);
 CREATE INDEX parts_timeline_hashed ON conversation_parts_hashed(workspace_id, conversation_id, seq);
 CREATE INDEX part_superseding_hashed ON conversation_parts_hashed(workspace_id, supersedes_id) WHERE supersedes_id IS NOT NULL;
+-- Phase 17 O1 (migration 0122): the short code a customer quotes.
+CREATE INDEX conversation_parts_trace_code_hashed ON conversation_parts_hashed(workspace_id, left(trace_id, 8)) WHERE trace_id IS NOT NULL;
 -- The way to the conversation, checked as each row arrives (PostgreSQL 17 can't add it NOT VALID on a
 -- partitioned table, and validating it later would hold writes for the whole scan).
 ALTER TABLE conversation_parts_hashed ADD CONSTRAINT conversation_parts_hashed_conversation_fkey FOREIGN KEY (workspace_id, conversation_id) REFERENCES conversations(workspace_id, id);
@@ -70,12 +72,14 @@ ALTER INDEX conversation_parts_pkey RENAME TO conversation_parts_unpartitioned_p
 ALTER INDEX conversation_parts_workspace_id_conversation_id_seq_key RENAME TO conversation_parts_unpartitioned_seq_key;
 ALTER INDEX parts_timeline RENAME TO parts_timeline_unpartitioned;
 ALTER INDEX part_superseding RENAME TO part_superseding_unpartitioned;
+ALTER INDEX conversation_parts_trace_code RENAME TO conversation_parts_trace_code_unpartitioned;
 -- The partitioned table takes every name.
 ALTER TABLE conversation_parts_hashed RENAME TO conversation_parts;
 ALTER INDEX conversation_parts_hashed_pkey RENAME TO conversation_parts_pkey;
 ALTER INDEX conversation_parts_hashed_seq_key RENAME TO conversation_parts_workspace_id_conversation_id_seq_key;
 ALTER INDEX parts_timeline_hashed RENAME TO parts_timeline;
 ALTER INDEX part_superseding_hashed RENAME TO part_superseding;
+ALTER INDEX conversation_parts_trace_code_hashed RENAME TO conversation_parts_trace_code;
 ALTER TABLE conversation_parts RENAME CONSTRAINT conversation_parts_hashed_conversation_fkey TO conversation_parts_workspace_id_conversation_id_fkey;
 -- An edit's key to the part it supersedes, checked now (a short scan of the few edits, by its index).
 ALTER TABLE conversation_parts ADD CONSTRAINT conversation_parts_workspace_id_supersedes_id_fkey FOREIGN KEY (workspace_id, supersedes_id) REFERENCES conversation_parts(workspace_id, id);
