@@ -123,6 +123,12 @@ search reads one index range and stops at its page; never `OR` two ways of findi
 `id IN (… UNION …)`), and never check rows one by one with a per-row `EXISTS` against a large table (start from the
 index that finds the few, as `searchConversations` and the view search do). `npm run index:review` measures a change on the
 100,000-conversation workspace; add an index only with its before and after, and keep the Mac awake and open while it runs.
+A live update for named conversations reaches only the customers `relatedIdentities` finds, and anyone watching them (S3b,
+`docs/SCALE_STEP4.md`, migration 0121): a new way for a change to concern a customer joins that query; only a broadcast (`""`)
+reaches every customer. Each workspace's hub admits at most `LIVE_CUSTOMER_CAP` messenger customers (`admitCustomer`, passed by
+both hubs; teammates never count); over it the socket closes with 4429 and the messenger polls. The sweep prunes published
+outbox rows after a week (`pruneOutbox`). Partitioning conversation parts is rehearsed (`db/rehearsal/`), not applied; how to
+operate all of it hosted is `docs/RUNBOOK.md`, and `npm run load:hub` measures the hub.
 
 ## Build plan
 

@@ -56,3 +56,26 @@ export async function drainJobStatusOutbox(
     );
   return rows.length;
 }
+
+/** How long a published outbox row is kept (phase 17 S3b, decision 20 of docs/SCALE_PLAN.md). */
+export const OUTBOX_KEEP_DAYS = 7;
+const OUTBOX_PRUNE_BATCH = 1000;
+
+/**
+ * Published outbox rows older than a week, removed a batch at a time by the sweep, whatever the
+ * workspace's retention policy: they have done their work (live updates went out when they were
+ * published), and the outbox is otherwise the fastest-growing table after parts. A row not yet
+ * published is never removed. Migration 0121's partial index finds them.
+ */
+export async function pruneOutbox(connect: Connect, w: string, days = OUTBOX_KEEP_DAYS) {
+  return tenant(connect, w, async (db) =>
+    (
+      await db.query(
+        `DELETE FROM outbox WHERE workspace_id=$1 AND id IN (
+           SELECT id FROM outbox WHERE workspace_id=$1 AND published_at IS NOT NULL AND published_at<now()-make_interval(days=>$2::int)
+           ORDER BY published_at LIMIT ${OUTBOX_PRUNE_BATCH}) RETURNING 1`,
+        [w, days],
+      )
+    ).rows.length,
+  );
+}

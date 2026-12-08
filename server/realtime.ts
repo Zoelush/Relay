@@ -13,6 +13,36 @@ import { tenant } from "./db";
 import { readJob } from "./jobs";
 import { sessionKey } from "./realtime-batch";
 
+/**
+ * Phase 17 S3b (docs/SCALE.md, "Live limits"; decisions 17 and 21 of docs/SCALE_PLAN.md): how many
+ * messenger customers one workspace's hub keeps live at once. Teammates always connect and aren't
+ * counted. A customer over the cap is closed with `LIVE_FULL` and the messenger polls instead (S1's
+ * fallback), trying live again after `LIVE_RETRY_MS`. Set from the measurement in docs/SCALE.md;
+ * `RELAY_LIVE_CUSTOMER_CAP` overrides it for one deployment.
+ */
+export const LIVE_CUSTOMER_CAP = 8000;
+export const LIVE_FULL = 4429;
+export const LIVE_RETRY_MS = 5 * 60_000;
+export function liveCustomerCap(value?: string) {
+  const n = Number(value);
+  return value && Number.isInteger(n) && n > 0 ? n : LIVE_CUSTOMER_CAP;
+}
+/**
+ * The hubs' admission check: a customer is admitted while fewer than `cap` other messenger sessions of
+ * the workspace are live. A session counts once however many sockets it has, and never against itself:
+ * a messenger reconnecting before its old socket's close has arrived is the same customer.
+ */
+export function admitCustomer(clients: Iterable<RealtimeClient>, session: RealtimeSession, cap: number) {
+  if (isAgent(session)) return true;
+  const live = new Set<string>();
+  for (const c of clients)
+    if (c.session && !isAgent(c.session) && c.session.workspace === session.workspace && c.session.sessionId !== session.sessionId) {
+      live.add(c.session.sessionId);
+      if (live.size >= cap) return false;
+    }
+  return true;
+}
+
 export interface Wire {
   send(data: string): void;
   close(code: number, reason: string): void;
@@ -35,6 +65,8 @@ export class RealtimeClient {
       data: Record<string, unknown>,
     ) => void,
     private workspace?: string,
+    /** Asked once a customer has authenticated (never a teammate): false closes them with `LIVE_FULL`. */
+    private admit?: (session: RealtimeSession) => boolean,
   ) {}
   receive(raw: string) {
     this.chain = this.chain
@@ -98,6 +130,11 @@ export class RealtimeClient {
         "Workspace mismatch.",
         403,
       );
+      if (!isAgent(session) && this.admit && !this.admit(session)) {
+        // Not an error the customer should see: the messenger polls and says live updates are paused.
+        this.wire.close(LIVE_FULL, "Live updates are full");
+        return;
+      }
       this.session = session;
       this.token = token;
       this.emit({ type: "ready" });

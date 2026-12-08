@@ -25,6 +25,7 @@
     "test:postgres": "node --import tsx --test --test-timeout=600000 tests/postgres/*.test.ts",
     "import:acceptance": "node --import tsx scripts/import-acceptance.ts",
     "index:review": "node --import tsx scripts/index-review.ts",
+    "load:hub": "node --import tsx scripts/load-hub.ts",
     "metrics:doc": "node --import tsx scripts/metrics-doc.ts",
     "trust:doc": "node --import tsx scripts/trust-doc.ts",
     "check:plans": "node --import tsx scripts/check-plans.ts",

@@ -2,8 +2,9 @@
 
 Phase 17 S3 (`docs/SCALE_PLAN.md`, decisions 13 to 18). This is the reference for how much Relay is
 built to carry in its first year, how fast it must be while carrying it, and what the index review
-found on a workspace of that size. S3a wrote it; S3b adds the partitioning plan, the live-connection
-limits and the hosted runbook.
+found on a workspace of that size. S3a wrote it; S3b added the live limits, the outbox's week, and the
+partitioning plan and its rehearsal (`docs/SCALE_STEP4.md`). How to operate it hosted is
+`docs/RUNBOOK.md`.
 
 ## The load model (decision 13)
 
@@ -51,8 +52,8 @@ are mostly idle: they boot, send now and then, and listen. The index review's wo
 inbox, the messenger, the public API and the projections in about those proportions.
 
 **Live connections.** 5,000 teammates and 50,000 messenger sessions is 55,000 connections at once,
-550,000 at 10×. S3b measures how long one update takes to reach 1,000 to 10,000 connections and
-caps each workspace from that (decision 17).
+550,000 at 10×. S3b measured how long one update takes to reach 1,000 to 10,000 connections and
+capped each workspace from that (decision 17, "Live limits" below).
 
 ## The service objectives (decision 14)
 
@@ -109,13 +110,14 @@ imported history is left out at full size, see below).
 hit the 15-second statement timeout from about 5,000 conversations, and the 20 searches were 300 s
 of a 324-second workload at a twentieth of the size. Every other request answered.
 
-**The workload, after the two query fixes** (150 rounds, 102,724 statements, 206.6 s on one laptop,
+**The workload, after the search fix** (150 rounds, 102,724 statements, 206.6 s on one laptop; 192.5 s
+once the messenger's list was fixed too,
 every request answered[^statuses]). The slowest statements a teammate or a customer waits on, by
 mean:
 
 | Request | Statement, mean | Objective's share |
 |---|---|---|
-| The messenger's list of a customer's conversations | 67 ms before its fix; 0.6 ms after (synthetic, 100,000 conversations) | 300 ms for the messenger |
+| The messenger's list of a customer's conversations | 67 ms before its fix; under 1.6 ms after (never logged at 20 ms, out of the top 25) | 300 ms for the messenger |
 | Search within a view | 38 ms | 150 ms a request |
 | A view's list with every status | 18 ms | 150 ms |
 | A view's list by status (four views) | 13.5 ms | 150 ms |
@@ -150,3 +152,90 @@ conversation the first run's erasure had removed (404), as expected.
 | 85 other foreign keys with no index on the referencing columns | — | Most point at small tables never deleted in bulk (brands, roles, teammates). Those on tables the acceptance workspace leaves empty (notifications, mentions, email and channel messages, Zoe's records, delivery events) matter when erasure deletes from them at size. Measure on hosted data before adding: each index costs every insert. |
 | The runtime role's safety check on every connection | 6,911 calls in a workload, 0.19 ms each | It is a security check. Its cost is a round trip per transaction, which Hyperdrive's pooling keeps cheap. |
 | Rebuilding a view's members | 100 ms, six times | A new or changed view only, in the background. |
+
+## Live limits (decisions 17, 21 and 22)
+
+Measured with `npm run load:hub` (8 December 2026; `docs/SCALE_STEP4.md` has the method and every
+number): one workspace's hub on PostgreSQL 17 with 20 teammates connected, a teammate replying to one
+customer 20 times at each size.
+
+| Customers connected | Fan-out p50 before the fix | After | A reply reaching the customer, p95, after |
+|---|---|---|---|
+| 1,000 | 76 ms | 70 ms | 203 ms |
+| 5,000 | 97 ms | 74 ms | 234 ms |
+| 8,000 | 118 ms | 72 ms | 270 ms |
+| 10,000 | not measured | 73 ms | 268 ms |
+
+- **The fix** (decision 22): a reply now checks and counts only the customers of the conversation that
+  changed. Before it, each reply cost every connected customer, growing by about 6 ms a thousand; now
+  the fan-out is the same at any size (what remains is the teammates' share).
+- **The cap:** 8,000 live messenger customers per workspace (`LIVE_CUSTOMER_CAP`), the largest size
+  measured cleanly both before and after the fix, with p95 delivery well inside the objective's 1 s.
+  Teammates are never counted (decision 21). `RELAY_LIVE_CUSTOMER_CAP` changes it per deployment.
+- **Over the cap,** a customer's messenger polls every 5 seconds at once, says live updates are
+  paused, and tries live again after 5 minutes.
+- **A broadcast** (a sign-out, a finished job hosted) still reaches every customer: 117 ms p50 and
+  177 ms at worst at 8,000.
+- **Against the load model:** 50,000 messenger sessions across 1,000 workspaces is 50 a workspace on
+  average. A single workspace at 8,000 is far beyond the planned largest, and 10× headroom is reached
+  by sharding a busy workspace's hub (`docs/RUNBOOK.md`), not by a redesign.
+- **Not measured here:** Durable Objects, Hyperdrive and the network. The runbook measures the hosted
+  hub before launch and lowers the cap if p95 doesn't stay within 1 s with margin.
+
+## The outbox (decision 20)
+
+Every part, and every job's change of state, writes an outbox row, published once live updates have gone
+out. Published rows older than 7 days are removed by the sweep, for every workspace, 1,000 at a time
+(`pruneOutbox`, through migration 0121's index). The sweep runs each minute, so it can remove 1.4
+million rows a day in a workspace, against about 33,000 parts a day in the planned largest: the outbox
+stays at about a week's rows instead of growing forever. If pruning can't keep up, the plan is monthly partitions by `published_at`, so a month goes
+with one `DROP`.
+
+## Partitioning (decisions 15 and 19)
+
+**What and when.** Conversation parts are the largest table: 12 million rows a year in the planned
+largest workspace, 1.1 billion a year across all. The plan is 16 hash partitions by workspace:
+- every key stays as it is (each begins with `workspace_id`), and so do the nine foreign keys that
+  point at a part;
+- each query names its workspace, so it reads one partition, and each partition's indexes are a
+  sixteenth of the size;
+- a workspace's rows stay together;
+- retention still deletes rows in batches (hash partitions don't make a period one `DROP`; parts are
+  removed by erasure and retention per conversation, never by period across workspaces).
+
+**When to switch:** at about 50 million rows in the table, or when its indexes no longer stay in
+memory (`docs/RUNBOOK.md`'s capacity table). Not before: partitions cost every query some planning,
+and a table this size doesn't need them.
+
+**Events** (`contact_events`, what the messenger and the API record people doing): the same 16 hash
+partitions by workspace at the same threshold. Month ranges would make retention a `DROP`, but
+the once-per-sender key (`workspace_id`, `dedupe_key`) can't include a month, so they'd lose it.
+
+**The rehearsal** (`db/rehearsal/partition_conversation_parts.sql`, `docs/SCALE_STEP4.md`), on the
+acceptance-size workspace through `npm run index:review`:
+
+- **The workspace:** 101,000 conversations with 1,003,917 parts, built in 34.0 minutes, then the same
+  150-round workload before and after the switch.
+- **The switch, phase by phase:**
+
+  | Phase | Took | Writes |
+  |---|---|---|
+  | copy (the new table, its indexes and key, the mirror) | 0.08 s | go on |
+  | fill (every part copied) | 31.1 s | go on, mirrored |
+  | swap (counts checked, keys and names moved, triggers, security, grants) | 0.61 s | wait |
+  | validate (the other tables' keys checked, `ANALYZE`) | 0.9 s | go on |
+
+  The write pause is the swap's 0.61 s, measured on 1 million parts. The fill grows with the table.
+- **Every query still uses its index:** each statement on parts reads one partition (the planner
+  prunes the other fifteen at run time, "never executed" in the plans), by the same index as before.
+- **The workload:** 192.3 s before, 197.3 s after. Each statement's mean was within noise; inserting
+  a part went from 1.07 to 1.00 ms, a conversation's preview from 0.89 to 1.05 ms.
+- **Erasure:** 2,034 ms before, 2,542 ms after (a different person each run). After the switch,
+  deleting the person's parts took 247 ms, of which the delete itself was 29.5 ms; before, it was too
+  quick to log (under 20 ms). The rest is its key checks, by every sign. Look at it before the real
+  switch (`docs/RUNBOOK.md`).
+- **What it can't show:** the acceptance workspace is one workspace, so all its rows land in one
+  partition. The rehearsal proves the procedure, the pause and the plans; the smaller indexes come
+  with many workspaces.
+- **Found and fixed in the procedure:** the kept old table's key to conversations stopped erasure
+  deleting a conversation.

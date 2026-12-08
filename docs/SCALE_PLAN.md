@@ -95,14 +95,55 @@ Observability and restore, and the launch checklist, wait until asked.
       migration;
     - **S3b** — the partitioning rehearsal, the live-connection limits and the hosted runbook.
 
+## S3b decisions (asked, 8 December 2026)
+
+19. **Conversation parts are hash-partitioned by workspace,** 16 partitions, in the plan and the
+    rehearsal. Every key and the five foreign keys that point at a part stay as they are. Each
+    partition's indexes stay smaller, and a workspace's rows stay together. Retention still deletes
+    rows one at a time.
+20. **The outbox is pruned:** the retention sweep deletes rows published more than 7 days ago. No
+    schema change. Monthly partitions stay in the plan in case pruning can't keep up.
+21. **Only messenger customers count toward the live cap.** Teammates always get a live connection.
+22. **The hub's fan-out is measured, then fixed:** each update computes unread counts only for the
+    customers of the changed conversation, not for every customer connected. The cap is then set from
+    the measurement after the fix.
+
+Taken as defaults, not asked:
+- **The hub is measured locally:** the same `RealtimeClient` and fan-out code on real PostgreSQL 17,
+  with real WebSocket clients. Durable Objects and Hyperdrive can't be measured here, so the
+  runbook includes measuring the hosted hub before launch.
+- **The hosted runbook** (`docs/RUNBOOK.md`) covers operating what phase 17 built:
+  - deploys and migrations (including building indexes `CONCURRENTLY`);
+  - watching capacity against `docs/SCALE.md`;
+  - what to do in each degradation (S1);
+  - the lanes (S2);
+  - the partition switch;
+  - the live cap and sharding a workspace's hub;
+  - the error budget.
+
+  On-call and incident process are the launch checklist's, later.
+
+Found while building S3b, and decided on the recommended side:
+- **Nine foreign keys point at a part, not five:** eight from other tables and the table's own (an
+  edit to the part it supersedes). The rehearsal moves all nine.
+- **Pruning the outbox is the sweep's, not the retention job's:** the retention job runs only where a
+  workspace has a policy, and decision 20 applies to every workspace. `pruneOutbox` runs in the sweep
+  beside `pruneAudit`. A workspace's own shorter logs policy still prunes sooner.
+- **Pruning needs an index:** without one, the sweep would read every published row each minute to
+  find a week-old one. Migration 0121 adds a partial index on published rows; no table changes.
+
 ## Progress
 
 - **S1** — merged (#138; `docs/SCALE_STEP1.md`, migration 0118).
 - **S2** — merged (#139; `docs/SCALE_STEP2.md`, migration 0119): during a bulk burst on PostgreSQL 17,
   interactive work's p95 wait was 433 ms (965 ms inside the shared suite), against 62.6 s with one lane.
-- **S3a** — in review (`docs/SCALE_STEP3.md`, `docs/SCALE.md`, migration 0120): the load model and
+- **S3a** — merged (#141; `docs/SCALE_STEP3.md`, `docs/SCALE.md`, migration 0120): the load model and
   objectives, and the index review on the 100,000-conversation workspace. Two queries rewritten (the
   inbox's search within a view, the messenger's conversation list) and the indexes erasure needs.
+- **S3b** — done locally (`docs/SCALE_STEP4.md`, `docs/RUNBOOK.md`, migration 0121): the hub's fan-out
+  measured and fixed (72 ms at 8,000 customers, from 118 ms), the live cap at 8,000 customers a
+  workspace, the outbox pruned after a week, and conversation parts switched to 16 partitions and back
+  on the 100,000-conversation workspace (a 0.61 s write pause).
 
 ## The steps
 

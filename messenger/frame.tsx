@@ -6,6 +6,10 @@ import { RichText } from "../lib/rich-view";
 import { palette, paletteVariables } from "../lib/brand-colours";
 import "./frame.css";
 
+/** Phase 17 S3b (docs/SCALE.md, "Live limits"): the hub's close code when a workspace's live customers are full, and when to try again. */
+const LIVE_FULL = 4429;
+const LIVE_RETRY_MS = 5 * 60_000;
+
 type Part = {
   id: string;
   conversation_id: string;
@@ -269,6 +273,8 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
     [busy, setBusy] = useState(false),
     [canRetry, setCanRetry] = useState(false),
     [connected, setConnected] = useState(false),
+    // Phase 17 S3b: the workspace's live updates are full (closed with LIVE_FULL); poll at once.
+    [liveFull, setLiveFull] = useState(false),
     [typing, setTyping] = useState(false),
     [sounds, setSounds] = useState(
       !!boot.brand.messenger3?.general?.soundDefault,
@@ -412,6 +418,8 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
           cursor: histories.current.get(id)?.cursor,
         }),
       );
+    // Polling (S1, S3b): fetch the opened conversation now, not on the next 5-second tick.
+    else if (id) pollNow.current();
     setTimeout(() => input.current?.focus(), 0);
   }
   // Phase 13 O2: an outbound chat is new to the list: refreshed, then opened.
@@ -524,6 +532,7 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
           const data = JSON.parse(event.data);
           if (data.type === "ready") {
             setConnected(true);
+            setLiveFull(false);
             attempt = 0;
             for (const jobId of jobs.current)
               ws.send(JSON.stringify({ type: "subscribe_job", jobId }));
@@ -611,6 +620,13 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
             setError(t.session);
             return;
           }
+          if (event.code === LIVE_FULL) {
+            // Not an error: the conversation keeps working by polling, and live is tried again later.
+            setLiveFull(true);
+            attempt = 0;
+            timer = setTimeout(connect, LIVE_RETRY_MS);
+            return;
+          }
           timer = setTimeout(connect, Math.min(30000, 500 * 2 ** attempt++));
         };
       } catch (e) {
@@ -635,8 +651,9 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
   ]);
   // Phase 17 S1 (decision 2): live updates down for about 10 seconds, the messenger fetches the
   // conversation list and the open conversation every 5 seconds, says so, and stops once the
-  // connection is back.
+  // connection is back. When the hub said it's full (S3b), polling starts at once.
   const [polling, setPolling] = useState(false);
+  const pollNow = useRef<() => void>(() => {});
   useEffect(() => {
     if (!boot.realtime || connected || preview) return;
     let stopped = false;
@@ -660,15 +677,17 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
       setPolling(true);
       void poll();
       tick = setInterval(() => void poll(), 5000);
-    }, 10_000);
+      pollNow.current = () => void poll();
+    }, liveFull ? 0 : 10_000);
     return () => {
       stopped = true;
+      pollNow.current = () => {};
       clearTimeout(start);
       clearInterval(tick);
       // Connected again (or gone): the notice goes with the polling.
       setPolling(false);
     };
-  }, [boot.realtime, connected, preview, refreshList, request]);
+  }, [boot.realtime, connected, liveFull, preview, refreshList, request]);
   useEffect(() => {
     if (!visible || !documentVisible || space !== "messages" || !selected)
       return;
