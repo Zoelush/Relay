@@ -7,6 +7,21 @@ export interface AgentBridgeConfig {
   RELAY_API_ORIGIN?: string;
   RELAY_WORKSPACE_ID?: string;
   RELAY_BRIDGE_SECRET?: string;
+  /** Phase 17 L1a: Relay's domain for workspace addresses (`<address>.<domain>`, with a port locally). */
+  RELAY_APP_DOMAIN?: string;
+}
+/**
+ * Phase 17 L1a: which workspace a request is for, as the proof states it. A host on Relay's domain
+ * names its address (the API looks it up); otherwise the one workspace this host is configured
+ * with. Null when neither applies: the request is refused as unconfigured.
+ */
+export function workspaceClaim(config: AgentBridgeConfig, url: URL): { address: string } | { workspace: string } | null {
+  const domain = config.RELAY_APP_DOMAIN?.toLowerCase();
+  if (domain && url.host.toLowerCase().endsWith("." + domain)) {
+    const address = url.host.toLowerCase().slice(0, -(domain.length + 1));
+    return /^[a-z0-9-]{1,63}$/.test(address) ? { address } : null;
+  }
+  return config.RELAY_WORKSPACE_ID ? { workspace: config.RELAY_WORKSPACE_ID } : null;
 }
 /** Bulk selections carry up to 5,000 conversation ids, so that route alone allows 256 KB. */
 export const BULK_BODY_LIMIT = 256_000;
@@ -288,15 +303,16 @@ export async function bridgeAgentRequest(
       "PostgreSQL write authority has not been enabled.",
       503,
     );
+    const url = new URL(request.url);
+    const claim = workspaceClaim(config, url);
     assert(
-      config.RELAY_WORKSPACE_ID &&
+      claim &&
         config.RELAY_API_ORIGIN &&
         (config.RELAY_BRIDGE_SECRET?.length ?? 0) >= 32,
       "CONFIGURATION",
       "The agent connection is not configured.",
       503,
     );
-    const url = new URL(request.url);
     const path = url.pathname.replace(/^\/api\/agent\//, "");
     assert(
       (request.method === "GET" || request.method === "POST") &&
@@ -380,7 +396,7 @@ export async function bridgeAgentRequest(
       );
     const client = clientOf(request);
     const proof = await new SignJWT({
-      workspace: config.RELAY_WORKSPACE_ID,
+      ...claim,
       ...(session ? { session } : { principal }),
       // Phase 16 C3a: who's asking from where, and the address teammates use (for invitation links).
       ip: client.ip,
@@ -472,7 +488,8 @@ export async function bridgeAuthRequest(request: Request, config: AgentBridgeCon
     const action = url.pathname.replace(/^\/auth\//, "");
     assert(request.method === "POST" && ["signin", "accept", "signout", "invitation", "two-factor", "two-factor-setup", "sso-info"].includes(action), "NOT_FOUND", "Endpoint unavailable.", 404);
     assert(request.headers.get("origin") === url.origin && !["cross-site", "none"].includes(request.headers.get("sec-fetch-site") ?? ""), "ORIGIN_NOT_ALLOWED", "This request is not allowed.", 403);
-    assert(config.RELAY_WORKSPACE_ID && config.RELAY_API_ORIGIN && (config.RELAY_BRIDGE_SECRET?.length ?? 0) >= 32, "CONFIGURATION", "Sign-in is not configured.", 503);
+    const claim = workspaceClaim(config, url);
+    assert(claim && config.RELAY_API_ORIGIN && (config.RELAY_BRIDGE_SECRET?.length ?? 0) >= 32, "CONFIGURATION", "Sign-in is not configured.", 503);
     const text = await request.text();
     assert(text.length <= 4000, "BODY_TOO_LARGE", "Request is too large.", 413);
     let body: Record<string, unknown> = {};
@@ -484,7 +501,7 @@ export async function bridgeAuthRequest(request: Request, config: AgentBridgeCon
     if (action === "signout") body = { token: sessionCookie(request) ?? "" };
     if (action.startsWith("two-factor")) body = { ...body, challenge: sessionCookie(request, CHALLENGE_COOKIE) ?? "" };
     const client = clientOf(request);
-    const proof = await new SignJWT({ workspace: config.RELAY_WORKSPACE_ID, action, digest: await digest(body), ip: client.ip, ua: client.ua, origin: url.origin })
+    const proof = await new SignJWT({ ...workspaceClaim(config, url), action, digest: await digest(body), ip: client.ip, ua: client.ua, origin: url.origin })
       .setProtectedHeader({ alg: "HS256" })
       .setIssuer("relay-sites")
       .setAudience("relay-auth")
@@ -555,7 +572,7 @@ export async function bridgeSsoRequest(request: Request, config: AgentBridgeConf
     });
   const call = async (action: string, body: Record<string, unknown>) => {
     const client = clientOf(request);
-    const proof = await new SignJWT({ workspace: config.RELAY_WORKSPACE_ID, action, digest: await digest(body), ip: client.ip, ua: client.ua, origin: url.origin })
+    const proof = await new SignJWT({ ...workspaceClaim(config, url), action, digest: await digest(body), ip: client.ip, ua: client.ua, origin: url.origin })
       .setProtectedHeader({ alg: "HS256" })
       .setIssuer("relay-sites")
       .setAudience("relay-auth")
@@ -576,7 +593,7 @@ export async function bridgeSsoRequest(request: Request, config: AgentBridgeConf
       "Endpoint unavailable.",
       404,
     );
-    assert(config.RELAY_WORKSPACE_ID && config.RELAY_API_ORIGIN && (config.RELAY_BRIDGE_SECRET?.length ?? 0) >= 32, "UNAVAILABLE", "Sign-in is not configured.", 503);
+    assert(workspaceClaim(config, url) && config.RELAY_API_ORIGIN && (config.RELAY_BRIDGE_SECRET?.length ?? 0) >= 32, "UNAVAILABLE", "Sign-in is not configured.", 503);
     if (route === "GET /auth/saml/metadata") {
       const r = await call("saml-metadata", {});
       if (!r.ok || typeof r.data.xml !== "string") return new Response("No SAML connection here.", { status: r.status === 200 ? 404 : r.status, headers: { "content-type": "text/plain" } });

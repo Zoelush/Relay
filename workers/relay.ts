@@ -1,3 +1,4 @@
+import { addressedSince } from "../server/workspaces";
 import { logSpan, setSpanSink } from "../server/trace";
 import {
   rebuildViews,
@@ -924,6 +925,12 @@ const relayWorker = {
     if (env.RELAY_ENABLED !== "true") return;
     ctx.waitUntil(
       (async () => {
+        // Phase 17 L1a: a workspace made by the operator command has had no request yet, so isn't
+        // registered: the last day's new addresses are, before the registry is read.
+        for (const w of await addressedSince(hyperdriveConnection(env.HYPERDRIVE), new Date(Date.now() - 86_400_000))) {
+          const key = "workspace:" + w;
+          if (!(await env.WORKSPACE_REGISTRY.get(key))) await env.WORKSPACE_REGISTRY.put(key, "active");
+        }
         let cursor: string | undefined;
         do {
           const page = await env.WORKSPACE_REGISTRY.list({

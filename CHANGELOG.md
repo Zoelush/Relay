@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased: A workspace of your own, at its own address
+
+- **Each workspace has its own address,** such as `acme.<Relay's domain>`, where its team signs in.
+  Signing in at one workspace's address never signs you in at another's.
+- **Relay can set up a workspace for a new customer.** The owner gets an email invitation to the
+  workspace's address, chooses a password, and starts in an empty workspace of their own.
+- **Details:** `docs/LAUNCH_STEP1.md`.
+
 ## Unreleased: Backups that have been restored
 
 - **Restores rehearsed on a full-size workspace** (100,000 conversations), with each one timed:

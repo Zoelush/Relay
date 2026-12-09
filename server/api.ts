@@ -1,3 +1,4 @@
+import { workspaceFromProof } from "./workspaces";
 import { SignJWT, jwtVerify, decodeJwt } from "jose";
 import {
   assert,
@@ -493,9 +494,10 @@ async function handleAuth(req: Request, env: ApiEnvironment): Promise<Response> 
     }
     // Phase 16 C4b: a SAML response is larger than any other sign-in step.
     const body = (await readBody(req, action === "saml-acs" ? 310_000 : 4000)) as Record<string, unknown>;
-    assert(typeof c.workspace === "string" && c.action === action && c.digest === (await digest(body)), "FORBIDDEN", "Request signature does not match.", 401);
+    assert((typeof c.workspace === "string" || typeof c.address === "string") && c.action === action && c.digest === (await digest(body)), "FORBIDDEN", "Request signature does not match.", 401);
     const client = { ip: typeof c.ip === "string" ? c.ip : null, userAgent: typeof c.ua === "string" ? c.ua : null, origin: typeof c.origin === "string" ? c.origin : null };
-    const w = c.workspace;
+    // Phase 17 L1a: a host on Relay's domain names the workspace's address; resolved before anything else.
+    const w = await workspaceFromProof(env.connect, c);
     // Phase 16 C4a: whether the sign-in page offers single sign-on is read on every page view: not an attempt.
     if (action === "sso-info") return reply(await ssoInfo(env.connect, w));
     // Phase 16 C4b: Relay's SAML metadata, for the identity provider's administrator: public, not an attempt.
@@ -1796,11 +1798,13 @@ async function routeApi(
         );
       }
       assert(
-        typeof c.workspace === "string" && (typeof c.principal === "string" || typeof c.session === "string"),
+        (typeof c.workspace === "string" || typeof c.address === "string") && (typeof c.principal === "string" || typeof c.session === "string"),
         "FORBIDDEN",
         "Agent authentication required.",
         401,
       );
+      // Phase 17 L1a: a host on Relay's domain names the workspace's address; resolved before any route.
+      const proofWorkspace = await workspaceFromProof(env.connect, c);
       // Phase 16 C3a: a Relay session is resolved here, on every request (revoked or expired: signed out).
       const client = {
         ip: typeof c.ip === "string" ? c.ip : null,
@@ -1811,11 +1815,11 @@ async function routeApi(
       const signedIn =
         typeof c.session === "string"
           ? isSupportToken(c.session)
-            ? await resolveSupportSession(env.connect, c.workspace, c.session)
-            : await resolveSession(env.connect, c.workspace, c.session, client)
+            ? await resolveSupportSession(env.connect, proofWorkspace, c.session)
+            : await resolveSession(env.connect, proofWorkspace, c.session, client)
           : null;
       const sessionId = signedIn?.sessionId ?? null;
-      let workspace = c.workspace;
+      let workspace = proofWorkspace;
       const principal = signedIn ? signedIn.principal : (c.principal as string);
       // The paired test workspace (docs/TEST_WORKSPACE_PLAN.md): a teammate may work in their
       // workspace's test pair with the session they already have. The session itself stays bound

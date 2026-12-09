@@ -149,6 +149,13 @@ and the restore is one transaction with triggers off that checks itself (checksu
 A new table is restored by default. If restoring it could sign someone in, revive a key or send or run something twice, it
 goes in `LIVE_ONLY` with its reason (a test fails on a credential-like table outside it). An append-only log that must
 never lose rows goes in `MERGED`. How to restore hosted is `docs/RUNBOOK.md`, and `npm run restore:rehearsal` measures it.
+A workspace is made only by `createWorkspace` (`server/workspaces.ts`; L1a, `docs/LAUNCH_STEP1.md`, migration 0124), through
+`npm run workspace:create` (and from L1b sign-up). It claims the address first and releases it if anything fails, and it
+seeds with no placeholder teammate: the owner joins by invitation. Each workspace is at `<address>.<RELAY_APP_DOMAIN>`. The
+address map lives in the reserved tenant `__addresses__`, read and written only there. The bridge's proof names the address
+(`workspaceClaim`), and the API resolves it with `workspaceFromProof` before any route or sign-in step. A new way in from a
+host resolves it the same way, never by trusting a workspace the browser names. A host without the domain keeps
+`RELAY_WORKSPACE_ID`.
 
 ## Build plan
 

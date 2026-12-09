@@ -129,7 +129,8 @@ export async function assertWithinLimit(db: Sql, w: string, which: Limit) {
 export const TRIAL = { plan: "pro" as PlanId, days: 14 };
 export type PlanChangeKind = "trial_started" | "trial_ended" | "upgraded" | "downgrade_scheduled" | "downgrade_cancelled" | "downgraded";
 const RANK_OF: Record<PlanId, number> = { starter: 0, pro: 1, enterprise: 2 };
-const isPlan = (v: unknown): v is PlanId => PLAN_IDS.includes(v as PlanId);
+/** A plan's id, if Relay has it (L1a: an operator's choice is checked before anything is made). */
+export const isPlan = (v: unknown): v is PlanId => PLAN_IDS.includes(v as PlanId);
 
 async function recordPlanChange(
   db: Sql,
@@ -299,6 +300,16 @@ export async function copyPlanInto(db: Sql, test: string, from: { plan: PlanId; 
     from.plan,
     from.anchor,
   ]);
+}
+/**
+ * Phase 17 L1a: a new workspace's first plan, chosen by the operator who made it (`createWorkspace`).
+ * Refused for a plan Relay doesn't have. Nobody is a teammate yet, so it isn't a plan change.
+ */
+export async function setFirstPlan(db: Sql, w: string, plan: unknown, by: string) {
+  const id = plan ?? "starter";
+  if (!isPlan(id)) throw new DomainError("INVALID_FIELD", `Choose a plan: ${PLAN_IDS.join(", ")}.`, 400, { field: "plan" });
+  await db.query("UPDATE workspace_plans SET plan=$2,updated_by=$3,updated_at=now() WHERE workspace_id=$1", [w, id, by]);
+  return id;
 }
 /** A plan's name, for anything that shows one (the id if it is one Relay no longer has). */
 export const planLabel = (id: string) => PLANS[id as PlanId]?.name ?? id;

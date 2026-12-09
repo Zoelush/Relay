@@ -489,6 +489,16 @@ async function sendLink(db: Sql, w: string, env: AccountsEnvironment, client: Cl
   return { id, link, emailed: !!env.key };
 }
 
+/**
+ * Phase 17 L1a: a new workspace's owner, invited by the operator who made it (nobody is a teammate
+ * there yet, so the invitation is "from" Relay). Accepting it is the same as any invitation's.
+ */
+export async function inviteOwner(db: Sql, w: string, env: AccountsEnvironment, origin: string, owner: { email: unknown; name: string }) {
+  return sendLink(db, w, env, { origin }, { email: normalEmail(owner.email), name: owner.name.trim().slice(0, 80), roleId: "owner", invitedBy: OPERATOR_INVITER });
+}
+/** Who invited a new workspace's owner: no teammate, so the invitation email says Relay. */
+export const OPERATOR_INVITER = "relay-operator";
+
 export async function changeInvitations(db: Sql, w: string, principal: string, env: AccountsEnvironment, client: ClientInfo, p: Record<string, unknown>) {
   const me = await authorize(db, w, principal, "teammates.manage");
   await securityOn(db, w);

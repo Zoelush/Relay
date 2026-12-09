@@ -299,3 +299,28 @@ the same steps are standard:
 - the audit log, which only gains rows.
 
 Files in R2 aren't covered.
+
+## Workspaces and their addresses (L1a)
+
+Not provisioned yet (`docs/LAUNCH_STEP1.md`).
+
+- **Set up:**
+  - A wildcard DNS record and certificate for `*.<Relay's domain>`, routed to the app's host.
+  - `RELAY_APP_DOMAIN=<Relay's domain>` on that host. A host without it serves only its
+    `RELAY_WORKSPACE_ID`, as today.
+  - Keep `app.`, `api.`, `status.`, `ops.` and the other kept names off the wildcard's workspaces:
+    they can never be addresses.
+- **Making a workspace for a customer:**
+
+  ```bash
+  npm run workspace:create -- --address <address> --name '<name>' --owner-email <email> --owner-name '<name>' --website <https://…> --plan starter --as '<your name>'
+  ```
+
+  It needs `RELAY_OPERATOR_DATABASE_URL`, `RELAY_APP_DOMAIN`, `RELAY_IDENTITY_MASTER` and
+  `RELAY_CONNECTOR_KEY`.
+  - The owner's invitation is emailed within a minute (the sweep), works once, and lasts 7 days.
+  - If it expires, invite again from the workspace's Settings › Teammates once someone is in. If
+    nobody is in yet, make the invitation again with the same command and a new address, then tell
+    the customer.
+- **"There's no Relay workspace at this address"** means the address isn't in `workspace_addresses`.
+  Check the spelling in the customer's link. Addresses can't be changed yet.

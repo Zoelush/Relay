@@ -177,7 +177,7 @@ Settled while building O3, as defaults:
   `relay-ops` tenant (request counters plus the sweep's records), the staff-only Operations page at
   `/ops` (objectives and error budgets, signals, alerts), and burn-rate and business alerts emailed to
   on-call.
-- **O3** — done locally (`docs/OBSERVABILITY_STEP3.md`, no migration): base backups and WAL archiving
+- **O3** — merged (#145; `docs/OBSERVABILITY_STEP3.md`, no migration): base backups and WAL archiving
   with the server alone, point-in-time and full restores, and one workspace back (undelete or
   replace) as `relay_restore`, checked before it commits. `npm run restore:rehearsal` was run at full
   size (results in `docs/RUNBOOK.md`), with a small version in `npm run test:postgres`.
