@@ -4,6 +4,7 @@ import { recordAudit } from "./audit";
 import { inviteOwner, type AccountsEnvironment } from "./accounts";
 import { websiteOrigin } from "./channel-settings";
 import { isPlan, setFirstPlan } from "./plans";
+import { addressProblem } from "../lib/workspace-address";
 
 /**
  * Phase 17 L1a (docs/LAUNCH_PLAN.md, decisions 1, 8 and 9; docs/LAUNCH_STEP1.md): making a workspace,
@@ -24,26 +25,11 @@ import { isPlan, setFirstPlan } from "./plans";
  * `createWorkspace` in L1a; the self-serve sign-up (L1b) will call it too.
  */
 export const ADDRESSES = "__addresses__";
+/** Zoe's row id (`DEFAULT_AGENT` in server/ai-agent.ts, not imported: that module pulls in the whole answering path). */
+const DEFAULT_AGENT = "default";
 export const inAddresses = <T>(connect: Connect, work: (db: Sql) => Promise<T>) => tenant(connect, ADDRESSES, work);
 
-/** Names Relay keeps for itself (its own hosts, and words that would mislead a customer). */
-export const RESERVED_ADDRESSES = new Set([
-  "www", "app", "api", "admin", "status", "ops", "help", "docs", "support", "mail", "email", "smtp",
-  "relay", "auth", "login", "signin", "signup", "account", "accounts", "billing", "static", "assets",
-  "cdn", "files", "uploads", "messenger", "portal", "dev", "test", "staging", "demo-relay", "security",
-  "abuse", "postmaster", "root", "system", "internal", "oauth", "webhooks", "developers",
-]);
-
-/** Why an address can't be used, in words for whoever chose it; null when it can. */
-export function addressProblem(value: unknown): string | null {
-  const a = typeof value === "string" ? value.trim().toLowerCase() : "";
-  if (!/^[a-z][a-z0-9-]{1,38}[a-z0-9]$/.test(a) || a.includes("--"))
-    return "Use 3 to 40 lowercase letters, numbers and single hyphens, starting with a letter and not ending with a hyphen.";
-  // (Punycode, "xn--…", is refused above with every double hyphen.)
-  if (RESERVED_ADDRESSES.has(a)) return "That address is kept by Relay. Choose another.";
-  return null;
-}
-
+export { addressProblem, RESERVED_ADDRESSES } from "../lib/workspace-address";
 // An address names the same workspace for good (addresses aren't changed or released once a workspace
 // exists), so a found one is remembered by the process; one not found is asked again next time.
 // Per database (tests and the local relay open several).
@@ -102,6 +88,25 @@ export async function createWorkspace(
   env: CreateWorkspaceEnvironment,
   input: { address: unknown; name: unknown; ownerEmail: unknown; ownerName?: unknown; website?: unknown; plan?: unknown; createdBy: string },
 ): Promise<CreatedWorkspace> {
+  const ownerName = typeof input.ownerName === "string" ? input.ownerName : "";
+  const made = await makeWorkspace(connect, env, { ...input, via: "operator", actorName: `Relay operator: ${input.createdBy.slice(0, 80)}`, by: `operator:${input.createdBy.slice(0, 80)}` }, (db, workspace, origin) =>
+    inviteOwner(db, workspace, env, origin, { email: input.ownerEmail, name: ownerName }),
+  );
+  return { workspace: made.workspace, address: made.address, origin: made.origin, invitation: made.owner };
+}
+
+/**
+ * The one way a workspace is made (L1a's operator command, L1b's sign-up): the address claimed in its
+ * own transaction, then in the new tenant the foundation, the plan, the audit row, the first run due,
+ * Zoe switched off, and `owner` (an invitation, or for sign-up the owner themself). If anything fails
+ * the address is released and nothing is kept.
+ */
+export async function makeWorkspace<T>(
+  connect: Connect,
+  env: CreateWorkspaceEnvironment,
+  input: { address: unknown; name: unknown; website?: unknown; plan?: unknown; createdBy: string; via: "operator" | "signup"; actorName: string; by: string },
+  owner: (db: Sql, workspace: string, origin: string) => Promise<T>,
+): Promise<{ workspace: string; address: string; origin: string; owner: T }> {
   const address = typeof input.address === "string" ? input.address.trim().toLowerCase() : "";
   const problem = addressProblem(address);
   if (problem) throw new DomainError("INVALID_FIELD", problem, 400, { field: "address" });
@@ -112,8 +117,6 @@ export async function createWorkspace(
   if (!isPlan(plan)) throw new DomainError("INVALID_FIELD", "Choose a plan: starter, pro or enterprise.", 400, { field: "plan" });
   assert(input.createdBy.trim(), "INVALID_FIELD", "Say who is making the workspace.");
   assert(env.appDomain, "CONFIGURATION", "Relay's domain for workspace addresses isn't set (RELAY_APP_DOMAIN).", 503);
-  const ownerName = typeof input.ownerName === "string" ? input.ownerName : "";
-
   const workspace = "ws_" + [...crypto.getRandomValues(new Uint8Array(12))].map((b) => "abcdefghijklmnopqrstuvwxyz234567"[b % 32]).join("");
   // The address first, in its own transaction: unique, so a second claim of it fails here.
   const claimed = await inAddresses(connect, async (db) =>
@@ -129,9 +132,9 @@ export async function createWorkspace(
   if (!claimed) throw new DomainError("ADDRESS_TAKEN", "That address is taken. Choose another.", 409, { field: "address" });
   const origin = workspaceOrigin(address, env.appDomain);
   try {
-    const invitation = await tenant(connect, workspace, async (db) => {
-      // The operator, as this transaction's actor: the audit log names them.
-      await db.query("SELECT set_config('relay.actor_name',$1,true), set_config('relay.actor_via','operator',true)", [`Relay operator: ${input.createdBy.slice(0, 80)}`]);
+    const made = await tenant(connect, workspace, async (db) => {
+      // Who is making it, as this transaction's actor: the audit log names them.
+      await db.query("SELECT set_config('relay.actor_name',$1,true), set_config('relay.actor_via',$2,true)", [input.actorName, input.via]);
       await seedFoundation(db, workspace, "invitation", {
         origins,
         master: env.identityMaster,
@@ -140,18 +143,20 @@ export async function createWorkspace(
         placeholderTeammate: false,
         allFeatures: true,
       });
-      await setFirstPlan(db, workspace, plan, `operator:${input.createdBy.slice(0, 80)}`);
-      await recordAudit(db, workspace, "workspace.created", { type: "workspace", id: workspace, name }, { address, plan });
-      return inviteOwner(db, workspace, env, origin, { email: input.ownerEmail, name: ownerName });
+      await setFirstPlan(db, workspace, plan, input.by);
+      // L1b: Zoe starts switched off (turning her on is a step of the checklist), and the first run is due.
+      await db.query("INSERT INTO ai_agents(workspace_id,id,name,enabled) VALUES($1,$2,'Zoe',false) ON CONFLICT DO NOTHING", [workspace, DEFAULT_AGENT]);
+      await db.query("INSERT INTO workspace_onboarding(workspace_id) VALUES($1)", [workspace]);
+      await recordAudit(db, workspace, "workspace.created", { type: "workspace", id: workspace, name }, { address, plan, via: input.via });
+      return owner(db, workspace, origin);
     });
-    return { workspace, address, origin, invitation };
+    return { workspace, address, origin, owner: made };
   } catch (e) {
     // Nothing of the workspace was committed: its address is free again.
     await inAddresses(connect, (db) => db.query("DELETE FROM workspace_addresses WHERE workspace_id=$1 AND address=$2 AND target=$3", [ADDRESSES, address, workspace])).catch(() => {});
     throw e;
   }
 }
-
 /** Give an existing workspace (one made before L1a, such as the local demo) its address. */
 export async function assignAddress(connect: Connect, workspace: string, address: string, by: string) {
   await inAddresses(connect, (db) =>

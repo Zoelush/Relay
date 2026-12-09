@@ -37,6 +37,7 @@ import {
 import "../../agent/inbox.css";
 import { useAgentTheme } from "../../agent/theme";
 import { AccountMenu } from "../../agent/account-menu";
+import { FirstRun, GetSetUp, SetupBanner, useOnboarding, type Onboarding } from "../../agent/onboarding";
 import { api, InboxError } from "../../agent/api";
 import { InboxViews, type ViewCount } from "../../agent/views";
 import { activeTags, Timeline, type Directory } from "../../agent/timeline";
@@ -289,6 +290,14 @@ export default function PostgresInbox({
   hosting?: { email?: string; signOutHref?: string };
 }) {
   const [snapshot, setSnapshot] = useState<Snapshot>();
+  // Phase 17 L1b: the first run and "Get set up" (docs/LAUNCH_STEP2.md).
+  const onboarding = useOnboarding(!!snapshot);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const reloadOnboarding = onboarding.reload;
+  const openSetup = useCallback(() => {
+    setSetupOpen(true);
+    void reloadOnboarding();
+  }, [reloadOnboarding]);
   const [selected, setSelected] = useState("");
   const [parts, setParts] = useState<Part[]>([]);
   // Phase 12 E3: where a reply goes, on a conversation that isn't on the messenger.
@@ -1751,6 +1760,7 @@ export default function PostgresInbox({
                   ? () => setArea("settings", "profile")
                   : undefined
               }
+              onSetup={onboarding.data?.steps.length ? openSetup : undefined}
             />
           ) : (
             <div className="pg-nav-foot" title="Authenticated inbox">
@@ -1760,6 +1770,21 @@ export default function PostgresInbox({
           )
         }
       />
+      {/* Phase 17 L1b: the first run (over everything until answered), then "Get set up". */}
+      {onboarding.data?.firstRun && !snapshot?.account?.readOnly && (
+        <FirstRun
+          value={onboarding.data.firstRun}
+          onDone={(o, name) => {
+            onboarding.setData(o);
+            setSnapshot((s) => (s && s.account ? { ...s, account: { ...s.account, workspace: { ...s.account.workspace, name } } } : s));
+            if (o.steps.length) setSetupOpen(true);
+          }}
+        />
+      )}
+      {area === "inbox" && onboarding.data?.banner && !onboarding.data.firstRun && !setupOpen && (
+        <SetupBanner data={onboarding.data} onOpen={openSetup} onHide={() => void api<Onboarding>("checklist", { dismissed: true }).then(onboarding.setData)} />
+      )}
+      {setupOpen && onboarding.data && <GetSetUp data={onboarding.data} onClose={() => setSetupOpen(false)} onChange={onboarding.setData} />}
       {/* Phase 16 C7b: Relay support's session is read-only, and says so. */}
       {snapshot?.account?.readOnly && (
         <p role="status" className="pg-support-banner">

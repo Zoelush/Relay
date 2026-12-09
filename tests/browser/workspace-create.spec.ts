@@ -6,7 +6,8 @@ import { createWorkspace } from "../../server/workspaces";
  * Phase 17 L1a (docs/LAUNCH_STEP1.md), end to end. A Relay operator makes Acme's workspace at
  * acme.relay.localhost (`createWorkspace`, as `npm run workspace:create` does); the sweep emails the
  * owner an invitation; the owner opens it at Acme's own address, chooses a password and lands in
- * Acme's inbox as its only teammate, on Acme's name, with nothing of the demo workspace in it.
+ * Acme's inbox as its only teammate, on Acme's name, with nothing of the demo workspace in it (after
+ * L1b's first run).
  * Failure path: the same link opened at another workspace's address is refused, and an address
  * nobody has says there's no workspace there.
  */
@@ -50,6 +51,11 @@ test("made by an operator, Acme's owner accepts at acme.relay.localhost and land
   await join.getByRole("button", { name: "Join and sign in" }).click();
   await expect(owner.getByRole("button", { name: /^Account: Ada Owner/ })).toBeVisible({ timeout: 15000 });
   expect(new URL(owner.url()).host).toBe("acme.relay.localhost:9271");
+  // L1b: the first run, over the new workspace, then "Get set up".
+  const first = owner.getByRole("dialog", { name: "Welcome to Relay" });
+  await expect(first.getByLabel("What should we call your workspace?")).toHaveValue("Acme Support");
+  await first.getByRole("button", { name: "Continue" }).click();
+  await owner.getByRole("dialog", { name: "Get set up" }).getByRole("button", { name: "Close" }).click();
   // Acme's, and only Acme's: none of the demo workspace's conversations.
   await owner.getByRole("button", { name: /^Account: Ada Owner/ }).click();
   await expect(owner.getByRole("dialog")).toContainText("Acme Support");

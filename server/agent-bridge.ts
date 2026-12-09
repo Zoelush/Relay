@@ -9,12 +9,16 @@ export interface AgentBridgeConfig {
   RELAY_BRIDGE_SECRET?: string;
   /** Phase 17 L1a: Relay's domain for workspace addresses (`<address>.<domain>`, with a port locally). */
   RELAY_APP_DOMAIN?: string;
+  /** Phase 17 L1b: "on" serves self-serve sign-up (`/signup` on the domain, its link at the address). */
+  RELAY_SIGNUP?: string;
 }
 /**
  * Phase 17 L1a: which workspace a request is for, as the proof states it. A host on Relay's domain
  * names its address (the API looks it up); otherwise the one workspace this host is configured
  * with. Null when neither applies: the request is refused as unconfigured.
  */
+/** Phase 17 L1b: sign-up's steps through the auth bridge (`/auth/<action>`), each answered by `/v1/signup/<action>`. */
+export const SIGNUP_ACTIONS = ["signup-info", "signup-check", "signup-request", "signup-read", "signup-complete"];
 export function workspaceClaim(config: AgentBridgeConfig, url: URL): { address: string } | { workspace: string } | null {
   const domain = config.RELAY_APP_DOMAIN?.toLowerCase();
   if (domain && url.host.toLowerCase().endsWith("." + domain)) {
@@ -111,6 +115,7 @@ const routes = {
     "seats",
     "health-check",
     "plan",
+    "onboarding",
     "workspaces",
     "test-deliveries",
     "promotable",
@@ -166,6 +171,8 @@ const routes = {
     "promote",
     "promotions",
     "plan",
+    "first-run",
+    "checklist",
     "workspaces",
     "views",
     "drafts",
@@ -486,10 +493,20 @@ export async function bridgeAuthRequest(request: Request, config: AgentBridgeCon
   try {
     const url = new URL(request.url);
     const action = url.pathname.replace(/^\/auth\//, "");
-    assert(request.method === "POST" && ["signin", "accept", "signout", "invitation", "two-factor", "two-factor-setup", "sso-info"].includes(action), "NOT_FOUND", "Endpoint unavailable.", 404);
+    // Phase 17 L1b: sign-up's steps. The form's on Relay's own domain; its link opens at the new address.
+    const signup = SIGNUP_ACTIONS.includes(action);
+    const domain = config.RELAY_APP_DOMAIN?.toLowerCase();
+    assert(request.method === "POST" && (signup || ["signin", "accept", "signout", "invitation", "two-factor", "two-factor-setup", "sso-info"].includes(action)), "NOT_FOUND", "Endpoint unavailable.", 404);
+    if (signup)
+      assert(
+        config.RELAY_SIGNUP === "on" && !!domain && (["signup-read", "signup-complete"].includes(action) ? url.host.toLowerCase().endsWith("." + domain) : url.host.toLowerCase() === domain),
+        "NOT_FOUND",
+        "Endpoint unavailable.",
+        404,
+      );
     assert(request.headers.get("origin") === url.origin && !["cross-site", "none"].includes(request.headers.get("sec-fetch-site") ?? ""), "ORIGIN_NOT_ALLOWED", "This request is not allowed.", 403);
     const claim = workspaceClaim(config, url);
-    assert(claim && config.RELAY_API_ORIGIN && (config.RELAY_BRIDGE_SECRET?.length ?? 0) >= 32, "CONFIGURATION", "Sign-in is not configured.", 503);
+    assert((claim || signup) && config.RELAY_API_ORIGIN && (config.RELAY_BRIDGE_SECRET?.length ?? 0) >= 32, "CONFIGURATION", "Sign-in is not configured.", 503);
     const text = await request.text();
     assert(text.length <= 4000, "BODY_TOO_LARGE", "Request is too large.", 413);
     let body: Record<string, unknown> = {};
@@ -504,12 +521,12 @@ export async function bridgeAuthRequest(request: Request, config: AgentBridgeCon
     const proof = await new SignJWT({ ...workspaceClaim(config, url), action, digest: await digest(body), ip: client.ip, ua: client.ua, origin: url.origin })
       .setProtectedHeader({ alg: "HS256" })
       .setIssuer("relay-sites")
-      .setAudience("relay-auth")
+      .setAudience(signup ? "relay-signup" : "relay-auth")
       .setIssuedAt()
       .setExpirationTime("30s")
       .sign(new TextEncoder().encode(config.RELAY_BRIDGE_SECRET!));
     const target = new URL(config.RELAY_API_ORIGIN!);
-    target.pathname = "/v1/auth/" + action;
+    target.pathname = (signup ? "/v1/signup/" : "/v1/auth/") + action;
     const upstream = await send(
       new Request(target, { method: "POST", redirect: "error", signal: AbortSignal.timeout(15000), headers: { authorization: "Bearer " + proof, "content-type": "application/json" }, body: JSON.stringify(body) }),
     );

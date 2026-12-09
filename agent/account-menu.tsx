@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   Building2,
   Check,
+  ListChecks,
   LogOut,
   Monitor,
   Moon,
@@ -22,7 +23,7 @@ import type { ThemeChoice } from "./theme";
  * and the switches are not shown.
  * TODO(phase 16): editing your profile, and workspace settings, with teammate administration.
  * Phase 17 L1a makes workspaces (`npm run workspace:create`, `server/workspaces.ts`).
- * TODO(phase 17 L1b): self-serve sign-up, the first run and the "Get set up" checklist, reached from here.
+ * Phase 17 L1b: "Get set up" (`agent/onboarding.tsx`) is reached from here, for teammates with steps they may do.
  */
 /** The paired test workspace: this workspace, its pair, and which of the two you are in. */
 type Pair = {
@@ -71,12 +72,15 @@ export function AccountMenu({
   theme,
   onTheme,
   onProfile,
+  onSetup,
 }: {
   account: Account;
   theme: ThemeChoice;
   onTheme: (choice: ThemeChoice) => void;
   /** Opens Settings › Your profile; without Settings, the read-only profile dialog opens. */
   onProfile?: () => void;
+  /** Phase 17 L1b: opens "Get set up", for a teammate with steps they may do. */
+  onSetup?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [profile, setProfile] = useState(false);
@@ -269,6 +273,19 @@ export function AccountMenu({
               <UserRound size={16} aria-hidden="true" />
               <span>Your profile</span>
             </button>
+            {onSetup && (
+              <button
+                type="button"
+                className="pg-account-item"
+                onClick={() => {
+                  close(false);
+                  onSetup();
+                }}
+              >
+                <ListChecks size={16} aria-hidden="true" />
+                <span>Get set up</span>
+              </button>
+            )}
           </section>
           <section className="pg-account-section" aria-label="Theme">
             <h3>Theme</h3>

@@ -324,3 +324,23 @@ Not provisioned yet (`docs/LAUNCH_STEP1.md`).
     the customer.
 - **"There's no Relay workspace at this address"** means the address isn't in `workspace_addresses`.
   Check the spelling in the customer's link. Addresses can't be changed yet.
+
+## Self-serve sign-up (L1b)
+
+Off until turned on (`docs/LAUNCH_STEP2.md`).
+
+- **To turn it on,** set these on the app's Worker:
+  - `RELAY_SIGNUP=on`;
+  - `RELAY_TURNSTILE_SITE_KEY` and `RELAY_TURNSTILE_SECRET` (a Turnstile widget for Relay's domain);
+  - `RELAY_APP_DOMAIN`.
+
+  Set `RELAY_SIGNUP=on` and `RELAY_APP_DOMAIN` on the host too. Without the keys or the domain,
+  sign-up stays off. The hosted `/signup` page's Content-Security-Policy must allow
+  `https://challenges.cloudflare.com` in `script-src` and `frame-src`.
+- **The daily cap** is 200 new workspaces in 24 hours, or `RELAY_SIGNUP_DAILY_CAP`. When it turns
+  people away, `/ops` opens "Sign-up has reached its daily cap" and emails on-call.
+  - If it's real demand, raise the cap.
+  - If it isn't, look at the `signup_requests` rows (tenant `__signups__`) by `ip_hash` and the
+    email domains, then lower the cap or turn sign-up off.
+- **To turn it off,** remove `RELAY_SIGNUP` from both Workers. Links already sent stop working.
+  Workspaces already made are unaffected.

@@ -95,11 +95,49 @@ Taken as defaults for L1a, not asked:
 - **Addresses can't be changed or released** once a workspace exists. That's what lets lookups be
   remembered. Changing one would need a redirect, and is left until asked.
 
+## L1b decisions (asked, 9 December 2026)
+
+10. **The customer chooses their address** at sign-up. The form suggests one from the company name and
+    checks it's free as they type. It uses the same rules and kept names as the operator command.
+11. **Cloudflare Turnstile guards the sign-up form.** It's checked on the server before any email is
+    sent. Tests and the local relay use a stand-in. Deployed, it needs a site key and a secret.
+12. **Rate limits are moderate:**
+    - per IP address, 5 verification emails an hour;
+    - per email address, 3 a day;
+    - across Relay, 200 new workspaces a day. After that, sign-up says to try tomorrow, and `/ops`
+      gets an alert.
+13. **The checklist shows to those who can act.** A step shows only to teammates with its permission;
+    someone with none of them never sees the checklist. Dismissing it hides it for that person only.
+
+Taken as defaults for L1b, not asked:
+- **Where sign-up lives.** It's at `/signup` on Relay's own domain (`RELAY_APP_DOMAIN`, locally
+  `relay.localhost`), and only when `RELAY_SIGNUP=on`. Otherwise the page and its API answer 404.
+- **The form asks** for the email, the company name and the address. The password is chosen only after
+  the link is opened, so nothing secret is kept for an unverified email.
+- **The link** works once, for 24 hours, and opens at the new workspace's own address, so the session
+  cookie (host-only) lands where the workspace lives. The address is held for that day once the form
+  is sent: nobody else can sign up for it. If an operator takes it meanwhile, the link says to start
+  again. Requests are pruned by the sweep two days after they're made.
+- **The new workspace** is made by `createWorkspace`, the one way workspaces are made, and starts the
+  C10b trial (a fortnight of Pro). The owner is created signed in at the new address, with no
+  invitation, since the email is already verified.
+- **The "messenger installed" step** ticks when the messenger first boots from one of the brand's
+  allowed websites. Settings' preview doesn't count.
+- **Zoe starts switched off** in any workspace `makeWorkspace` makes (L1a's operator command too), so
+  turning her on is a real step.
+- **The first run is a dialog over the app, and "Get set up" a panel**, rather than new areas of the
+  inbox. The panel opens from a banner above the inbox and from the account menu.
+- **Workspaces made before L1b have no first run and no banner.** Their teammates can still open the
+  checklist from the account menu.
+
 ## Progress
 
 - **L1a**: done locally (`docs/LAUNCH_STEP1.md`, migration 0124). Workspace addresses are resolved by
   the API from the host's signed proof, with single-workspace hosts unchanged. `npm run
   workspace:create` makes a workspace (no placeholder teammate, audited as the operator's) and emails
   its owner an invitation to its address. The sweeps now find new workspaces.
-- **L1b**: not started.
+- **L1b**: done locally (`docs/LAUNCH_STEP2.md`, migration 0125). Self-serve sign-up (off unless
+  `RELAY_SIGNUP=on`, with Turnstile and the rate limits) emails a link to the new address, where the
+  owner chooses a password and lands signed in on the trial. The first run asks for the name and
+  website, then "Get set up" ticks its five steps from records, for those who can act.
 - **L2**, **L3**, **L4**: not started.

@@ -1,4 +1,5 @@
 import { addressedSince } from "../server/workspaces";
+import { pruneSignups, SIGNUP_LIMITS, SIGNUPS, turnstile } from "../server/signup";
 import { logSpan, setSpanSink } from "../server/trace";
 import {
   rebuildViews,
@@ -149,6 +150,12 @@ import { reevaluateJob, syncSla } from "../server/sla";
 import { drainAll } from "../server/routing";
 import { CoalescedPublisher } from "../server/publication";
 
+/** Phase 17 L1b: sign-up's settings, or undefined while it's off (or can't be on safely). */
+function signupOf(env: Env) {
+  if (env.RELAY_SIGNUP !== "on" || !env.RELAY_TURNSTILE_SITE_KEY || !env.RELAY_TURNSTILE_SECRET || !env.RELAY_APP_DOMAIN) return undefined;
+  const cap = Number(env.RELAY_SIGNUP_DAILY_CAP);
+  return { enabled: true, humanCheck: turnstile(env.RELAY_TURNSTILE_SITE_KEY, env.RELAY_TURNSTILE_SECRET), appDomain: env.RELAY_APP_DOMAIN, dailyCap: Number.isInteger(cap) && cap > 0 ? cap : SIGNUP_LIMITS.dailyCap };
+}
 interface Env extends Partial<StorageEnv> {
   HYPERDRIVE: Hyperdrive;
   /** Phase 14 R1: the analytical store, its own database (reporting is off without it). */
@@ -179,6 +186,14 @@ interface Env extends Partial<StorageEnv> {
   BRIDGE_SECRET: string;
   /** Phase 17 O2: where operations alerts are emailed (Relay's on-call address). */
   RELAY_ONCALL_EMAIL?: string;
+  /** Phase 17 L1b: "on" opens self-serve sign-up, and only with Turnstile's keys (no bot check, no sign-up). */
+  RELAY_SIGNUP?: string;
+  RELAY_TURNSTILE_SITE_KEY?: string;
+  RELAY_TURNSTILE_SECRET?: string;
+  /** Overrides SIGNUP_LIMITS.dailyCap (server/signup.ts). */
+  RELAY_SIGNUP_DAILY_CAP?: string;
+  /** Phase 17 L1a: Relay's domain for workspace addresses. */
+  RELAY_APP_DOMAIN?: string;
   RELAY_ENABLED?: string;
   /** Phase 17 S3b: overrides LIVE_CUSTOMER_CAP (server/realtime.ts) for this deployment. */
   RELAY_LIVE_CUSTOMER_CAP?: string;
@@ -343,7 +358,9 @@ function environment(env: Env, ctx?: ExecutionContext): ApiEnvironment {
           }
         : undefined,
     // Phase 17 O2: operations alerts' on-call address; the request counters are written after the response.
-    ops: { oncall: env.RELAY_ONCALL_EMAIL },
+    ops: { oncall: env.RELAY_ONCALL_EMAIL, signupCap: signupOf(env)?.dailyCap },
+    // Phase 17 L1b: self-serve sign-up, only when turned on with Turnstile's keys and Relay's domain.
+    signup: signupOf(env),
     waitUntil: ctx ? (work) => ctx.waitUntil(work) : undefined,
     // Procedures (phase 09 D2) call connectors from the reply job.
     ai: (() => {
@@ -927,6 +944,14 @@ const relayWorker = {
       (async () => {
         // Phase 17 L1a: a workspace made by the operator command has had no request yet, so isn't
         // registered: the last day's new addresses are, before the registry is read.
+        // Phase 17 L1b: sign-up's verification emails still waiting, and requests past their two days.
+        if (signupOf(env)) {
+          const connect = hyperdriveConnection(env.HYPERDRIVE);
+          await pruneSignups(connect);
+          await dispatchJobs(connect, SIGNUPS, async (m) => {
+            await sendWork(env, m);
+          });
+        }
         for (const w of await addressedSince(hyperdriveConnection(env.HYPERDRIVE), new Date(Date.now() - 86_400_000))) {
           const key = "workspace:" + w;
           if (!(await env.WORKSPACE_REGISTRY.get(key))) await env.WORKSPACE_REGISTRY.put(key, "active");

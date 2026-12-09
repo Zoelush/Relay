@@ -1,5 +1,6 @@
 import { tenant, type Connect, type Sql } from "./db";
 import { enqueueJob } from "./jobs";
+import { cappedSince } from "./signup";
 import { BUCKETS, emptyWindows, evaluate, OBJECTIVES, WINDOWS, type Counts, type Firing, type Signal, type Usual, type Windowed } from "./ops-rules";
 
 /**
@@ -25,6 +26,8 @@ export type OpsEnvironment = {
   minimumVolume?: number;
   /** How often this process writes its request counters (a minute unless a test asks). */
   flushEveryMs?: number;
+  /** Phase 17 L1b: sign-up's daily cap while sign-up is on; the check alerts when it turns people away. */
+  signupCap?: number;
 };
 const MINUTES_KEPT_DAYS = 14;
 const HOURS_KEPT_DAYS = 400;
@@ -283,6 +286,8 @@ export type CheckResult = { checked: boolean; opened: string[]; resolved: string
 export async function checkOperations(connect: Connect, env: OpsEnvironment = {}, options: { now?: number; everyMs?: number } = {}): Promise<CheckResult> {
   const now = options.now ?? Date.now();
   await ensureOpsTenant(connect);
+  // Phase 17 L1b: read in the sign-up tenant's own transaction, never alongside the operations tenant.
+  const signupsCapped = env.signupCap ? { refused: await cappedSince(connect, new Date(now - 3_600_000)), cap: env.signupCap } : undefined;
   return inOps(connect, async (db) => {
     if (!(await claim(db, "check", options.everyMs ?? 55_000, now))) return { checked: false, opened: [], resolved: [], firing: [] };
     // The last two hours, rolled up again from their minutes (the current one is still filling).
@@ -300,7 +305,7 @@ export async function checkOperations(connect: Connect, env: OpsEnvironment = {}
     await db.query(`DELETE FROM ops_logins WHERE workspace_id=$1 AND expires_at<$2`, [OPS_TENANT, new Date(now - 86_400_000).toISOString()]);
 
     const { service, workspaces } = await readWindows(db, now);
-    const firing = evaluate({ service, workspaces, usual: await readUsual(db, now), minimumVolume: env.minimumVolume });
+    const firing = evaluate({ service, workspaces, usual: await readUsual(db, now), minimumVolume: env.minimumVolume, signupsCapped });
     const open = (
       await db.query<{ id: string; rule: string; subject: string; normal_checks: number }>(
         "SELECT id,rule,subject,normal_checks FROM ops_alerts WHERE workspace_id=$1 AND resolved_at IS NULL",
