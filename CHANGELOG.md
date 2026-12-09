@@ -13,6 +13,23 @@
   - Inviting teammates stays available when the open invitations can't be read.
 - **Details:** `docs/LAUNCH_STEP4.md`.
 
+## Unreleased: Rounded inbox panels, a conversation list you can resize, and glass buttons
+
+- **The inbox's panels are rounded cards,** like Intercom's: the views menu, the list, the
+  conversation and its details float side by side with a small gap between them.
+
+- **Drag the edge between the conversation list and the conversation** to make the list wider or
+  narrower. Drag it past its narrowest and the list folds away, leaving the whole width to the
+  conversation. Drag it back out to bring it back. It works from the keyboard too: arrows resize,
+  Enter folds and unfolds. Double-click the edge to put it back. The width is remembered in this browser.
+- **The conversation always keeps room to be read.** When the details panel opens or the window is
+  narrower, a wide list gives way, and comes back when there's room.
+- **Glass buttons:** the list's Workload, Next conversation, status and sort buttons, the
+  conversation's Assign and Close, the composer's chosen mode and Send have a frosted look.
+- **Fixed:** in a narrow list, the "Zoe · waiting on customer" label no longer pushes the cards
+  sideways.
+- **Details:** `docs/AGENT_APP_SHELL.md`.
+
 ## Unreleased: Every screen says what goes there
 
 - **A new workspace's screens say what goes there,** not just nothing. The inbox, Zoe, Knowledge,

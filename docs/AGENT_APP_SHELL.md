@@ -47,6 +47,20 @@ Intercom was looked at read-only: menus were hovered and read, and nothing was c
 - **Below it:** Workload and Next conversation, when routing is on.
 - **Top bar:** removed. What it held now sits here.
 
+**The conversation list's edge** (`agent/resize.tsx`, `ListResizer`; added 9 December 2026, after Intercom's panels) sits between the list and the conversation.
+- **Dragging** makes the list wider or narrower, between 260 and 640 pixels. A thin accent line and a frosted grip show under the pointer.
+- **Folding:** dragged about 100 pixels past the narrowest width, the list folds away and the conversation takes its room. A grip stays on the edge. Dragging it back out brings the list back at the width it had.
+- **Keyboard:** the edge is a focusable separator. The arrows resize (Shift for steps of 64), Home and End go to the limits, and Enter folds or unfolds. ArrowLeft at the narrowest folds; ArrowRight unfolds.
+- **Double-click** puts it back as it was at first (340 pixels, unfolded).
+- **The conversation keeps 440 pixels.** When the details panel opens or the window narrows, a wide list gives way for the time being. The chosen width is kept and comes back when there's room. A drag can't take that room either.
+- **Remembered** in this browser (`relay.agent.listWidth`, `relay.agent.listFolded`). With storage blocked it works for the visit.
+- **Below 851 pixels** the list keeps its fixed narrow widths and the edge is hidden.
+- **Glass buttons:** the list header's pills (Workload, Next conversation, status, sort), the conversation's Assign and Close, and the composer's chosen mode are frosted, with a lit top edge. Send keeps its colour with a sheen. The colours are the `--pg-glass-*` tokens in `agent/inbox.css`.
+
+**The inbox's panels are rounded cards** (`.pg-inbox-panels` in `agent/inbox.css`), after Intercom. The views menu, the list, the conversation and its details each float on the page with a hairline and a soft shadow, 8 pixels apart (6 below 851 pixels).
+- The list's edge stands in the middle of its gap. A hidden menu or a folded list leaves no gap behind.
+- Nothing is clipped to a card's corners, so menus can open past its edge. The conversation's header is compact, and the composer's modes wrap rather than being cut off when it's narrow.
+
 **Team inboxes** are built-in views named `team:<team id>`, created by the idempotent initialize action (`seedTeamInboxes` in `server/inbox-views.ts`).
 - **One per team you're on**, listing that team's conversations. The status picker narrows them, as elsewhere.
 - **Kept in step:**
@@ -92,6 +106,12 @@ None. Team inboxes use the existing `inbox_views.builtin` column and its unique 
   - hiding, peeking from "Show menu" and from the edge, the choice surviving a reload
   - the Knowledge menu
 - **Failure path:** with browser storage blocked, hiding and pinning work for the visit, a reload starts fresh, and no errors are thrown.
+
+**`tests/list-resize.test.ts`:** the width's limits, and the conversation's room.
+
+**`tests/browser/list-resize.spec.ts`** (ports 9290/9291):
+- **Happy path:** dragging wider (kept after a reload), narrower to the limit, folding and its reload, dragging back out, the keyboard, and double-click to reset.
+- **Failure path:** a wide list gives way to the details panel and a narrower window, and comes back in a wider one. A drag can't squeeze the conversation. With storage blocked it still works for the visit and starts fresh, with no errors.
 
 **Updated browser specs:**
 - `inbox-views.spec.ts`: "Your inbox"
