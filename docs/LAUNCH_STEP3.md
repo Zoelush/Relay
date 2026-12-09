@@ -67,8 +67,8 @@ One component, `EmptyState`, in three kinds (decision 15):
 | Notifications | "No notifications" (compact) | | compact, in the panel |
 | Live dashboard | "Nobody is waiting" and the cards' own notes, marked `new` | | whole page |
 | Reports | each chart's own note, marked `new` | | each chart's own "Try again", marked `failed` |
-| Outbound | "No outbound messages yet", with "New message" | by type or view, with "Show all content types" | whole list |
-| Workflows | "No workflows yet", with "New workflow" | search and filter, cleared together | whole list |
+| Outbound | "No outbound messages yet" (its "New message" is the header's, L2b) | by type or view, with "Show all content types" | whole list |
+| Workflows | "No workflows yet" (its "New workflow" is the header's, L2b) | search and filter, cleared together | whole list |
 | Run log | "No runs yet" | "No runs match" (Clear filters) | whole list |
 | People and Companies | "No people yet" / "No companies yet", with "Install the messenger" for managers | "Nobody matches these rules" (Undo rule changes) | whole page |
 | Knowledge | "Nothing in Knowledge yet", with "New article" for those who manage it | "No items match" (Clear search) | whole page |

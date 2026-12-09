@@ -1,3 +1,5 @@
+import { EmptyState } from "./empty";
+import { MessageSquareText, ClipboardCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { Card, Field, Frame, message, type MenuState, type Page } from "./settings-ui";
@@ -50,7 +52,18 @@ export function SmsPage({ menu, page }: { menu: MenuState; page: Page }) {
     }
   };
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}
@@ -160,7 +173,9 @@ function NumbersCard({ data, onChange }: { data: Data; onChange: Change }) {
           ))}
         </ul>
       ) : (
-        <p className="pg-muted">No numbers yet.</p>
+        <EmptyState compact icon={MessageSquareText} title="No numbers yet">
+          Add a number from your Twilio account below. Customers text it, and each text becomes a conversation.
+        </EmptyState>
       )}
       <form
         className="pg-settings-row"
@@ -266,7 +281,9 @@ function ConsentCard({ data, onChange }: { data: Data; onChange: Change }) {
           ))}
         </ul>
       ) : (
-        <p className="pg-muted">No consent recorded yet.</p>
+        <EmptyState compact icon={ClipboardCheck} title="No consent recorded yet">
+          Each time someone agrees to texts, or replies STOP or START, it&apos;s recorded here.
+        </EmptyState>
       )}
     </Card>
   );

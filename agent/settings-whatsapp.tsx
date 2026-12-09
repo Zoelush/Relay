@@ -1,3 +1,5 @@
+import { EmptyState } from "./empty";
+import { ClipboardCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { Card, Field, Frame, message, type MenuState, type Page } from "./settings-ui";
@@ -59,7 +61,18 @@ export function WhatsAppPage({ menu, page }: { menu: MenuState; page: Page }) {
     }
   };
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}
@@ -318,7 +331,9 @@ function OptInsCard({ optIns, onChange }: { optIns: Data["optIns"]; onChange: Ch
           ))}
         </ul>
       ) : (
-        <p className="pg-muted">No one has opted in yet.</p>
+        <EmptyState compact icon={ClipboardCheck} title="No one has opted in yet">
+          Each customer who agrees to WhatsApp messages is recorded here, with when and how.
+        </EmptyState>
       )}
     </Card>
   );

@@ -1,3 +1,5 @@
+import { EmptyState } from "./empty";
+import { AtSign } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { Card, Frame, message, type MenuState, type Page } from "./settings-ui";
@@ -87,7 +89,18 @@ export function SsoPage({ menu, page }: { menu: MenuState; page: Page }) {
   const saml = form.protocol === "saml";
   const verified = data?.domains.some((d) => d.verified) ?? false;
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}
@@ -259,7 +272,9 @@ export function SsoPage({ menu, page }: { menu: MenuState; page: Page }) {
                 ))}
               </ul>
             ) : (
-              <p className="pg-muted">No domains yet.</p>
+              <EmptyState compact icon={AtSign} title="No domains yet">
+                Only addresses at a domain you&apos;ve verified sign in with single sign-on. Add your company&apos;s below.
+              </EmptyState>
             )}
             <form
               className="pg-invite-form"

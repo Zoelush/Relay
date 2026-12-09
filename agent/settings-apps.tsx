@@ -1,3 +1,5 @@
+import { EmptyState } from "./empty";
+import { AppWindow, Code2, LayoutGrid } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { Card, Frame, message, type MenuState, type Page } from "./settings-ui";
@@ -114,7 +116,18 @@ export function AppsPage({ menu, page }: { menu: MenuState; page: Page }) {
     }
   };
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}
@@ -214,7 +227,9 @@ export function AppsPage({ menu, page }: { menu: MenuState; page: Page }) {
                 </tbody>
               </table>
             ) : (
-              <p className="pg-muted">No apps are installed.</p>
+              <EmptyState compact icon={AppWindow} title="No apps installed">
+                Apps someone here allows in appear here, with what each may do. Reviewed apps are in Settings › App directory.
+              </EmptyState>
             )}
           </Card>
           {configuring && (
@@ -288,7 +303,9 @@ export function AppsPage({ menu, page }: { menu: MenuState; page: Page }) {
                 ))}
               </ul>
             ) : (
-              <p className="pg-muted">No apps yet.</p>
+              <EmptyState compact icon={Code2} title="You haven't registered an app">
+                Register one below to use Relay&apos;s API with OAuth, or to show a Canvas in the inbox.
+              </EmptyState>
             )}
           </Card>
           <NewApp onCreate={(p) => act({ action: "create", ...p }, "The app couldn't be registered.")} />
@@ -534,22 +551,39 @@ type Listed = {
 export function DirectoryPage({ menu, page }: { menu: MenuState; page: Page }) {
   const [apps, setApps] = useState<Listed[] | null>(null);
   const [error, setError] = useState("");
+  // Try again (L2b) loads the page again.
+  const [round, setRound] = useState(0);
   useEffect(() => {
     api<{ apps: Listed[] }>("app-directory")
       .then((r) => setApps(r.apps))
       .catch((e) => setError(message(e, "The directory couldn't be loaded.")));
-  }, []);
+  }, [round]);
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!apps,
+        retry: () => {
+          setError("");
+          setRound((r) => r + 1);
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}
         </p>
       )}
       {apps && !apps.length && (
-        <Card title="No apps yet" description="Apps appear here once Relay has reviewed them.">
-          <p className="pg-muted">Apps you build yourself are in Settings › Apps, where you can submit one for review.</p>
-        </Card>
+        <EmptyState
+          icon={LayoutGrid}
+          title="No apps in the directory yet"
+          action={{ label: "Open Settings › Apps", href: "#settings/apps" }}
+        >
+          Apps appear here once Relay has reviewed them. Apps you build yourself are in Settings › Apps, where you can submit one for review.
+        </EmptyState>
       )}
       {apps && apps.length > 0 && (
         <ul className="pg-directory" aria-label="App directory">

@@ -113,6 +113,7 @@ import { CustomObjectsPage } from "./settings-objects";
 import { RolesPage, TeammatesPage } from "./settings-people";
 import { BrandsPage, MessengerPage, PortalPage } from "./settings-channels";
 import type { Directory } from "./timeline";
+import { LoadFailed } from "./empty";
 import type { ThemeChoice } from "./theme";
 import {
   askDesktopPermission,
@@ -691,11 +692,12 @@ export function Settings({
   const [messengerBrand, setMessengerBrand] = useState("default");
   const [allowed, setAllowed] = useState<string[] | null>(null);
   const [error, setError] = useState("");
+  const [round, setRound] = useState(0);
   useEffect(() => {
     api<{ pages: string[] }>("settings?section=overview")
       .then((r) => setAllowed(r.pages))
       .catch((e) => setError(message(e, "Settings could not be loaded.")));
-  }, []);
+  }, [round]);
   const visible = PAGES.filter((p) => allowed?.includes(p.id));
   const current = visible.find((p) => p.id === page);
   // Which menu groups are open or closed by choice (kept in this browser); the rest follow the page shown.
@@ -780,17 +782,23 @@ export function Settings({
           </nav>
         </SideMenu>
         <div className="pg-area-main">
-          {error && (
-            <div className="pg-error" role="alert">
-              {error}
-            </div>
-          )}
           {!current ? (
             <SettingsHome
               menu={menu}
               pages={visible}
               ready={!!allowed}
               onOpen={open}
+              failed={
+                error && !allowed
+                  ? {
+                      error,
+                      retry: () => {
+                        setError("");
+                        setRound((r) => r + 1);
+                      },
+                    }
+                  : null
+              }
             />
           ) : current.id === "profile" ? (
             <ProfilePage menu={menu} page={current} onSaved={onProfile} />
@@ -942,11 +950,14 @@ function SettingsHome({
   pages,
   ready,
   onOpen,
+  failed,
 }: {
   menu: MenuState;
   pages: Page[];
   ready: boolean;
   onOpen: (p: Page) => void;
+  /** Which pages there are couldn't be loaded (L2b): the page you asked for can't be shown either. */
+  failed: { error: string; retry: () => void } | null;
 }) {
   return (
     <div className="pg-settings-page">
@@ -959,7 +970,8 @@ function SettingsHome({
           </p>
         </div>
       </header>
-      <div className="pg-settings-body" aria-busy={!ready}>
+      <div className="pg-settings-body" aria-busy={!ready && !failed}>
+        {failed && <LoadFailed what="Settings" error={failed.error} onRetry={failed.retry} />}
         {GROUPS.map((g) => {
           const items = pages.filter((p) => p.group === g);
           if (!items.length) return null;
@@ -1022,6 +1034,7 @@ function ProfilePage({
             .save({ section: "profile", ...f.form })
             .then((d) => d && onSaved(d as unknown as Profile)),
       }}
+      load={f.load}
     >
       {f.form && (
         <>
@@ -1139,6 +1152,7 @@ function NotificationsPage({
             .save({ section: "notifications", notifications: f.form })
             .then((d) => d && onSaved(d as unknown as Profile)),
       }}
+      load={f.load}
     >
       {f.form && (
         <Card
@@ -1258,6 +1272,7 @@ function GeneralPage({ menu, page }: { menu: MenuState; page: Page }) {
         error: f.error,
         onSave: () => void f.save({ section: "general", ...f.form }),
       }}
+      load={f.load}
     >
       {counts && (
         <div className="pg-settings-stats">

@@ -217,7 +217,6 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
           <EmptyState
             icon={Send}
             title="No outbound messages yet"
-            action={{ label: "New message", icon: Plus, onClick: () => setCreating(true) }}
           >
             Chats and banners in your product reach the people you choose before they contact you.
           </EmptyState>

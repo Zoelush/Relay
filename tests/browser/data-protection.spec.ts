@@ -63,7 +63,7 @@ test("an unsafe pattern is refused with the reason; an agent can't reach data pr
   await form.getByRole("textbox", { name: "Pattern" }).fill("(a+)+$");
   await form.getByRole("button", { name: "Add pattern" }).click();
   await expect(form.getByRole("alert")).toContainText("A repeated group can't itself repeat");
-  await expect(page.getByText("No custom patterns yet.").or(page.getByRole("list", { name: "Custom patterns" }))).toBeVisible();
+  await expect(page.getByRole("group", { name: "No custom patterns yet" }).or(page.getByRole("list", { name: "Custom patterns" }))).toBeVisible();
   await expect(page.getByRole("list", { name: "Custom patterns" }).getByText("Runaway")).toHaveCount(0);
 
   const grace = await (await browser.newContext()).newPage();

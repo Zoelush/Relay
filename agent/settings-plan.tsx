@@ -43,13 +43,15 @@ const money = (cents: number | null) => (cents === null ? "Not set yet" : `$${(c
 export function PlanPage({ menu, page }: { menu: MenuState; page: Page }) {
   const [data, setData] = useState<PlanData | null>(null);
   const [error, setError] = useState("");
+  // Try again (L2b) loads the page again.
+  const [round, setRound] = useState(0);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
   useEffect(() => {
     api<PlanData>("plan")
       .then(setData)
       .catch((e) => setError(message(e, "Your plan couldn't be loaded.")));
-  }, []);
+  }, [round]);
   const current = data?.plans.find((p) => p.id === data.plan);
   const change = async (what: string, body: Record<string, unknown>, done: string) => {
     setBusy(what);
@@ -65,7 +67,18 @@ export function PlanPage({ menu, page }: { menu: MenuState; page: Page }) {
     }
   };
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          setRound((r) => r + 1);
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}

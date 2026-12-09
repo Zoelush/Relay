@@ -1,3 +1,5 @@
+import { EmptyState } from "./empty";
+import { UsersRound, UserRound } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api, InboxError } from "./api";
 import { VARIABLE_LABELS } from "./variables";
@@ -583,7 +585,15 @@ export function MacroManager({
                 ))}
               </ul>
             ) : (
-              <p className="pg-empty">None yet.</p>
+              <EmptyState
+                compact
+                icon={title === "Shared" ? UsersRound : UserRound}
+                title={title === "Shared" ? "No shared macros yet" : "No personal macros yet"}
+              >
+                {title === "Shared"
+                  ? "Saved replies and actions the whole team can use. Make one with New macro and share it."
+                  : "Your own saved replies and actions, for answers you give often. Make one with New macro."}
+              </EmptyState>
             )}
           </section>
         ))

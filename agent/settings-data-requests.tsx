@@ -1,3 +1,5 @@
+import { EmptyState } from "./empty";
+import { FileSearch } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { Card, Frame, message, type MenuState, type Page } from "./settings-ui";
@@ -88,7 +90,18 @@ export function DataRequestsPage({ menu, page }: { menu: MenuState; page: Page }
     URL.revokeObjectURL(a.href);
   };
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!requests,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}
@@ -217,7 +230,9 @@ export function DataRequestsPage({ menu, page }: { menu: MenuState; page: Page }
             </tbody>
           </table>
         ) : (
-          <p className="pg-muted">No requests yet.</p>
+          <EmptyState compact icon={FileSearch} title="No data requests yet">
+            When a customer asks for their data or asks you to delete it, find them above. Each export or deletion is listed here.
+          </EmptyState>
         )}
       </Card>
       <Card

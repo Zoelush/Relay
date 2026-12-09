@@ -171,6 +171,11 @@ no-match states are named `group`s, never `status` (the specs find the page's on
 `LoadFailed` with "Try again", never an empty list or "Loading…" for ever. `api()` gives reads 20 seconds and says
 in its own words why there was no answer. A new screen joins `SCREENS` in `tests/browser/empty-states.spec.ts`, and
 a test fails on a Zoe page or Knowledge tab missing from it. Knowledge's tabs are `#knowledge/<tab>`.
+A Settings page passes its load to `Frame` (`load={{ error, ready, retry }}`, L2b, `docs/LAUNCH_STEP4.md`): a failure
+before anything loaded fails the whole page with "Try again", never a half-drawn form under an error; `useForm`, `useList`
+and `usePage` return it ready-made. Its lists use the compact `EmptyState`, with no button when the page's own "New…" is in
+view. A new Settings page joins `SCREENS` with `settings(…)`; a test fails on any page `settingsOverview` lists that isn't
+there.
 
 ## Build plan
 

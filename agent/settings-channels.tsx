@@ -1,3 +1,5 @@
+import { EmptyState } from "./empty";
+import { Globe } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import {
@@ -97,7 +99,18 @@ export function BrandsPage({
     }
   }
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       <Messages error={error} notice={notice} />
       <Card
         title="Brands"
@@ -285,7 +298,7 @@ export function MessengerPage({
   brandId: string;
   onBrand: (id: string) => void;
 }) {
-  const { data, error, load } = useBrands();
+  const { data, error, setError, load } = useBrands();
   // Each load (and each brand) starts the form afresh from what's stored.
   const [loads, setLoads] = useState(0);
   const [savedFor, setSavedFor] = useState("");
@@ -313,13 +326,19 @@ export function MessengerPage({
     );
   if (!data || !brand || drafts.state === undefined)
     return (
-      <Frame menu={menu} page={page}>
-        {error && (
-          <p role="alert" className="pg-attr-error">
-            {error}
-          </p>
-        )}
-      </Frame>
+      <Frame
+        menu={menu}
+        page={page}
+        load={{
+          error: error || drafts.error,
+          ready: false,
+          retry: () => {
+            setError("");
+            if (!data) void load();
+            drafts.retry();
+          },
+        }}
+      />
     );
   return (
     <MessengerEditor
@@ -803,7 +822,18 @@ export function PortalPage({ menu, page }: { menu: MenuState; page: Page }) {
   const brandName = (id: string) =>
     brands?.brands.find((b) => b.id === id)?.name ?? id;
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!portal,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       <Messages error={error} notice={notice} />
       {portal && (
         <>
@@ -873,7 +903,9 @@ export function PortalPage({ menu, page }: { menu: MenuState; page: Page }) {
             description="Serve a brand's portal from your own host name, such as help.example.com. Point the host at Relay with your DNS provider first."
           >
             {!portal.domains.length && (
-              <p className="pg-muted">No custom domains yet.</p>
+              <EmptyState compact icon={Globe} title="No custom domains yet">
+                The portal is at Relay&apos;s address until you add one of your own below.
+              </EmptyState>
             )}
             <ul className="pg-settings-list" aria-label="Custom domains">
               {portal.domains.map((d) => (

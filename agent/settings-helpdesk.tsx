@@ -1,3 +1,5 @@
+import { EmptyState } from "./empty";
+import { UsersRound, Timer } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { METHOD_HELP } from "./workload";
@@ -76,7 +78,18 @@ export function TeamsPage({
     void load();
   }, [load]);
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!teams,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}
@@ -91,7 +104,11 @@ export function TeamsPage({
         title="Teams"
         description="Each team has its own inbox. Its assignment method decides who gets new conversations sent to it."
       >
-        {teams && !teams.length && <p className="pg-muted">No teams yet.</p>}
+        {teams && !teams.length && (
+          <EmptyState compact icon={UsersRound} title="No teams yet">
+            A team gets its own inbox, and conversations sent to it are shared out by its assignment method. Start one with New team.
+          </EmptyState>
+        )}
         <ul className="pg-settings-list" aria-label="Teams">
           {teams?.map((t) => (
             <li key={t.id}>
@@ -555,7 +572,18 @@ export function OfficeHoursPage({
     </Field>
   );
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}
@@ -1013,7 +1041,18 @@ export function SlasPage({ menu, page }: { menu: MenuState; page: Page }) {
     }
   }
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!policies,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}
@@ -1029,7 +1068,9 @@ export function SlasPage({ menu, page }: { menu: MenuState; page: Page }) {
         description="Response and resolution targets. A conversation follows the first enabled policy that applies to it, from the top. Clocks pause while a conversation is snoozed or waiting on the customer, as each policy says."
       >
         {policies && !policies.length && (
-          <p className="pg-muted">No SLAs yet.</p>
+          <EmptyState compact icon={Timer} title="No SLAs yet">
+            An SLA sets how soon your team should reply and resolve, and shows the time left on each conversation. Start one with New SLA.
+          </EmptyState>
         )}
         <ol className="pg-settings-list" aria-label="SLA policies">
           {policies?.map((p, i) => (

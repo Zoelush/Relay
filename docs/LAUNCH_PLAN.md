@@ -154,6 +154,25 @@ Taken as defaults for L1b, not asked:
 
     The sweep grows with each.
 
+## L2b decisions (asked, 9 December 2026, after surveying all 58 Settings pages)
+
+The survey opened every Settings page of a new workspace as its owner, then again with the page's own
+loads failing. It found that:
+- no page offered "Try again";
+- Profile, Notifications and General fell back to the Settings overview when their load failed;
+- Ticket types said "No ticket types yet" when its load had failed;
+- about 15 lists said only "None yet." or "No X yet.".
+
+19. **A failed load fails the whole page.** The page keeps its title, and its body becomes the shared
+    failed state: plain words and "Try again". This is done once, in the shared page frame
+    (`Frame` in `agent/settings-ui.tsx`), with each page passing its load. Pages never show a
+    half-loaded form under an error.
+20. **Every list that can be empty uses the compact empty state.** It says what goes there and why
+    you'd add one. Pages that are only forms stay as they are.
+21. **No second action beside an existing one.** Most lists already have their "New…" button or form
+    in view. There, the empty state says where to start and carries no button. An action appears
+    only when the page has no create control in view.
+
 ## Progress
 
 - **L1a**: done locally (`docs/LAUNCH_STEP1.md`, migration 0124). Workspace addresses are resolved by
@@ -164,7 +183,8 @@ Taken as defaults for L1b, not asked:
   `RELAY_SIGNUP=on`, with Turnstile and the rate limits) emails a link to the new address, where the
   owner chooses a password and lands signed in on the trial. The first run asks for the name and
   website, then "Get set up" ticks its five steps from records, for those who can act.
-- **L2**: in progress (decisions 14 to 18, as L2a, L2b and L2c). L1b merged first (#147).
-  - **L2a**: done locally (`docs/LAUNCH_STEP3.md`, no migration): the shared empty state (`agent/empty.tsx`), the sweep (`tests/browser/empty-states.spec.ts`) and the app's eight areas.
-  - **L2b** (Settings) and **L2c** (the messenger, the portal and the help center): not started.
+- **L2**: in progress (decisions 14 to 21, as L2a, L2b and L2c). L1b merged first (#147).
+  - **L2a**: merged (#148; `docs/LAUNCH_STEP3.md`, no migration): the shared empty state (`agent/empty.tsx`), the sweep (`tests/browser/empty-states.spec.ts`) and the app's eight areas.
+  - **L2b**: done locally (`docs/LAUNCH_STEP4.md`, no migration, decisions 19 to 21): every Settings page's load through `Frame`, its lists' empty states, and all 58 pages in the sweep.
+  - **L2c** (the messenger, the portal and the help center): not started.
 - **L3**, **L4**: not started.

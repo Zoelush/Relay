@@ -1,3 +1,5 @@
+import { EmptyState } from "./empty";
+import { ShieldCheck, ShieldBan } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { Card, Frame, message, type MenuState, type Page } from "./settings-ui";
@@ -62,7 +64,11 @@ export function LinksPage({ menu, page }: { menu: MenuState; page: Page }) {
           ))}
         </ul>
       ) : (
-        <p className="pg-muted">None yet.</p>
+        <EmptyState compact icon={kind === "trusted" ? ShieldCheck : ShieldBan} title={kind === "trusted" ? "No trusted domains yet" : "No blocked domains yet"}>
+          {kind === "trusted"
+            ? "Links to a trusted domain open straight away. Add your own sites below."
+            : "Links to a blocked domain never open. Add one below."}
+        </EmptyState>
       )}
       <form
         className="pg-signin-settings"
@@ -96,7 +102,18 @@ export function LinksPage({ menu, page }: { menu: MenuState; page: Page }) {
     </Card>
   );
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}

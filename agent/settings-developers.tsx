@@ -1,3 +1,5 @@
+import { EmptyState } from "./empty";
+import { KeyRound } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { Card, Frame, message, type MenuState, type Page } from "./settings-ui";
@@ -60,7 +62,18 @@ export function DevelopersPage({ menu, page }: { menu: MenuState; page: Page }) 
     }
   };
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}
@@ -117,6 +130,11 @@ export function DevelopersPage({ menu, page }: { menu: MenuState; page: Page }) 
             </button>
           </Card>
           <Card title="Tokens" description={data.manager ? "Everyone's tokens in this workspace." : "Your tokens."}>
+            {!data.tokens.length ? (
+              <EmptyState compact icon={KeyRound} title="No tokens yet">
+                A token lets your own systems use Relay&apos;s API as you, within the scopes you give it. Make one above.
+              </EmptyState>
+            ) : (
             <table className="pg-email-records pg-people-table" aria-label="Tokens">
               <thead>
                 <tr>
@@ -153,6 +171,7 @@ export function DevelopersPage({ menu, page }: { menu: MenuState; page: Page }) 
                 ))}
               </tbody>
             </table>
+            )}
           </Card>
         </>
       )}

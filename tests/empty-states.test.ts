@@ -77,6 +77,15 @@ test("every screen of the app's areas is in the sweep", () => {
     assert.ok(sweep.includes(hash), `${hash} is in the sweep`);
 });
 
+test("every Settings page is in the sweep (L2b)", () => {
+  const server = source("server/settings.ts");
+  const body = server.slice(server.indexOf("export async function settingsOverview"), server.indexOf("return { pages };"));
+  // Page ids are the only plain hyphenated words there: flags and permissions have "_" or ".".
+  const listed = new Set([...body.matchAll(/"([a-z][a-z-]*)"/g)].map((m) => m[1]));
+  assert.ok(listed.size >= 50, `Settings' pages were found (${listed.size})`);
+  for (const p of listed) assert.match(sweep, new RegExp(`(settings|linked)\\("${p}"`), `Settings › ${p} is in the sweep`);
+});
+
 test("the L2a screens use the one empty state, not one of their own", () => {
   const screens = [
     "agent/views.tsx",

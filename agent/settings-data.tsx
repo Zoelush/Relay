@@ -1,3 +1,5 @@
+import { EmptyState, NoMatches, LoadFailed } from "./empty";
+import { Tag as TagIcon, SlidersHorizontal, Ticket } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import {
@@ -101,7 +103,16 @@ function useList<T>(path: string, key: string, onChanged?: () => void) {
       void load();
     }
   }
-  return { items, error, notice, busy, run, load, setNotice };
+  /** For `Frame`'s `load` (L2b): a failure before the list loaded fails the page. */
+  const loadState = {
+    error,
+    ready: !!items,
+    retry: () => {
+      setError("");
+      void load();
+    },
+  };
+  return { items, error, notice, busy, run, load, setNotice, loadState };
 }
 function Messages({ error, notice }: { error: string; notice: string }) {
   return (
@@ -130,7 +141,7 @@ export function TagsPage({
   /** A tag changed: the app refreshes its directory, so pickers and history follow. */
   onChanged?: () => void;
 }) {
-  const { items, error, notice, busy, run } = useList<Tag>(
+  const { items, error, notice, busy, run, loadState } = useList<Tag>(
     "tags",
     "tags",
     onChanged,
@@ -146,7 +157,7 @@ export function TagsPage({
   const active = shown.filter((t) => !t.archived);
   const archived = shown.filter((t) => t.archived);
   return (
-    <Frame menu={menu} page={page}>
+    <Frame menu={menu} page={page} load={loadState}>
       <Messages error={error} notice={notice} />
       <Card
         title="New tag"
@@ -188,9 +199,16 @@ export function TagsPage({
             onChange={(e) => setFind(e.target.value)}
           />
         )}
-        {items && !active.length && (
-          <p className="pg-muted">{find ? "No tags match." : "No tags yet."}</p>
-        )}
+        {items && !active.length &&
+          (find ? (
+            <NoMatches compact what="tags" onClear={() => setFind("")} />
+          ) : (
+            <EmptyState compact icon={TagIcon} title={archived.length ? "No active tags" : "No tags yet"}>
+              {archived.length
+                ? "Every tag is archived. Add one above, or restore one below."
+                : "Tags group conversations for views, reports and macros. Add your first above."}
+            </EmptyState>
+          ))}
         <ul className="pg-settings-list" aria-label="Tags">
           {active.map((t) => (
             <li key={t.id}>
@@ -310,7 +328,7 @@ export function AttributesPage({
   menu: MenuState;
   page: Page;
 }) {
-  const { items, error, notice, busy, run, load, setNotice } =
+  const { items, error, notice, busy, run, load, setNotice, loadState } =
     useList<Attribute>("attributes", "attributes");
   const switches = useSwitches();
   const [editing, setEditingState] = useState<Attribute | "new" | null>(null);
@@ -322,14 +340,16 @@ export function AttributesPage({
   const active = (items ?? []).filter((a) => !a.archived);
   const archived = (items ?? []).filter((a) => a.archived);
   return (
-    <Frame menu={menu} page={page}>
+    <Frame menu={menu} page={page} load={loadState}>
       <Messages error={error} notice={notice} />
       <Card
         title="Conversation attributes"
         description="Details teammates fill in on a conversation, shown in its sidebar and usable in views, SLAs and macros. An attribute used as a ticket field shows with the ticket instead."
       >
         {items && !active.length && (
-          <p className="pg-muted">No attributes yet.</p>
+          <EmptyState compact icon={SlidersHorizontal} title={archived.length ? "No active attributes" : "No attributes yet"}>
+            Attributes are details teammates fill in on a conversation, such as an order number, and can be used in views, SLAs and macros. Start one with New attribute.
+          </EmptyState>
         )}
         <ul className="pg-settings-list" aria-label="Attributes">
           {active.map((a) => (
@@ -444,7 +464,7 @@ export function AttributesPage({
  * and making, archiving and restoring them. Their name is their key in the API.
  */
 function PeopleAttributes({ owner }: { owner: "contact" | "company" }) {
-  const { items, error, notice, busy, run } = useList<Attribute>("attributes", owner === "contact" ? "customer" : "company");
+  const { items, error, notice, busy, run, loadState } = useList<Attribute>("attributes", owner === "contact" ? "customer" : "company");
   const switches = useSwitches();
   const [draft, setDraft] = useState({ name: "", valueType: "string" as ValueType, options: "" });
   const noun = owner === "contact" ? "Customer" : "Company";
@@ -471,8 +491,18 @@ function PeopleAttributes({ owner }: { owner: "contact" | "company" }) {
           : "Facts about companies, such as their industry. Choose whether the API and teammates in the inbox may change each; the messenger never does."
       }
     >
-      <Messages error={error} notice={notice} />
-      {items && !live.length && <p className="pg-muted">No {noun.toLowerCase()} attributes yet.</p>}
+      {!items && loadState.error ? (
+        <LoadFailed compact what={`${noun.toLowerCase()} attributes`} error={loadState.error} onRetry={loadState.retry} />
+      ) : (
+        <Messages error={error} notice={notice} />
+      )}
+      {items && !live.length && (
+        <EmptyState compact icon={SlidersHorizontal} title={archived.length ? `No active ${noun.toLowerCase()} attributes` : `No ${noun.toLowerCase()} attributes yet`}>
+          {owner === "contact"
+            ? "Facts about your customers, such as their plan, used in segments, outbound and the inbox. Make one below."
+            : "Facts about companies, such as their industry. Make one below."}
+        </EmptyState>
+      )}
       <ul className="pg-settings-list" aria-label={`${noun} attributes`}>
         {live.map((a) => (
           <li key={a.id}>
@@ -794,7 +824,7 @@ export function TicketTypesPage({
   menu: MenuState;
   page: Page;
 }) {
-  const { items, error, notice, busy, run, load, setNotice } =
+  const { items, error, notice, busy, run, load, setNotice, loadState } =
     useList<TicketType>("ticket-types", "types");
   const [editing, setEditingState] = useState<TicketType | "new" | null>(null);
   // Opening an editor clears the last notice, so "Saved …" never describes an earlier save.
@@ -804,20 +834,35 @@ export function TicketTypesPage({
   };
   const [attributes, setAttributes] = useState<Attribute[]>([]);
   const [reload, setReload] = useState(0);
+  // Fields come from attributes: if they can't be read, say so rather than offer none (L2b).
+  const [fieldsError, setFieldsError] = useState("");
   useEffect(() => {
     api<{ attributes: Attribute[] }>("attributes")
-      .then((r) => setAttributes(r.attributes.filter((a) => !a.archived)))
-      .catch(() => setAttributes([]));
+      .then((r) => {
+        setAttributes(r.attributes.filter((a) => !a.archived));
+        setFieldsError("");
+      })
+      .catch((e) => {
+        setAttributes([]);
+        setFieldsError(message(e, "Attributes couldn't be loaded.") + " Fields can't be added until they are.");
+      });
   }, [reload]);
   return (
-    <Frame menu={menu} page={page}>
+    <Frame menu={menu} page={page} load={loadState}>
       <Messages error={error} notice={notice} />
+      {fieldsError && (
+        <p role="alert" className="pg-attr-error">
+          {fieldsError}
+        </p>
+      )}
       <Card
         title="Ticket types"
         description="Each type has its own states, the moves allowed between them, and fields to fill in. A ticket's type can be changed on the ticket."
       >
         {items && !items.length && (
-          <p className="pg-muted">No ticket types yet.</p>
+          <EmptyState compact icon={Ticket} title="No ticket types yet">
+            A ticket type is a kind of request your team tracks, with its own states and fields. Start one with New ticket type.
+          </EmptyState>
         )}
         <ul className="pg-settings-list" aria-label="Ticket types">
           {items?.map((t) => (

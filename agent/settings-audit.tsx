@@ -1,5 +1,6 @@
+import { EmptyState, NoMatches } from "./empty";
 import { useCallback, useEffect, useState } from "react";
-import { Download, RefreshCw } from "lucide-react";
+import { Download, RefreshCw, ScrollText } from "lucide-react";
 import { api } from "./api";
 import { Card, Frame, message, type MenuState, type Page } from "./settings-ui";
 
@@ -102,7 +103,18 @@ export function AuditPage({ menu, page }: { menu: MenuState; page: Page }) {
   };
   const set = (k: keyof Filters) => (e: { target: { value: string } }) => setFilters({ ...filters, [k]: e.target.value });
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load(applied);
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}
@@ -169,7 +181,25 @@ export function AuditPage({ menu, page }: { menu: MenuState; page: Page }) {
             <RefreshCw size={12} aria-hidden="true" /> Refresh
           </button>
         </form>
-        {data && !events.length && <p className="pg-muted">Nothing recorded{JSON.stringify(applied) !== JSON.stringify(NONE) ? " that matches" : " yet"}.</p>}
+        {data &&
+          !events.length &&
+          (JSON.stringify(applied) !== JSON.stringify(NONE) ? (
+            <NoMatches
+              compact
+              what="events"
+              clearLabel="Clear filters"
+              onClear={() => {
+                setFilters(NONE);
+                setApplied(NONE);
+              }}
+            >
+              Try other dates or another area.
+            </NoMatches>
+          ) : (
+            <EmptyState compact icon={ScrollText} title="Nothing recorded yet">
+              Every change to settings, roles and security, and every time someone opens a customer&apos;s record, is recorded here.
+            </EmptyState>
+          ))}
         {events.length > 0 && (
           <table className="pg-email-records pg-people-table pg-audit-table" aria-label="Audit log">
             <thead>

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Save, type LucideIcon } from "lucide-react";
 import { api } from "./api";
 import { ShowMenuButton, type SideMenuState } from "./shell";
+import { LoadFailed } from "./empty";
 
 /**
  * The building blocks of a Settings page (agent/settings.tsx; docs/SETTINGS_STEP1.md): the frame
@@ -44,6 +45,7 @@ export function Frame({
   save,
   actions,
   wide,
+  load,
   children,
 }: {
   menu: MenuState;
@@ -62,8 +64,15 @@ export function Frame({
   actions?: ReactNode;
   /** A wider body, for a page with a preview beside its fields. */
   wide?: boolean;
-  children: ReactNode;
+  /**
+   * The page's load (L2b, decision 19). While nothing is loaded and the load failed, the body is the
+   * shared failed state with "Try again" (which should clear the error and load again), never a
+   * half-loaded form under an error.
+   */
+  load?: { error: string; ready: boolean; retry: () => void };
+  children?: ReactNode;
 }) {
+  const failed = !!load && !load.ready && !!load.error;
   // A page with a Save button is a form (Enter saves); one without holds its own forms.
   const body = (
     <>
@@ -73,7 +82,7 @@ export function Frame({
           <h2 id="settings-title">{page.label}</h2>
           <p className="pg-muted">{page.description}</p>
         </div>
-        {save && (
+        {save && !failed && (
           <div className="pg-settings-save">
             <span role="status" className="pg-muted">
               {save.busy
@@ -94,12 +103,18 @@ export function Frame({
         )}
       </header>
       <div className={"pg-settings-body" + (wide ? " wide" : "")}>
-        {save?.error && (
-          <p role="alert" className="pg-attr-error">
-            {save.error}
-          </p>
+        {failed ? (
+          <LoadFailed what="this page" error={load.error} onRetry={load.retry} />
+        ) : (
+          <>
+            {save?.error && (
+              <p role="alert" className="pg-attr-error">
+                {save.error}
+              </p>
+            )}
+            {children}
+          </>
         )}
-        {children}
       </div>
     </>
   );
@@ -176,6 +191,12 @@ export function useForm<T>(
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
+  // Try again (L2b) loads the section again.
+  const [round, setRound] = useState(0);
+  const retry = () => {
+    setError("");
+    setRound((r) => r + 1);
+  };
   useEffect(() => {
     api<Record<string, unknown>>("settings?section=" + section)
       .then((data) => {
@@ -186,7 +207,7 @@ export function useForm<T>(
       })
       .catch((e) => setError(message(e, "This page could not be loaded.")));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section]);
+  }, [section, round]);
   const dirty = !!form && JSON.stringify(form) !== JSON.stringify(saved);
   async function save(body: Record<string, unknown>) {
     setBusy(true);
@@ -206,5 +227,7 @@ export function useForm<T>(
       setBusy(false);
     }
   }
-  return { form, setForm, extra, dirty, busy, done, error, save };
+  /** For `Frame`'s `load`: a failure before anything loaded fails the page. */
+  const load = { error, ready: !!form, retry };
+  return { form, setForm, extra, dirty, busy, done, error, save, load };
 }

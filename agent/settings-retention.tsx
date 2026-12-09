@@ -70,7 +70,18 @@ export function RetentionPage({ menu, page }: { menu: MenuState; page: Page }) {
           .map((k) => `${data!.kinds.find((x) => x.kind === k)!.label}: ${preview[k]! > 10000 ? "over 10,000" : preview[k]!.toLocaleString()}`)
       : [];
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}

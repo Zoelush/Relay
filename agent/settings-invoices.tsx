@@ -1,3 +1,5 @@
+import { EmptyState } from "./empty";
+import { Receipt } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { Card, Field, Frame, message, type MenuState, type Page } from "./settings-ui";
@@ -260,6 +262,14 @@ export function InvoicesPage({ menu, page }: { menu: MenuState; page: Page }) {
         onSave: () => void run("profile", { action: "profile", ...profile }, "Billing details saved."),
         label: "Save details",
       }}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
     >
       {error && (
         <p role="alert" className="pg-attr-error">
@@ -357,7 +367,9 @@ export function InvoicesPage({ menu, page }: { menu: MenuState; page: Page }) {
 
           <Card title="Invoices" description="Every invoice issued, newest first. Each one can be checked line by line.">
             {data.invoices.length === 0 ? (
-              <p className="pg-muted">No invoices yet. The first is issued when this period ends.</p>
+              <EmptyState compact icon={Receipt} title="No invoices yet">
+                The first is issued when this period ends, and each can be checked line by line here.
+              </EmptyState>
             ) : (
               <ul className="pg-settings-list" aria-label="Invoices">
                 {data.invoices.map((inv) => (
