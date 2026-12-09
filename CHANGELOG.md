@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased: Backups that have been restored
+
+- **Restores rehearsed on a full-size workspace** (100,000 conversations), with each one timed:
+  - the whole database back to just before a bad change;
+  - one workspace back while every other carries on;
+  - a lost server rebuilt from its backup and archive.
+
+  The slowest, putting a workspace back exactly as it was, took 4 minutes, against a target of an hour.
+  When the server was lost, half a second of writes was lost, against a target of 5 minutes.
+- **One workspace can be put back on its own,** in either of two ways:
+  - only what was deleted comes back;
+  - or the whole workspace goes back to a moment, with everything since kept aside for review.
+
+  Signed-out sessions, revoked keys and old passwords never come back with it, and nothing is sent
+  twice. Before anything is kept, the restore checks itself and undoes everything if a check fails.
+- **A runbook for restoring,** on Neon and on a self-managed server.
+- **Details:** `docs/OBSERVABILITY_STEP3.md`.
+
 ## Unreleased: Relay watches its own health
 
 - **An Operations page for Relay's staff** at `/ops`, signed in with Relay's staff accounts. It shows:
