@@ -33,6 +33,7 @@ import {
   ChartColumnBig,
   Contact,
   Settings as SettingsIcon,
+  MessagesSquare,
 } from "lucide-react";
 import "../../agent/inbox.css";
 import { useAgentTheme } from "../../agent/theme";
@@ -40,6 +41,7 @@ import { AccountMenu } from "../../agent/account-menu";
 import { FirstRun, GetSetUp, SetupBanner, useOnboarding, type Onboarding } from "../../agent/onboarding";
 import { api, InboxError } from "../../agent/api";
 import { InboxViews, type ViewCount } from "../../agent/views";
+import { EmptyState } from "../../agent/empty";
 import { activeTags, Timeline, type Directory } from "../../agent/timeline";
 import type { ComposerHandle } from "../../agent/composer";
 import { useDrafts } from "../../agent/use-drafts";
@@ -137,6 +139,8 @@ type Snapshot = Directory & {
     note: boolean;
     manage?: boolean;
     macros?: boolean;
+    /** Phase 17 L2a: may set the workspace up (workspace.manage), for empty states' actions. */
+    setup?: boolean;
     views?: boolean;
     knowledge?: boolean;
     settings?: boolean;
@@ -209,6 +213,17 @@ const ReportsArea = lazy(() =>
   import("../../agent/reports").then((m) => ({ default: m.Reports })),
 );
 /** The Reports area from the address: `#reports` ("") or `#reports/<report>`; null elsewhere. */
+/**
+ * Phase 17 L2a: a link into Knowledge (`#knowledge`, `#knowledge/<tab>`), from "Get set up", empty
+ * states and the test workspace. Opened once, then the address is cleared like any area's.
+ */
+const KNOWLEDGE_TABS = { content: "content", "help-centers": "help", websites: "websites", "ai-index": "index", health: "health" } as const;
+const knowledgeFromHash = () => {
+  if (typeof window === "undefined") return null;
+  const m = /^#knowledge(?:\/([a-z-]+))?$/.exec(window.location.hash);
+  if (!m) return null;
+  return KNOWLEDGE_TABS[(m[1] ?? "content") as keyof typeof KNOWLEDGE_TABS] ?? "content";
+};
 const reportsFromHash = () => {
   if (typeof window === "undefined") return null;
   const m = /^#reports(?:\/([a-z_]+))?$/.exec(window.location.hash);
@@ -382,7 +397,9 @@ export default function PostgresInbox({
               ? "outbound"
               : reportsFromHash() !== null
                 ? "reports"
-                : "inbox",
+                : knowledgeFromHash()
+                  ? "knowledge"
+                  : "inbox",
   );
   // The report open (`#reports/<report>`), or null for the overview.
   const [reportOpen, setReportOpen] = useState<string | null>(() => reportsFromHash() || null);
@@ -400,7 +417,7 @@ export default function PostgresInbox({
   const [zoePage, setZoePage] = useState(() => zoeFromHash() ?? (oauthReturn() ? "actions" : "overview"));
   const [knowledgeTab, setKnowledgeTab] = useState<
     "content" | "help" | "websites" | "index" | "health"
-  >("content");
+  >(() => knowledgeFromHash() ?? "content");
   const setArea = useCallback(
     (
       next: "inbox" | "knowledge" | "settings" | "zoe" | "workflows" | "people" | "outbound" | "reports",
@@ -471,7 +488,11 @@ export default function PostgresInbox({
       const people = peopleFromHash();
       const outbound = outboundFromHash();
       const reports = reportsFromHash();
-      if (page) {
+      const knowledge = knowledgeFromHash();
+      if (knowledge) {
+        setKnowledgeTab(knowledge);
+        setArea("knowledge");
+      } else if (page) {
         setAreaState("settings");
         setSettingsPage(page);
       } else if (zoe) {
@@ -496,7 +517,7 @@ export default function PostgresInbox({
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+  }, [setArea]);
   const inboxMenu = useSideMenu("inbox");
   const [inboxCount, setInboxCount] = useState<string | null>(null);
   const [theme, setTheme] = useAgentTheme();
@@ -1848,7 +1869,7 @@ export default function PostgresInbox({
         <Suspense
           fallback={<section className="pg-workspace" aria-busy="true" />}
         >
-          <People segment={peopleSegment} onSegment={(id) => setArea("people", id)} />
+          <People segment={peopleSegment} onSegment={(id) => setArea("people", id)} canSetUp={!!snapshot.capabilities.setup} />
         </Suspense>
       )}
       {area === "outbound" && snapshot?.capabilities.outbound && (
@@ -1965,6 +1986,7 @@ export default function PostgresInbox({
           {snapshot?.capabilities.views ? (
             <InboxViews
               menu={inboxMenu}
+              canSetUp={!!snapshot?.capabilities.setup}
               // Phase 14 R4: the live dashboard, reached from the inbox (the gap audit's ask).
               onLive={snapshot?.capabilities.live ? () => setArea("reports", "live") : undefined}
               headerExtras={listExtras}
@@ -2014,9 +2036,13 @@ export default function PostgresInbox({
                 />
               ))}
               {snapshot?.conversations.length === 0 && (
-                <p className="pg-empty">
-                  New conversations will appear here automatically.
-                </p>
+                <EmptyState
+                  icon={MessagesSquare}
+                  title="No conversations yet"
+                  action={snapshot.capabilities.setup ? { label: "Install the messenger", href: "#settings/messenger" } : null}
+                >
+                  Conversations arrive here when customers write in the messenger on your website, or by email and the other channels you connect.
+                </EmptyState>
               )}
             </section>
           )}

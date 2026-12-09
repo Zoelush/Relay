@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Plus, Send, UsersRound } from "lucide-react";
+import { EmptyState, LoadFailed } from "./empty";
 import { api } from "./api";
 import { Frame, message, type Page } from "./settings-ui";
 import type { SideMenuState } from "./shell";
@@ -94,11 +95,12 @@ export function SpecialistsPage({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const [round, setRound] = useState(0);
   useEffect(() => {
     api<Data>("zoe?view=specialists")
       .then(setData)
       .catch((e) => setError(message(e, "This page could not be loaded.")));
-  }, []);
+  }, [round]);
   async function save(b: Record<string, unknown>, done: string) {
     setBusy(true);
     setError("");
@@ -118,6 +120,7 @@ export function SpecialistsPage({
     !!editing && JSON.stringify(body(editing)) !== JSON.stringify(saved ? body(saved) : body(blank()));
   return (
     <Frame menu={menu} page={page} wide>
+      {error && !data && <LoadFailed what="this page" error={error} onRetry={() => { setError(""); setRound((r) => r + 1); }} />}
       {data && (
         <div className="pg-zoe-split">
           <div className="pg-zoe-guidance-main">
@@ -157,16 +160,14 @@ export function SpecialistsPage({
               />
             )}
             {!data.specialists.length && !editing && (
-              <section className="pg-zoe-empty-card" aria-label="No specialists yet">
-                <span className="pg-settings-tile-icon" data-hue="blue" aria-hidden="true">
-                  <UsersRound size={18} />
-                </span>
-                <strong>No specialists yet: {name} answers everything herself</strong>
-                <p className="pg-muted">
-                  Add one for a part of your business that needs its own knowledge or its own
-                  team, such as Billing or Sales. Customers always see {name}.
-                </p>
-              </section>
+              <EmptyState
+                compact
+                icon={UsersRound}
+                label="No specialists yet"
+                title={`No specialists yet: ${name} answers everything herself`}
+              >
+                Add one for a part of your business that needs its own knowledge or its own team, such as Billing or Sales. Customers always see {name}.
+              </EmptyState>
             )}
             <ul className="pg-zoe-specialists" aria-label="Specialists">
               {data.specialists.map((s) =>

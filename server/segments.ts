@@ -340,8 +340,17 @@ export async function readPeople(db: Sql, w: string, principal: string) {
     const target = s.target;
     counted.push({ id: s.id, name: s.name, predefined: s.predefined, target, definition: s.definition, count: (await matchingFor(db, w, target, s.definition)).count });
   }
+  // Phase 17 L2a: whether there's anyone at all, so the page can tell "nobody yet" from "no one
+  // matches". One row each, from the workspace's index.
+  const [any] = (
+    await db.query<{ contacts: boolean; companies: boolean }>(
+      "SELECT EXISTS(SELECT 1 FROM contacts WHERE workspace_id=$1 AND merged_into_contact_id IS NULL) AS contacts, EXISTS(SELECT 1 FROM companies WHERE workspace_id=$1) AS companies",
+      [w],
+    )
+  ).rows;
   return {
     segments: counted,
+    anyone: any,
     // P2a: what tag and company rules can name.
     tags: (await db.query<{ id: string; name: string }>("SELECT id,name FROM tags WHERE workspace_id=$1 AND archived_at IS NULL ORDER BY lower(name),id", [w])).rows,
     companyAttributes: (

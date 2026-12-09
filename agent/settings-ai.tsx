@@ -147,6 +147,7 @@ export function useAiSettings() {
         .then((s) => {
           setData(s);
           setForm(formOf(s));
+          setError("");
         })
         .catch((e) => setError(message(e, "This page could not be loaded."))),
     [],

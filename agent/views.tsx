@@ -22,6 +22,7 @@ import {
   Flag,
   Hourglass,
   Inbox,
+  MessagesSquare,
   ListFilter,
   Loader,
   MoonStar,
@@ -35,7 +36,9 @@ import {
   Zap,
   Activity,
 } from "lucide-react";
-import { api } from "./api";
+import { EmptyState, LoadFailed, NoMatches } from "./empty";
+import { message } from "./settings-ui";
+import { api, InboxError } from "./api";
 import { Menu } from "./menu";
 import { ListHeader, SideMenu, type SideMenuState } from "./shell";
 import { BulkBar, type Directory } from "./bulk";
@@ -380,7 +383,10 @@ export function InboxViews({
   onLive,
   onInboxCount,
   me,
+  canSetUp = false,
 }: {
+  /** Phase 17 L2a: may set the workspace up, so an empty inbox offers to install the messenger. */
+  canSetUp?: boolean;
   dir: Directory;
   /** The inbox menu's hidden and peek state (agent/shell.tsx). */
   menu: SideMenuState;
@@ -431,6 +437,9 @@ export function InboxViews({
   const [scroll, setScroll] = useState(0),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
+    // L2a: a list page that failed to load, apart from an action that failed (said in `error`).
+    [pageError, setPageError] = useState<unknown>(null),
+    [viewsError, setViewsError] = useState<unknown>(null),
     [editing, setEditing] = useState<Partial<View> | null>(null);
   // Optimistic views survive server refreshes until their own mutation settles.
   const pending = useRef(new Map<string, View>());
@@ -494,9 +503,10 @@ export function InboxViews({
         setAiView(!!data.ai);
         const keep = chosen.current;
         setViewId((old) => pickView(old, data.views, keep));
+        setViewsError(null);
       })
       .catch((e) => {
-        if (live) setError(e.message);
+        if (live) setViewsError(e);
       });
     return () => {
       live = false;
@@ -534,7 +544,7 @@ export function InboxViews({
         }>("view-page?" + q);
         if (version !== generation.current) return;
         // A list that loads clears an earlier failure (a search that was refused, then changed).
-        if (!next) setError("");
+        if (!next) setPageError(null);
         if (data.counts) setStatusCounts(data.counts);
         setRows((old) => {
           if (!next) return data.conversations;
@@ -544,7 +554,7 @@ export function InboxViews({
         setCursor(data.nextCursor);
       } catch (e) {
         if (version === generation.current) {
-          setError(e instanceof Error ? e.message : "Unable to load view.");
+          setPageError(e);
           onError(e);
         }
       } finally {
@@ -623,7 +633,9 @@ export function InboxViews({
   // initialize action.
   const toppedUp = useRef(false);
   useEffect(() => {
-    if (toppedUp.current || !views.length || !myTeams) return;
+    // L2a: a teammate with no views at all (a new workspace's first owner) gets theirs at once,
+    // rather than an empty list and a button.
+    if (toppedUp.current || !myTeams) return;
     const have = new Set(views.map((v) => v.builtin).filter(Boolean));
     const teamInboxes = views
       .filter((v) => v.builtin?.startsWith(TEAM_INBOX))
@@ -687,6 +699,8 @@ export function InboxViews({
     return () => window.removeEventListener("relay:bulk-toggle", onToggle);
   }, []);
   const teammateNames = new Map(dir.teammates.map((t) => [t.id, t.name]));
+  // A search the server refused (too long) is said as a correction, not a failed load.
+  const refused = pageError instanceof InboxError && pageError.status === 400;
   const current = views.find((v) => v.id === viewId),
     countMap = new Map(counts.map((c) => [c.id, c]));
   const mineView = views.find((v) => v.builtin === "mine");
@@ -992,9 +1006,9 @@ export function InboxViews({
         <ListHeader menu={menu} title={current ? viewName(current) : "Inbox"}>
           {headerExtras}
         </ListHeader>
-        {error && (
+        {(error || (!!pageError && (rows.length > 0 || refused))) && (
           <p role="alert" className="pg-list-error">
-            {error}
+            {error || message(pageError, "This view couldn't be loaded.")}
           </p>
         )}
         <div className="pg-list-controls">
@@ -1163,13 +1177,42 @@ export function InboxViews({
               Load more conversations
             </button>
           )}
-          {!rows.length && current?.ready && (
-            <p className="pg-empty">
-              No {statusName.toLowerCase()} conversations in this view.
-            </p>
-          )}
+          {viewsError && !views.length ? (
+            <LoadFailed
+              what="your views"
+              error={viewsError}
+              onRetry={() => {
+                setViewsError(null);
+                void refresh().catch(setViewsError);
+              }}
+            />
+          ) : !rows.length && pageError && !refused && !pageLoading ? (
+            <LoadFailed what="conversations" error={pageError} onRetry={() => void loadPage(null, generation.current)} />
+          ) : !rows.length && !pageError && !pageLoading && current?.ready ? (
+            query.trim() ? (
+              <NoMatches what="conversations" onClear={() => setQuery("")} />
+            ) : statusCounts && !Object.values(statusCounts).some((n) => n > 0) ? (
+              current.builtin === "all" ? (
+                <EmptyState
+                  icon={MessagesSquare}
+                  title="No conversations yet"
+                  action={canSetUp ? { label: "Install the messenger", href: "#settings/messenger" } : null}
+                >
+                  Conversations arrive here when customers write in the messenger on your website, or by email and the other channels you connect.
+                </EmptyState>
+              ) : (
+                <EmptyState icon={Inbox} title={`Nothing in ${viewName(current)} yet`}>
+                  Conversations that match this view appear here as they arrive.
+                </EmptyState>
+              )
+            ) : (
+              <NoMatches what="conversations" title={`No ${statusName.toLowerCase()} conversations here`}>
+                This view has conversations in another status: choose it above.
+              </NoMatches>
+            )
+          ) : null}
           {current && !current.ready && (
-            <p className="pg-empty" aria-live="polite">
+            <p className="pg-list-note pg-muted" aria-live="polite">
               This view is being prepared. Its conversations and counts appear
               in a moment.
             </p>

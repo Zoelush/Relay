@@ -589,7 +589,7 @@ function Overview({
       <div className="pg-rep-body">
         <section className="pg-rep-card pg-rep-flowcard" aria-label="How conversations were handled">
           <h3>How conversations were handled</h3>
-          {!flow ? <div className="pg-rep-skeleton tall" aria-busy="true" /> : "error" in flow ? <p className="pg-attr-error">{flow.error}</p> : <FlowChart flow={flow} zoeName={zoeName} />}
+          {!flow ? <div className="pg-rep-skeleton tall" aria-busy="true" /> : "error" in flow ? <p className="pg-attr-error" data-empty="failed">{flow.error}</p> : <FlowChart flow={flow} zoeName={zoeName} />}
         </section>
         <div className="pg-rep-tiles">
           {charts
@@ -670,7 +670,7 @@ function Tile({ chart, answer, query, hue, onRetry }: { chart: Chart; answer: An
       {!answer ? (
         <div className="pg-rep-skeleton" aria-busy="true" />
       ) : "error" in answer ? (
-        <p className="pg-attr-error">
+        <p className="pg-attr-error" data-empty="failed">
           {answer.error}{" "}
           <button type="button" className="pg-wf-link" onClick={onRetry}>
             Try again
@@ -730,7 +730,7 @@ function ChartCard({
       {!answer ? (
         <div className="pg-rep-skeleton tall" aria-busy="true" />
       ) : "error" in answer ? (
-        <p className="pg-attr-error">
+        <p className="pg-attr-error" data-empty="failed">
           {answer.error}{" "}
           <button type="button" className="pg-wf-link" onClick={onRetry}>
             Try again
@@ -767,7 +767,7 @@ function TimeChart({ answer, breakdown, query, range, name }: { answer: Answer; 
   const shown = hover !== null ? points[hover] : null;
   const best = points.reduce((b, p) => (p.n !== null && (b === null || p.n > (b.n ?? -1)) ? p : b), null as (typeof points)[number] | null);
   const every = Math.ceil(points.length / 6);
-  if (!answer.rows.length) return <p className="pg-rep-empty">Nothing in this period.</p>;
+  if (!answer.rows.length) return <p className="pg-rep-empty" data-empty="new">Nothing in this period.</p>;
   return (
     <figure className="pg-rep-time">
       <figcaption className="pg-rep-readout" aria-live="polite">
@@ -824,7 +824,7 @@ function BarList({ answer, breakdown, query, directory }: { answer: Answer; brea
     .map((r) => ({ label: labelOf(r.key, breakdown, answer, directory), value: r.value, n: numberOf(r.value, query.officeHours) ?? 0 }))
     .sort((a, b) => b.n - a.n);
   const max = Math.max(0, ...rows.map((r) => r.n));
-  if (!rows.length) return <p className="pg-rep-empty">Nothing in this period.</p>;
+  if (!rows.length) return <p className="pg-rep-empty" data-empty="new">Nothing in this period.</p>;
   const shown = all ? rows : rows.slice(0, 8);
   return (
     <>
@@ -859,7 +859,7 @@ function BarList({ answer, breakdown, query, directory }: { answer: Answer; brea
  */
 function FlowChart({ flow, zoeName }: { flow: Flow; zoeName: string }) {
   const [hover, setHover] = useState<string | null>(null);
-  if (!flow.total) return <p className="pg-rep-empty">No conversations started in this period.</p>;
+  if (!flow.total) return <p className="pg-rep-empty" data-empty="new">No conversations started in this period.</p>;
   type Node = { id: string; label: string; n: number; tone: string; col: number; parent?: string };
   const nodes: Node[] = [
     { id: "all", label: "New conversations", n: flow.total, tone: "all", col: 0 },

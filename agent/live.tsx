@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Activity, AlarmClock, Hourglass, Inbox, Moon, RefreshCw, TriangleAlert, UserX } from "lucide-react";
+import { LoadFailed } from "./empty";
 import { api } from "./api";
 import { message } from "./settings-ui";
 import { channelLabel } from "../lib/channels";
@@ -104,7 +105,7 @@ export function LivePage({ menu, directory, onConversation }: { menu: React.Reac
           <button type="button" className="pg-wf-link pg-live-refresh" onClick={() => void load()}>
             <RefreshCw size={13} aria-hidden="true" /> Refresh now
           </button>
-          {error && (
+          {error && answer && (
             <span role="alert" className="pg-attr-error">
               {error}
             </span>
@@ -112,7 +113,9 @@ export function LivePage({ menu, directory, onConversation }: { menu: React.Reac
         </div>
       </header>
       <div className="pg-rep-body">
-        {!d ? (
+        {!d && error ? (
+          <LoadFailed what="the live dashboard" error={error} onRetry={() => void load()} />
+        ) : !d ? (
           <div className="pg-rep-tiles">
             {Array.from({ length: 7 }, (_, i) => (
               <div key={i} className="pg-rep-tile">
@@ -164,7 +167,7 @@ export function LivePage({ menu, directory, onConversation }: { menu: React.Reac
                     ))}
                   </ol>
                 ) : (
-                  <p className="pg-rep-empty">Nobody is waiting for a reply.</p>
+                  <p className="pg-rep-empty" data-empty="new">Nobody is waiting for a reply.</p>
                 )}
               </section>
               <section className="pg-rep-card" data-hue="teal" aria-label="Teammates">

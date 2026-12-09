@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
+import { LoadFailed } from "./empty";
 import { api } from "./api";
 
 /**
@@ -141,7 +142,8 @@ export function ContentHealth({
   const n = report?.notRetrieved;
   return (
     <div className="pg-help pg-ai-index pg-health">
-      {error && (
+      {error && !report && <LoadFailed what="content health" error={error} onRetry={() => setReload((n) => n + 1)} />}
+      {error && report && (
         <p role="alert" className="pg-attr-error">
           {error}
         </p>

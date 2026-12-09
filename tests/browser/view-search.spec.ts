@@ -54,7 +54,12 @@ test("searching a view finds conversations by their words, and by words merged i
   await search.fill("zebracrossing delivery");
   await expect.poll(() => titles(page), { timeout: 15000 }).toEqual(["Search fixture 3"]);
   await search.fill("nothing matches this");
-  await expect(page.getByText("No open conversations in this view.")).toBeVisible();
+  // L2a: no matches says so, and clearing the search brings the view back.
+  const none = page.getByRole("group", { name: "No conversations match" });
+  await expect(none).toBeVisible();
+  await none.getByRole("button", { name: "Clear search" }).click();
+  await expect(search).toHaveValue("");
+  await expect.poll(() => titles(page), { timeout: 15000 }).toContain("Search fixture 1");
 });
 
 test("a search the server refuses shows why, and changing it brings the list back", async ({ page }) => {

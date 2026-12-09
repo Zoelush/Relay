@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import { EmptyState, LoadFailed } from "./empty";
 import { api } from "./api";
 import type { SideMenuState } from "./shell";
 import { Card, Field, Frame, message, type Page } from "./settings-ui";
@@ -82,7 +83,8 @@ export function MonitorsPage({
   }
   return (
     <Frame menu={menu} page={page}>
-      {error && (
+      {error && !data && <LoadFailed what="this page" error={error} onRetry={() => { setError(""); void load(); }} />}
+      {error && data && (
         <p role="alert" className="pg-attr-error">
           {error}
         </p>
@@ -293,7 +295,8 @@ export function IncidentsPage({
   }
   return (
     <Frame menu={menu} page={page}>
-      {error && (
+      {error && !data && <LoadFailed what="this page" error={error} onRetry={() => { setError(""); void load(); }} />}
+      {error && data && (
         <p role="alert" className="pg-attr-error">
           {error}
         </p>
@@ -316,9 +319,9 @@ export function IncidentsPage({
               ))}
             </ul>
           ) : (
-            <p className="pg-zoe-empty pg-zoe-incidents-none">
-              <CheckCircle2 size={16} aria-hidden="true" /> No open incidents. Her monitors are watching.
-            </p>
+            <EmptyState compact icon={CheckCircle2} title="No open incidents">
+              Her monitors are watching. A sharp change in how she answers opens one here, with the numbers and example conversations.
+            </EmptyState>
           )}
           <Card title="Resolved in the last 30 days">
             {data.recent.length ? (

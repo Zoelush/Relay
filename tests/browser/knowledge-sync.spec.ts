@@ -115,7 +115,7 @@ test("add a website, watch it sync, and find its pages in Knowledge", async ({
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list).toContainText("Shipping times");
   await page.getByLabel("Search knowledge").fill("wombat");
-  await expect(list).toContainText("Nothing here yet.");
+  await expect(list.getByRole("group", { name: "No items match" })).toBeVisible();
 });
 
 test("a site whose robots.txt fails is not crawled, and the reason is shown", async ({

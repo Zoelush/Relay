@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased: Every screen says what goes there
+
+- **A new workspace's screens say what goes there,** not just nothing. The inbox, Zoe, Knowledge,
+  People, Reports, Outbound, Workflows and notifications each explain what will appear and offer the
+  one action that fills them. Only people allowed to take that action see it.
+- **A search that finds nothing says so,** with a way to clear it.
+- **When something can't be loaded, the screen says so plainly** and offers "Try again". It no longer
+  stays blank or loading. Relay says whether it couldn't be reached, was too slow, or was unavailable.
+- **Knowledge's tabs have their own addresses,** so "Get set up" now opens Knowledge.
+- **Details:** `docs/LAUNCH_STEP3.md`.
+
 ## Unreleased: Sign up, and get set up
 
 - **Anyone can start a Relay workspace,** once Relay turns sign-up on.

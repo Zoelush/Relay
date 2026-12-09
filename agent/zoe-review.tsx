@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { BookOpen, ThumbsDown, ThumbsUp } from "lucide-react";
+import { BookOpen, ThumbsDown, ThumbsUp, ClipboardCheck } from "lucide-react";
+import { EmptyState, LoadFailed } from "./empty";
 import { api } from "./api";
 import type { SideMenuState } from "./shell";
 import { Card, Field, Frame, message, type Page } from "./settings-ui";
@@ -103,7 +104,8 @@ export function ReviewPage({ menu, page, onGaps }: { menu: SideMenuState; page: 
   const worst = data ? Math.max(1, ...data.stats.problems.map((p) => p.count)) : 1;
   return (
     <Frame menu={menu} page={page}>
-      {error && (
+      {error && !data && <LoadFailed what="this page" error={error} onRetry={() => { setError(""); void load(); }} />}
+      {error && data && (
         <p role="alert" className="pg-attr-error">
           {error}
         </p>
@@ -197,11 +199,11 @@ export function ReviewPage({ menu, page, onGaps }: { menu: SideMenuState; page: 
               ))}
             </ul>
           ) : (
-            <p className="pg-zoe-empty">
+            <EmptyState compact icon={ClipboardCheck} title={tab === "pending" ? "Nothing to review" : "No answers rated yet"}>
               {tab === "pending"
-                ? "Nothing to review. Each day's sample arrives once the day is over."
-                : "No answers rated yet."}
-            </p>
+                ? "Each day's sample arrives once the day is over, with every answer a customer pushed back on."
+                : "Answers you rate appear here, with who rated them and why."}
+            </EmptyState>
           )}
         </>
       )}
@@ -357,7 +359,10 @@ export function ReviewedGaps({ initial }: { initial: ReviewedGapsData }) {
     if (fixing && !records)
       api<{ records: { recordId: string; title: string }[] }>("zoe?view=content")
         .then((c) => setRecords(c.records))
-        .catch(() => setRecords([]));
+        .catch((e) => {
+          setRecords([]);
+          setError(message(e, "Your content couldn't be loaded.") + " You can still mark the gap fixed without naming what fixed it.");
+        });
   }, [fixing, records]);
   async function move(g: ReviewedGapsData["open"][number], to: "fixed" | "dismissed", done: string) {
     setBusy(true);

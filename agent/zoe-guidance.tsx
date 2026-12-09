@@ -11,6 +11,7 @@ import {
   Trash2,
   type LucideIcon,
 } from "lucide-react";
+import { LoadFailed } from "./empty";
 import { api } from "./api";
 import { Card, Frame, message, type Page } from "./settings-ui";
 import type { SideMenuState } from "./shell";
@@ -150,11 +151,12 @@ export function GuidancePage({
     setData(d);
     setForm(formOf(d));
   };
+  const [round, setRound] = useState(0);
   useEffect(() => {
     api<GuidanceData>("zoe?view=guidance")
       .then(apply)
       .catch((e) => setError(message(e, "This page could not be loaded.")));
-  }, []);
+  }, [round]);
   const dirty =
     !!data && !!form && JSON.stringify(form) !== JSON.stringify(formOf(data));
   const set = (f: Form) => {
@@ -186,7 +188,8 @@ export function GuidancePage({
         dirty,
         busy,
         saved,
-        error,
+        // A failed load is the page's own state below, not a save's.
+        error: data ? error : "",
         savedLabel: data ? `Saved as version ${data.version}` : "Saved",
         onSave: () =>
           form &&
@@ -205,6 +208,7 @@ export function GuidancePage({
         ) : null
       }
     >
+      {error && !data && <LoadFailed what="this page" error={error} onRetry={() => { setError(""); setRound((r) => r + 1); }} />}
       {data && form && (
         <div className="pg-zoe-guidance">
           <div className="pg-zoe-guidance-main">

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PersonTags, type PersonTag } from "./sidebar-tags";
 import { ArrowLeft, Megaphone, MessageSquare, Pause, Play, Plus, Send, Trash2 } from "lucide-react";
 import { api } from "./api";
+import { EmptyState, LoadFailed, NoMatches } from "./empty";
 import { ShowMenuButton, SideMenu, useSideMenu } from "./shell";
 import { message } from "./settings-ui";
 import { RulesEditor, type Directory } from "./people";
@@ -66,7 +67,10 @@ export function Outbound({ open, onOpen }: { open: string | null; onOpen: (page:
   const load = useCallback(
     () =>
       api<List>("outbound")
-        .then(setList)
+        .then((l) => {
+          setList(l);
+          setError("");
+        })
         .catch((e) => setError(message(e, "Outbound couldn't be loaded."))),
     [],
   );
@@ -94,7 +98,8 @@ export function Outbound({ open, onOpen }: { open: string | null; onOpen: (page:
           </ul>
         </SideMenu>
         <div className="pg-area-main">
-          {error && (
+          {error && !list && <LoadFailed what="outbound messages" error={error} onRetry={() => void load()} />}
+          {error && list && (
             <p role="alert" className="pg-attr-error">
               {error}
             </p>
@@ -208,8 +213,23 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
               ))}
             </tbody>
           </table>
+        ) : creating ? null : !list.messages.length ? (
+          <EmptyState
+            icon={Send}
+            title="No outbound messages yet"
+            action={{ label: "New message", icon: Plus, onClick: () => setCreating(true) }}
+          >
+            Chats and banners in your product reach the people you choose before they contact you.
+          </EmptyState>
         ) : (
-          <p className="pg-muted">No messages here yet.</p>
+          <NoMatches
+            what="messages"
+            title={type ? `No ${TYPES[type as keyof typeof TYPES].toLowerCase()}s here` : `No ${(VIEWS.find((v) => v.id === view)?.label ?? "").toLowerCase()} messages`}
+            onClear={type ? () => setType("") : null}
+            clearLabel="Show all content types"
+          >
+            {view === "all" ? "Messages of other types are under All content types." : "Messages move here when they're in this state."}
+          </NoMatches>
         )}
       </div>
     </>
