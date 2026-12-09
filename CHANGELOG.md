@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: A status page that stays up when Relay doesn't
+
+- **A public status page** shows whether the messenger, the inbox, live updates and Zoe are working,
+  with 90 days of history for each. It runs separately from Relay, on its own host, so it stays up
+  when Relay is down.
+- **It updates itself** from Relay's service objectives every minute. If Relay stops reporting, the
+  page says it can't see Relay's state, instead of showing old news as current.
+- **Staff post incidents** from the Operations page. What they say about each part shows until the
+  incident is resolved. When Relay itself is down, `npm run status:post` posts straight to the status
+  page.
+- **Follow incidents** with the page's Atom feed. The status page keeps no email addresses.
+- **Details:** `docs/LAUNCH_STEP6.md`.
+
 ## Unreleased: What customers see when there's nothing yet, or it can't load
 
 - **The messenger says what goes there.** An empty conversation list says what will appear there.

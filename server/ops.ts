@@ -1,7 +1,10 @@
 import { tenant, type Connect, type Sql } from "./db";
 import { enqueueJob } from "./jobs";
 import { cappedSince } from "./signup";
-import { BUCKETS, emptyWindows, evaluate, OBJECTIVES, WINDOWS, type Counts, type Firing, type Signal, type Usual, type Windowed } from "./ops-rules";
+import { BUCKETS, emptyWindows, evaluate, MINIMUM_VOLUME, OBJECTIVES, WINDOWS, type Counts, type Firing, type Signal, type Usual, type Windowed } from "./ops-rules";
+// Each calls the other only at run time (status.ts reads the windows; this pushes after a check).
+import { publishStatus } from "./status";
+import type { StatusEnvironment } from "./status-client";
 
 /**
  * Phase 17 O2 (docs/OBSERVABILITY_PLAN.md, decisions 9 to 12; docs/OBSERVABILITY_STEP2.md).
@@ -19,6 +22,10 @@ import { BUCKETS, emptyWindows, evaluate, OBJECTIVES, WINDOWS, type Counts, type
  *   opening and resolving emailed to the on-call address through `email.alert`.
  */
 export const OPS_TENANT = "relay-ops";
+/** Phase 17 L3a: after the minute's check, the snapshot for the status page (`server/status.ts`). */
+export async function afterCheck(connect: Connect, env: OpsEnvironment = {}, now = Date.now()) {
+  return publishStatus(connect, env.status, { now, minimumVolume: env.minimumVolume ?? MINIMUM_VOLUME });
+}
 export type OpsEnvironment = {
   /** Where alerts are emailed (`RELAY_ONCALL_EMAIL`); without it they're only on the page. */
   oncall?: string;
@@ -28,6 +35,8 @@ export type OpsEnvironment = {
   flushEveryMs?: number;
   /** Phase 17 L1b: sign-up's daily cap while sign-up is on; the check alerts when it turns people away. */
   signupCap?: number;
+  /** Phase 17 L3a: the status Worker, pushed a snapshot after each check and posted incidents from `/ops`. */
+  status?: StatusEnvironment;
 };
 const MINUTES_KEPT_DAYS = 14;
 const HOURS_KEPT_DAYS = 400;

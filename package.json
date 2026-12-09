@@ -13,6 +13,7 @@
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
     "messenger:build": "node scripts/build-messenger.mjs",
+    "status:post": "node --import tsx scripts/status-post.ts",
     "dev:relay": "npm run messenger:build && npm run agent:build && npm run portal:build && node --import tsx scripts/local-relay.ts",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:e2e": "npm run messenger:build && npm run agent:build && npm run portal:build && playwright test",

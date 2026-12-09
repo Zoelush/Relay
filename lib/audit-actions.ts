@@ -138,6 +138,8 @@ export const EXPLICIT_ACTIONS = {
   "ops.signed_in": { label: "Relay staff signed in to Operations", area: "Security" },
   "ops.sign_in_refused": { label: "Relay staff sign-in to Operations refused", area: "Security" },
   "ops.viewed": { label: "Relay staff opened Operations", area: "Security" },
+  // Phase 17 L3a: an incident or update posted to the status page from /ops (the details are what was posted).
+  "ops.status_posted": { label: "Relay staff posted to the status page", area: "Security" },
   // Phase 17 O3: a workspace put back from a point-in-time copy, by a Relay operator.
   "workspace.restored": { label: "Workspace restored from a backup by Relay", area: "Security" },
   // Phase 17 L1a: a workspace made by a Relay operator (and, from L1b, by sign-up).
