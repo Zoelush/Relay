@@ -2380,7 +2380,7 @@ export default function PostgresInbox({
                         title="Macros (M)"
                         onClick={() => setOverlay("macros")}
                       >
-                        <Zap size={14} aria-hidden="true" /> Macros{" "}
+                        <Zap size={14} aria-hidden="true" /> <span className="pg-modes-label">Macros</span>{" "}
                         <kbd aria-hidden="true">M</kbd>
                       </button>
                     )}

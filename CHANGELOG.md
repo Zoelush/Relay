@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased: The composer's buttons stay on one row
+
+- **Macros is back beside Reply.** With the details panel open, the conversation is at its 440 px
+  least and the composer's top row can't fit four labelled buttons. Since the resizable list, Macros
+  dropped alone onto a second row; before that it ran past the composer's edge and was cut off. Now,
+  in a narrow composer, Side conversation and Macros show just their icons (their names stay in the
+  tooltip and for screen readers), and the "Visible to the customer" hint shortens before any button
+  moves. A wider conversation shows the full labels as before.
+
 ## Unreleased: A status page that stays up when Relay doesn't
 
 - **A public status page** shows whether the messenger, the inbox, live updates and Zoe are working,

@@ -2604,8 +2604,22 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 /* The thread's header and the details panel's top line up with the card's rounded corners. */
 .pg-inbox-panels > .pg-thread > .pg-thread-title { border-top-left-radius: 15px; border-top-right-radius: 15px; }
 @media (max-width: 850px) { .pg-inbox-panels { --panel-gap: 6px; } }
-/* A narrow conversation (a wide list, the details panel open): the composer's modes wrap rather than clip. */
+/* A narrow conversation (a wide list, the details panel open): the composer's modes wrap rather than clip.
+   The hint gives way first: with no width of its own it never pushes a button onto a second row; it
+   fills what the buttons leave and ends in an ellipsis, so Macros stays beside Reply until the
+   buttons themselves no longer fit. */
 .pg-inbox-panels .pg-composer .pg-modes { flex-wrap: wrap; row-gap: 4px; }
+.pg-inbox-panels .pg-composer .pg-modes small { flex: 1 1 0; }
+/* A narrow composer (the conversation at its 440 px least, details open) can't hold Reply, Internal
+   note, Side conversation and Macros with their words: the last two keep their icons on the same row
+   and their words go to screen readers and the tooltip. Before this, Macros ran past the composer's
+   edge and was clipped; wrapping put it alone on a second row. */
+.pg-inbox-panels .pg-composer { container: pg-composer / inline-size; }
+@container pg-composer (max-width: 560px) {
+  .pg-modes .pg-macros-button { position: relative; padding: 7px 8px; }
+  .pg-modes .pg-macros-button .pg-modes-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .pg-modes .pg-macros-button kbd { display: none; }
+}
 /* The conversation's header is compact, so its actions stay on one row in a narrow card. */
 .pg-inbox-panels > .pg-thread > .pg-thread-title { padding: 10px 14px; column-gap: 10px; }
 .pg-inbox-panels > .pg-thread > .pg-thread-title .pg-thread-actions { gap: 4px; }
