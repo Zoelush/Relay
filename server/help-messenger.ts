@@ -37,7 +37,8 @@ export type MessengerScope = {
 async function open(db: Sql, s: MessengerScope) {
   if (!(await enabled(db, s.workspace))) return null;
   const center = await centerBy(db, s.workspace, "brand_id", s.brand);
-  if (!center) return null;
+  // A switched-off help center serves nothing, in the messenger too (L2c, decision 22).
+  if (!center?.live) return null;
   const { locale } = resolveLocale(s.locale, {
     defaultLocale: center.default_locale,
     locales: center.locales,
@@ -66,8 +67,9 @@ const restricted = (o: Opened, s: MessengerScope) =>
   o.center.access === "signed_in" && !s.verified;
 
 /** Whether the brand has a help center to show in the messenger. */
+/** Whether the brand's messenger shows Help at all: only once its help center is live (L2c, decision 22). */
 export async function helpAvailable(db: Sql, w: string, brand: string) {
-  return (await enabled(db, w)) && !!(await centerBy(db, w, "brand_id", brand));
+  return (await enabled(db, w)) && !!(await centerBy(db, w, "brand_id", brand))?.live;
 }
 
 /** The Help space's front page: the help center's name and its collections. */

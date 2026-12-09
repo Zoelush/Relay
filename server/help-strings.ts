@@ -20,6 +20,12 @@ export type HelpStrings = {
   signInLink: string;
   language: string;
   empty: string;
+  // Phase 17 L2c (docs/LAUNCH_STEP5.md): the empty and failed states.
+  emptyBody: string;
+  emptyCollection: string;
+  unavailableTitle: string;
+  unavailableBody: string;
+  tryAgain: string;
   // Phase 07 B2: search and feedback.
   search: string;
   searchPlaceholder: string;
@@ -70,7 +76,12 @@ const en: HelpStrings = {
     `This page is for signed-in ${b} customers. Use the help or support link on ${b}'s website or app, or open its chat and choose "Your tickets and requests".`,
   signInLink: "Go to your requests",
   language: "Language",
-  empty: "Nothing here yet.",
+  empty: "No articles yet",
+  emptyBody: "Articles will appear here once they're published.",
+  emptyCollection: "No articles in this collection yet.",
+  unavailableTitle: "This page couldn't be loaded",
+  unavailableBody: "Something went wrong on our side. Please try again in a moment.",
+  tryAgain: "Try again",
   search: "Search",
   searchPlaceholder: "Search for answers",
   searchTitle: "Search results",
@@ -117,7 +128,12 @@ const fr: HelpStrings = {
     `Cette page est réservée aux clients ${b} connectés. Utilisez le lien d'aide sur le site ou l'application de ${b}, ou ouvrez sa messagerie et choisissez « Vos tickets et demandes ».`,
   signInLink: "Aller à vos demandes",
   language: "Langue",
-  empty: "Rien pour le moment.",
+  empty: "Aucun article pour l'instant",
+  emptyBody: "Les articles apparaîtront ici une fois publiés.",
+  emptyCollection: "Aucun article dans cette collection pour l'instant.",
+  unavailableTitle: "Impossible de charger cette page",
+  unavailableBody: "Un problème est survenu de notre côté. Veuillez réessayer dans un instant.",
+  tryAgain: "Réessayer",
   search: "Rechercher",
   searchPlaceholder: "Rechercher une réponse",
   searchTitle: "Résultats de recherche",
@@ -165,7 +181,12 @@ const de: HelpStrings = {
     `Diese Seite ist für angemeldete Kunden von ${b}. Nutzen Sie den Hilfe-Link auf der Website oder in der App von ${b} oder öffnen Sie den Chat und wählen Sie „Ihre Tickets und Anfragen“.`,
   signInLink: "Zu Ihren Anfragen",
   language: "Sprache",
-  empty: "Noch nichts hier.",
+  empty: "Noch keine Artikel",
+  emptyBody: "Artikel erscheinen hier, sobald sie veröffentlicht sind.",
+  emptyCollection: "In dieser Sammlung gibt es noch keine Artikel.",
+  unavailableTitle: "Diese Seite konnte nicht geladen werden",
+  unavailableBody: "Bei uns ist etwas schiefgelaufen. Bitte versuchen Sie es gleich noch einmal.",
+  tryAgain: "Erneut versuchen",
   search: "Suchen",
   searchPlaceholder: "Nach Antworten suchen",
   searchTitle: "Suchergebnisse",
@@ -213,7 +234,12 @@ const es: HelpStrings = {
     `Esta página es para clientes de ${b} con sesión iniciada. Usa el enlace de ayuda en el sitio web o la app de ${b}, o abre su chat y elige «Tus tickets y solicitudes».`,
   signInLink: "Ir a tus solicitudes",
   language: "Idioma",
-  empty: "Todavía no hay nada aquí.",
+  empty: "Aún no hay artículos",
+  emptyBody: "Los artículos aparecerán aquí cuando se publiquen.",
+  emptyCollection: "Aún no hay artículos en esta colección.",
+  unavailableTitle: "No se pudo cargar esta página",
+  unavailableBody: "Algo salió mal por nuestra parte. Inténtalo de nuevo en un momento.",
+  tryAgain: "Intentar de nuevo",
   search: "Buscar",
   searchPlaceholder: "Buscar respuestas",
   searchTitle: "Resultados de búsqueda",
@@ -261,7 +287,12 @@ const ar: HelpStrings = {
     `هذه الصفحة مخصصة لعملاء ${b} المسجلين. استخدم رابط المساعدة في موقع ${b} أو تطبيقه، أو افتح المحادثة واختر "تذاكرك وطلباتك".`,
   signInLink: "الانتقال إلى طلباتك",
   language: "اللغة",
-  empty: "لا يوجد شيء هنا بعد.",
+  empty: "لا توجد مقالات بعد",
+  emptyBody: "ستظهر المقالات هنا بعد نشرها.",
+  emptyCollection: "لا توجد مقالات في هذه المجموعة بعد.",
+  unavailableTitle: "تعذّر تحميل هذه الصفحة",
+  unavailableBody: "حدث خطأ من جانبنا. يُرجى المحاولة مرة أخرى بعد قليل.",
+  tryAgain: "حاول مرة أخرى",
   search: "بحث",
   searchPlaceholder: "ابحث عن إجابات",
   searchTitle: "نتائج البحث",

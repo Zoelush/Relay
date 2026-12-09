@@ -176,6 +176,12 @@ before anything loaded fails the whole page with "Try again", never a half-drawn
 and `usePage` return it ready-made. Its lists use the compact `EmptyState`, with no button when the page's own "New…" is in
 view. A new Settings page joins `SCREENS` with `settings(…)`; a test fails on any page `settingsOverview` lists that isn't
 there.
+What customers see (L2c, `docs/LAUNCH_STEP5.md`) uses `Empty` and `Failed` from `messenger/empty.tsx` in the messenger
+and the portal, never `agent/empty.tsx`, and its words go into every language of the string table (the tables are typed
+complete). The messenger's Help is only `boot.capabilities.help`, which needs a live help center; never draw a help tab
+or card without it. A refusal (a 4xx that isn't 408 or 429) is said plainly, with no "Try again". A help center request
+that fails runs through `unavailableOnFailure` in `helpSite`, giving `unavailablePage` (503, the visitor's language,
+fingerprint only in the log). A new customer-facing screen joins the customers' tests in the sweep.
 
 ## Build plan
 
@@ -462,8 +468,8 @@ is a name in `lib/help-icons.ts`. Fonts are Relay's own files at `/help-fonts/` 
 center passes that path through). The editor's live preview is the real page: it frames
 `GET /api/agent/help-preview` with a base64url draft that the server checks exactly as a save would
 (`previewDraft`, `previewPage`), writes nothing and logs no search; an invalid draft comes back as the reason.
-A help center with `live` false serves nothing — no pages, no sitemap, no files — and the portal doesn't link
-to it. The three reactions post `helpful` yes or no as before. Phase 06 (routing, teams and workload) is complete locally, planned in
+A help center with `live` false serves nothing — no pages, no sitemap, no files — and neither the portal nor
+the messenger links to it or shows it (`helpAvailable`). The three reactions post `helpful` yes or no as before. Phase 06 (routing, teams and workload) is complete locally, planned in
 `docs/ROUTING_PLAN.md`; its step docs are `docs/ROUTING_STEP1.md` to `STEP3.md`. Phase 05
 (tickets and SLAs; `docs/TICKETS_PLAN.md`, `TICKETS_STEP1.md` to `STEP5.md`) and phase 04
 (agent inbox; `AGENT_INBOX_STEP1.md` to `STEP11.md`) are complete locally. Open items from phases 04–06 were cleared in

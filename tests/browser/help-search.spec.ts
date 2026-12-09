@@ -170,8 +170,8 @@ test("with “search before contacting” on, the customer can't start until the
     .getByRole("searchbox", { name: "Search for help" })
     .fill("cancel my subscription");
   await widget.getByRole("button", { name: "Search" }).click();
-  await expect(widget.getByRole("status")).toHaveText(
-    "No articles match. Try other words, or start a conversation.",
+  await expect(widget.getByRole("group", { name: "No articles match" })).toContainText(
+    "Try other words, or send us a message.",
   );
   await widget.getByRole("button", { name: "Start a conversation" }).click();
   await widget

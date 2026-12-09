@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { language } from "../messenger/strings";
+import { Empty, Failed } from "../messenger/empty";
 
 /**
  * The customer ticket portal (phase 05, step C). Same-origin with its API; the session is an
@@ -73,10 +74,16 @@ async function api<T>(
   if (!r.ok)
     throw Object.assign(
       new Error(data.error?.message ?? "Something went wrong."),
-      { code: data.error?.code },
+      { code: data.error?.code, status: r.status },
     );
   return data;
 }
+
+/** A 4xx other than a timeout or rate limit: trying again would get the same answer. */
+const refusal = (e: unknown) => {
+  const status = (e as { status?: number }).status ?? 0;
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+};
 
 function Portal() {
   const [brand, setBrand] = useState<{
@@ -94,6 +101,15 @@ function Portal() {
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Phase 17 L2c: what couldn't load (the page, the list or one request), shown with "Try again";
+  // `error` stays for signing in and replying.
+  const [loadError, setLoadError] = useState<{
+    what: "page" | "requests" | "request";
+    message: string;
+    /** Refused (not yours, not found): said plainly, with no "Try again" that couldn't help. */
+    refused: boolean;
+  } | null>(null);
+  const [round, setRound] = useState(0);
   const {
     strings: t,
     dir,
@@ -145,7 +161,12 @@ function Portal() {
           context.brand.color,
         );
       } catch (e) {
-        if (live) setError(e instanceof Error ? e.message : String(e));
+        if (live)
+          setLoadError({
+            what: "page",
+            message: e instanceof Error ? e.message : String(e),
+            refused: refusal(e),
+          });
       }
     })();
     return () => {
@@ -163,7 +184,12 @@ function Portal() {
     if (!signedIn) return;
     let live = true;
     const fail = (e: unknown) =>
-      live && setError(e instanceof Error ? e.message : String(e));
+      live &&
+      setLoadError({
+        what: open ? "request" : "requests",
+        message: e instanceof Error ? e.message : String(e),
+        refused: refusal(e),
+      });
     if (open)
       api<Detail>("request", undefined, { id: open })
         .then((d) => live && setDetail(d))
@@ -175,7 +201,7 @@ function Portal() {
     return () => {
       live = false;
     };
-  }, [signedIn, open]);
+  }, [signedIn, open, round]);
   useEffect(() => {
     const onPop = () =>
       setOpen(new URLSearchParams(location.search).get("request"));
@@ -190,6 +216,7 @@ function Portal() {
     );
     setDetail(null);
     setError("");
+    setLoadError(null);
     setOpen(id);
   };
   const send = async () => {
@@ -243,12 +270,48 @@ function Portal() {
             {error}
           </p>
         )}
+        {loadError?.refused && loadError.what !== "request" && (
+          <p role="alert" className="error">
+            {loadError.message}
+          </p>
+        )}
+        {loadError?.what === "page" && !loadError.refused && (
+          <Failed
+            title={t.failedPage}
+            error={loadError.message}
+            retry={t.tryAgain}
+            // The page's own start (brand, session) runs once: load it again.
+            onRetry={() => location.reload()}
+          />
+        )}
         {brand && !signedIn && <p className="empty">{t.portalSignIn}</p>}
         {signedIn && !open && (
           <>
             <h1>{t.portalTitle}</h1>
+            {loadError?.what === "requests" && !loadError.refused && (
+              <Failed
+                title={t.failedRequests}
+                error={loadError.message}
+                retry={t.tryAgain}
+                onRetry={() => {
+                  setLoadError(null);
+                  setRound((r) => r + 1);
+                }}
+              />
+            )}
             {requests && !requests.length && (
-              <p className="empty">{t.portalEmpty}</p>
+              <Empty
+                kind="new"
+                title={t.portalEmpty}
+                // Decision 24: the brand's live help center, when there is one.
+                action={
+                  helpCenter
+                    ? { label: t.portalVisitHelp, href: helpCenter }
+                    : undefined
+                }
+              >
+                {t.portalEmptyBody}
+              </Empty>
             )}
             <ul className="requests" aria-label={t.portalTitle}>
               {requests?.map((r) => (
@@ -279,6 +342,22 @@ function Portal() {
             <button type="button" className="link" onClick={() => go(null)}>
               ← {t.portalBack}
             </button>
+            {loadError?.what === "request" && loadError.refused && (
+              <p role="alert" className="error">
+                {loadError.message}
+              </p>
+            )}
+            {loadError?.what === "request" && !loadError.refused && (
+              <Failed
+                title={t.failedRequest}
+                error={loadError.message}
+                retry={t.tryAgain}
+                onRetry={() => {
+                  setLoadError(null);
+                  setRound((r) => r + 1);
+                }}
+              />
+            )}
             {detail && (
               <>
                 <h1 id="request-title">{detail.title || t.messages}</h1>

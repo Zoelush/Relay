@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased: What customers see when there's nothing yet, or it can't load
+
+- **The messenger says what goes there.** An empty conversation list says what will appear there.
+  If the list can't load, it says so with "Try again", rather than claiming there are no
+  conversations. The home leaves out "Recent" until there's something in it.
+- **Help appears only once the help center is live.** A new workspace's messenger no longer offers a
+  Help tab that says help isn't available. It appears by itself when the brand's help center goes
+  live, and Settings › Messenger says why it's hidden until then. A switched-off help center is no
+  longer shown in the messenger.
+- **The help space** says when it has no articles yet, when a collection is empty and when a search
+  finds nothing. If something can't load, it says so with "Try again".
+- **The portal** says what will appear in an empty list and links to the help center when there's a
+  live one. If the page, the list or a request can't load, it says so with "Try again". Someone
+  else's request, or an expired link, is still said plainly, with no button.
+- **The help center** says "No articles yet" on an empty home or collection. If something fails, it
+  shows its own page in the visitor's language with "Try again", instead of a bare server error.
+- Every new word is in every language each part already speaks.
+- **Details:** `docs/LAUNCH_STEP5.md`.
+
 ## Unreleased: Settings say what goes there, and when they can't load
 
 - **Every Settings page that can't load says so plainly,** with "Try again", instead of a red line

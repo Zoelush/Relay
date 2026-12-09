@@ -173,6 +173,41 @@ loads failing. It found that:
     in view. There, the empty state says where to start and carries no button. An action appears
     only when the page has no create control in view.
 
+## L2c decisions (asked, 9 December 2026, after surveying the messenger, the portal and the help center)
+
+The survey read every screen customers see, as a new workspace's visitor, and what each does when its
+load fails. It found that:
+- the messenger's conversation list said "Your conversations will appear here." both when it was
+  empty and when it had failed, beside a generic error with no way to retry;
+- the messenger's help space showed a bare error line, or nothing, when the help center, a collection
+  or an article couldn't load, and a live help center with no collections showed only a search box;
+- a brand-new workspace's messenger offered a Help tab that said "Help articles are not available
+  for this workspace yet.";
+- the portal showed a red line on a blank page when it couldn't load, and its empty list said only
+  "You have no requests yet.";
+- the help center said "Nothing here yet." and, if anything failed, the host's raw 500 page;
+- a messenger whose boot fails shows no launcher at all, which is right and stays.
+
+22. **Help hides until it's live.** With no live help center for the brand, the messenger shows no
+    Help tab and no help cards on its home; they appear by themselves once one is live. Settings ›
+    Messenger says why Help isn't showing.
+23. **Every new customer-facing word is written in every language its table has:** the messenger's
+    and the portal's English, Arabic, French, Spanish, German, Portuguese (and Brazilian overrides),
+    Italian and Dutch, and the help center's English, French, German, Spanish and Arabic.
+24. **The portal's empty list links to the help center** when the brand has a live one. It says that
+    conversations and tickets shared with them will appear there. There's no link otherwise.
+
+Taken as defaults for L2c, not asked:
+- **The same three kinds and conventions as L2a:** new and no-match states are named `group`s,
+  failed is an `alert` with "Try again" that loads again, and each carries `data-empty`. The
+  messenger and the portal each have their own small component in their own look, since they're
+  separate bundles with the brand's colours and translated words; `agent/empty.tsx` stays the
+  teammates'.
+- **No second action beside one in view** (decision 21): the messenger's list keeps its own "Send us
+  a message" button, so its empty state has none.
+- **The help center's failure** is its own page, answered 503 in the visitor's language, with a link
+  that loads the page again. The error is logged by fingerprint only.
+
 ## Progress
 
 - **L1a**: done locally (`docs/LAUNCH_STEP1.md`, migration 0124). Workspace addresses are resolved by
@@ -183,8 +218,8 @@ loads failing. It found that:
   `RELAY_SIGNUP=on`, with Turnstile and the rate limits) emails a link to the new address, where the
   owner chooses a password and lands signed in on the trial. The first run asks for the name and
   website, then "Get set up" ticks its five steps from records, for those who can act.
-- **L2**: in progress (decisions 14 to 21, as L2a, L2b and L2c). L1b merged first (#147).
+- **L2**: done locally (decisions 14 to 24, as L2a, L2b and L2c). L1b merged first (#147).
   - **L2a**: merged (#148; `docs/LAUNCH_STEP3.md`, no migration): the shared empty state (`agent/empty.tsx`), the sweep (`tests/browser/empty-states.spec.ts`) and the app's eight areas.
-  - **L2b**: done locally (`docs/LAUNCH_STEP4.md`, no migration, decisions 19 to 21): every Settings page's load through `Frame`, its lists' empty states, and all 58 pages in the sweep.
-  - **L2c** (the messenger, the portal and the help center): not started.
+  - **L2b**: merged (#150; `docs/LAUNCH_STEP4.md`, no migration, decisions 19 to 21): every Settings page's load through `Frame`, its lists' empty states, and all 58 pages in the sweep.
+  - **L2c**: done locally (`docs/LAUNCH_STEP5.md`, no migration, decisions 22 to 24). The messenger, the portal and the help center have the three states (`messenger/empty.tsx`). Help hides until the help center is live. The help center's failures get its own 503 page, and the sweep covers customers.
 - **L3**, **L4**: not started.

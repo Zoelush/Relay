@@ -6,6 +6,9 @@ import { tenant } from "../server/db";
 import { seedFoundation } from "../server/people";
 import { readPeople } from "../server/segments";
 import { api, InboxError, TOO_SLOW, UNAVAILABLE, UNREACHABLE } from "../agent/api";
+import { helpSite, unavailablePage } from "../server/help-site";
+import { helpStrings } from "../server/help-strings";
+import type { Connect } from "../server/db";
 
 /**
  * Phase 17 L2a (docs/LAUNCH_STEP3.md): what the sweep (tests/browser/empty-states.spec.ts) can't
@@ -112,4 +115,59 @@ test("the L2a screens use the one empty state, not one of their own", () => {
   }
   const css = source("agent/inbox.css");
   for (const gone of [".pg-wf-empty", ".pg-zoe-empty-card", ".pg-zoe-incidents-none"]) assert.ok(!css.includes(gone), `${gone} is gone`);
+});
+
+/** Phase 17 L2c (docs/LAUNCH_STEP5.md): the customers' side. */
+test("a help center that fails says so in the visitor's language, with Try again, and logs only a fingerprint", async () => {
+  const page = await unavailablePage(new Request("https://relay.test/help/a/guide/fr?q=1", { headers: { "accept-language": "fr-FR,fr;q=0.9" } }));
+  assert.equal(page.status, 503);
+  const html = await page.text();
+  const fr = helpStrings("fr");
+  assert.match(html, /<html lang="fr" dir="ltr">/);
+  assert.ok(html.includes(fr.unavailableTitle) && html.includes(fr.unavailableBody), "Relay's own words, in French");
+  assert.match(html, /role="alert"[^>]*data-empty="failed"/);
+  assert.ok(html.includes(`href="/help/a/guide/fr?q=1">${fr.tryAgain}</a>`), "Try again loads the same page");
+  assert.doesNotMatch(html, /<script/);
+  const csp = page.headers.get("content-security-policy")!;
+  assert.match(csp, /default-src 'none'/);
+  assert.equal((csp.match(/'sha256-/g) ?? []).length, 2, "both stylesheets hashed, nothing inline otherwise");
+  assert.equal(page.headers.get("cache-control"), "no-store");
+  assert.equal(page.headers.get("retry-after"), "30");
+  assert.match(page.headers.get("x-robots-tag") ?? "", /noindex/);
+  // A language Relay's own words don't come in falls back to English, and so does Arabic's direction.
+  assert.match(await (await unavailablePage(new Request("https://relay.test/help/a/guide", { headers: { "accept-language": "ja" } }))).text(), /<html lang="en"/);
+  assert.match(await (await unavailablePage(new Request("https://relay.test/help/a/guide", { headers: { "accept-language": "ar" } }))).text(), /<html lang="ar" dir="rtl">/);
+
+  // The database is down: the hosted and custom-domain help centers give that page, never a bare 500.
+  const down: Connect = async () => {
+    throw new Error("connect ECONNREFUSED 10.0.0.7:5432 password=hunter2");
+  };
+  const logged: unknown[][] = [];
+  const real = console.error;
+  console.error = (...args: unknown[]) => void logged.push(args);
+  try {
+    for (const url of ["https://relay.test/help/a/guide/en", "https://help.shop.test/en"]) {
+      const r = await helpSite(new Request(url), down, "https://relay.test", async () => new Response("static"));
+      assert.equal(r.status, 503, url);
+      assert.match(await r.text(), /data-empty="failed"/);
+    }
+  } finally {
+    console.error = real;
+  }
+  assert.equal(logged.length, 2);
+  for (const line of logged) assert.doesNotMatch(JSON.stringify(line), /hunter2|ECONNREFUSED|10\.0\.0\.7/, "only the fingerprint is logged");
+});
+
+test("the messenger and the portal use the one customer-facing empty state, and Help hides until it's live", () => {
+  for (const f of ["messenger/frame.tsx", "messenger/help.tsx", "portal/portal.tsx"]) {
+    const s = source(f);
+    assert.match(s, /from "(\.|\.\.\/messenger)\/empty"/, `${f} uses messenger/empty.tsx`);
+    assert.doesNotMatch(s, /<p (className="empty"|role="status")>\{t\.(empty|portalEmpty|noHelpResults)\}/, `${f} has no one-off empty note`);
+  }
+  // The help space appears only with the capability, which needs a live help center.
+  const frame = source("messenger/frame.tsx");
+  assert.match(frame, /s !== "help" \|\| boot\.capabilities\.help/);
+  assert.match(source("server/help-messenger.ts"), /centerBy\(db, w, "brand_id", brand\)\)\?\.live/);
+  // Settings' preview shows what customers see.
+  assert.match(source("agent/settings-messenger.tsx"), /capabilities: \{ help: helpLive,/);
 });

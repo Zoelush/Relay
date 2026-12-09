@@ -51,6 +51,10 @@ main{max-width:1080px;margin:0 auto;padding:30px 20px 64px}
 .page-icon img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
 h1{font-size:30px;line-height:1.2;letter-spacing:-.015em;margin:0 0 6px}
 .lead{margin:0;color:var(--muted);font-size:17px}
+.empty-state{margin:24px 0;padding:32px 20px;border:1px dashed var(--line);border-radius:var(--radius);background:var(--card);text-align:center}
+.empty-state strong{display:block;font-family:var(--font-h);font-size:19px}
+.empty-state p{margin:6px 0 0;color:var(--muted)}
+.empty-state a{display:inline-block;margin-top:14px;padding:8px 16px;border-radius:var(--radius);background:var(--action);color:var(--on-action);text-decoration:none}
 .meta{margin:6px 0 0;color:var(--muted);font-size:14px}
 h2{font-size:20px;letter-spacing:-.01em;margin:36px 0 12px}
 section+section,.grid+section,section+.grid{margin-top:36px}
