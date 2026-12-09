@@ -119,14 +119,65 @@ Taken as defaults for O2, not asked:
   it. Nobody is a teammate there, so no sign-in reaches it but `/ops`.
 - **"Usual"** is the same hour of the day over the 7 days before.
 
+## Decisions for O3 (asked, 8 December 2026)
+
+13. **Backups use the server alone, with nothing downloaded.**
+    - The embedded PostgreSQL 17 ships only `initdb`, `pg_ctl` and `postgres`, and no client tools are
+      installed.
+    - A base backup is PostgreSQL's own low-level API (`pg_backup_start`, a copy of the data directory,
+      `pg_backup_stop`), the same mechanism `pg_basebackup` uses. Each write-ahead log file is archived
+      by `archive_command`.
+    - A restore is the base backup plus `restore_command`, with a recovery target for point-in-time
+      recovery.
+14. **One workspace is put back in one of two modes, chosen per incident.** Both are rehearsed.
+    - **Replace:** the workspace goes back exactly to just before the bad change. Its writes since
+      then are lost, but kept aside in files for review.
+    - **Undelete:** only rows the bad change removed come back, and everything since stays.
+    - Either way, nothing outside that workspace changes. The copy runs as a role that can't bypass
+      row-level security, inside one transaction that checks itself before committing.
+15. **The rehearsal is a full-size script plus a small test.**
+    - `npm run restore:rehearsal` builds the 100,000-conversation workspace and measures all three
+      recoveries. It is run once now, with its results in the runbook.
+    - A small version, of a few hundred conversations, joins `npm run test:postgres`, so the restore
+      tooling can't drift as tables are added.
+
+Taken as defaults for O3, not asked:
+- **`archive_timeout` is 60 seconds,** so the archive is never more than about a minute behind. That
+  bounds the data lost when a server is lost outright well inside the 5-minute objective.
+- **The rehearsal's bad change** is a script meant for a test workspace run against a production one.
+  It deletes the workspace's tags and closes every open conversation, so undelete brings the tags back
+  and replace undoes both.
+- **A restore is checked, not trusted:**
+  - each table's row count and an order-independent checksum of the workspace's rows, against the
+    source;
+  - every foreign key from a restored row checked for a parent;
+  - another workspace's checksums unchanged.
+- **Side effects stay off while rows are copied** (`session_replication_role = replica`): no webhooks,
+  no audit rows and no append-only guards fire for restored rows. That's why the checks above run
+  before the commit.
+- **Hosted on Neon,** the runbook uses Neon's own point-in-time branches in place of the base backup
+  and archive. The one-workspace tool reads from such a branch.
+
+Settled while building O3, as defaults:
+- **Some tables are never set back** (`LIVE_ONLY` in `scripts/workspace-restore.ts`, each with its
+  reason): sessions, credentials, tokens, keys and single sign-on settings, so nothing signed out or
+  revoked comes back; and jobs, the outbox and webhooks, so nothing runs or sends twice.
+- **The audit log is never set back** (`MERGED`): missing rows are added, none are removed, and the
+  restore is recorded there as the operator's.
+- **The restore role is not a migration.** Roles belong to the cluster, as `relay_runtime` does:
+  `db/roles/relay_restore.sql` and its rollback.
+
 ## Progress
 
 - **O1** — merged (#143; `docs/OBSERVABILITY_STEP1.md`, migration 0122): one trace from the messenger's
   send through the API, jobs, Zoe's model and connector calls, her reply and back out (live update,
   deliveries, webhooks), kept on the records; the Trace panel; the customer's reference and
   Settings › Traces.
-- **O2** — done locally (`docs/OBSERVABILITY_STEP2.md`, migration 0123): per-minute rollups in the
+- **O2** — merged (#144; `docs/OBSERVABILITY_STEP2.md`, migration 0123): per-minute rollups in the
   `relay-ops` tenant (request counters plus the sweep's records), the staff-only Operations page at
   `/ops` (objectives and error budgets, signals, alerts), and burn-rate and business alerts emailed to
   on-call.
-- **O3** — not started.
+- **O3** — done locally (`docs/OBSERVABILITY_STEP3.md`, no migration): base backups and WAL archiving
+  with the server alone, point-in-time and full restores, and one workspace back (undelete or
+  replace) as `relay_restore`, checked before it commits. `npm run restore:rehearsal` was run at full
+  size (results in `docs/RUNBOOK.md`), with a small version in `npm run test:postgres`.

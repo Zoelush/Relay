@@ -179,3 +179,123 @@ shows each objective's burn rate and what's left of its 30-day budget.
 - **If the page shows no traffic** while Relay is serving, the sweep isn't running. Check the cron
   trigger and the JOBS queue's consumer. Request counts are written by the API processes themselves,
   about once a minute.
+
+## Backups and restores (O3)
+
+Rehearsed locally (`docs/OBSERVABILITY_STEP3.md`, `npm run restore:rehearsal`); nothing here has run on
+Neon yet. **Targets:** back within 1 hour, whether that's the whole database or one workspace, with at
+most 5 minutes of writes lost.
+
+**Rehearsed (9 December 2026, `test-results/restore-rehearsal.txt`):** a 100,000-conversation
+workspace beside another, in a 2.1 GB database, with `archive_timeout` 60 s.
+- Point in time to just before a bad change: 3.5 s.
+- One workspace, undelete: 66 s.
+- One workspace, replace: 238 s, with 2.6 million rows set aside.
+- A crash, then a full restore: 1.9 min, with 0.5 s of writes lost. A quiet server can lose up to 60 s.
+
+All of these are on a laptop. Measure Neon's branch restore when provisioning.
+
+### Which recovery
+
+- **One workspace damaged** (a bad script, a bulk change, a mistaken import): put that workspace back from
+  a copy, with the others untouched. Undelete or replace, below.
+- **The whole database wrong** (a bad migration, every workspace damaged): restore the database to just
+  before the change. Hosted, that's restoring the Neon branch in place. Self-managed, it's a
+  point-in-time recovery.
+- **The server lost:** restore from the backup and the archive. Hosted, Neon's storage does this itself.
+  Self-managed, it's a full restore.
+
+### Hosted on Neon
+
+From Neon's documentation (`neon` is Neon's CLI). Check each command when provisioning.
+
+- **The history window** (Settings › Postgres, or `history_retention_seconds`) limits how far back
+  anything below can go. Neon's default is 1 day, at most 7 days on Launch and 30 on Scale. Set it to 7
+  days or more.
+- **A copy at a point in time,** for the one-workspace restore. Use a time just before the bad change,
+  in RFC 3339:
+
+  ```bash
+  neon branches create --name restore-<incident> --parent <RFC 3339 time, just before the change>
+  ```
+
+  ```bash
+  neon connection-string restore-<incident>
+  ```
+
+  Delete the branch when the incident is closed: it holds every workspace's data.
+- **The whole database back in place:** this overwrites every database on the branch. The old state is
+  kept as a branch under the name given, and connections drop briefly, but the address stays the same.
+
+  ```bash
+  neon branches restore main ^self@<RFC 3339 time> --preserve-under-name main-before-<incident>
+  ```
+
+### Self-managed PostgreSQL
+
+The rehearsal uses the server's own low-level API, because no client tools were installed. With them,
+the same steps are standard:
+
+- **Archiving:** `wal_level=replica`, `archive_mode=on`, `archive_timeout=60`, and an `archive_command`
+  copying each segment somewhere durable that never overwrites. Watch `pg_stat_archiver`: a growing
+  `failed_count` means writes aren't protected.
+- **Base backups:** `pg_basebackup -D <dir> -X none`, daily, kept for the history window. The WAL comes
+  from the archive.
+- **Point-in-time copy or full restore:**
+  1. Copy a base backup taken before the target into an empty directory (mode 0700).
+  2. Create `recovery.signal`.
+  3. Set `restore_command = 'cp <archive>/%f %p'`, plus, for a point in time,
+     `recovery_target_time = '<time>'` and `recovery_target_inclusive = off`.
+  4. Set `recovery_target_action = 'promote'`, and keep `archive_mode=off` on a copy.
+  5. Start it. It's ready when the log says `database system is ready to accept connections`, after
+     `archive recovery complete`.
+
+  A full restore is the same without a target. It replays everything archived, so at most the last
+  `archive_timeout` of writes is lost.
+
+### One workspace back
+
+1. **Choose the mode:**
+   - **Undelete** when rows were removed: only missing rows come back, and nothing live changes.
+   - **Replace** when rows were changed: the workspace is set back to the copy, and everything written
+     since goes to the aside folder.
+
+   Tell the workspace's owner what replace will set aside before running it.
+2. **Make a copy** at a time just before the change (above).
+3. **Give the restore role a password** for the incident. Create the role once per server, as a
+   superuser, with `db/roles/relay_restore.sql`. It never bypasses row-level security. On Neon, check
+   that `GRANT SET ON PARAMETER session_replication_role` is allowed. If it isn't, the tool can't turn
+   triggers off, and must not be run another way.
+
+   ```sql
+   ALTER ROLE relay_restore LOGIN PASSWORD '<one-time password>';
+   ```
+
+4. **Run it** from a machine that can reach both:
+
+   ```bash
+   npm run restore:workspace -- --from '<copy url>' --to '<live url as relay_restore>' --workspace <id> --mode undelete --operator '<your name>' --copy-at '<time>'
+   ```
+
+   For replace, add `--mode replace --aside <dir>`.
+5. **Read what it says.** It prints each table it changed. If a check fails (a table not matching the
+   copy, a row pointing at nothing), it rolls everything back and names the tables. A foreign-key
+   failure in replace usually means a live-only row (a session, a token) points at something the copy
+   hasn't got: use undelete, or replace with the owner's agreement after removing that row.
+6. **After it commits:**
+   - Remove the role's login: `ALTER ROLE relay_restore NOLOGIN PASSWORD NULL;`.
+   - Delete the copy.
+   - The aside folder holds customer data. Keep it encrypted, only as long as the owner needs to
+     review it (at most 30 days), then delete it.
+   - The inbox and the knowledge index rebuild by themselves (the sweep).
+   - Reporting's store isn't set back. After a replace it still counts what was set aside, until it's
+     rebuilt for the workspace (the launch checklist's).
+   - The audit log has `workspace.restored`, with the operator's name.
+
+**What is never set back:**
+- sessions, passwords, second factors, tokens, keys and single sign-on settings, so a signed-out
+  session or a revoked key never returns;
+- jobs, the outbox and webhooks, so nothing runs or sends twice;
+- the audit log, which only gains rows.
+
+Files in R2 aren't covered.

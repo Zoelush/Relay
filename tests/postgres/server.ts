@@ -19,27 +19,31 @@ export async function server(
     statements?: { explainMs: number; onLog: (line: string) => void };
     /** Migrations held back, to be applied by the caller later (the review's before and after). */
     skip?: string[];
+    /** More server settings (phase 17 O3's rehearsal turns on WAL archiving with `archiveFlags`). */
+    postgresFlags?: string[];
   } = {},
 ) {
+  const dataDir = mkdtempSync(join(tmpdir(), "relay-pg-"));
   const pg = new EmbeddedPostgres({
-    databaseDir: mkdtempSync(join(tmpdir(), "relay-pg-")),
+    databaseDir: dataDir,
     user: "postgres",
     password: "postgres",
     port: 55000 + Math.floor(Math.random() * 1000),
     persistent: false,
     onLog: options.statements ? (m: unknown) => options.statements!.onLog(String(m)) : () => {},
-    ...(options.statements
-      ? {
-          postgresFlags: [
+    postgresFlags: [
+      ...(options.statements
+        ? [
             "-c", "shared_preload_libraries=pg_stat_statements,auto_explain",
             "-c", "pg_stat_statements.track=all",
             "-c", `auto_explain.log_min_duration=${options.statements.explainMs}`,
             "-c", "auto_explain.log_analyze=on",
             "-c", "auto_explain.log_buffers=on",
             "-c", "auto_explain.log_nested_statements=on",
-          ],
-        }
-      : {}),
+          ]
+        : []),
+      ...(options.postgresFlags ?? []),
+    ],
   });
   await pg.initialise();
   await pg.start();
@@ -74,5 +78,5 @@ export async function server(
   });
   const port = (pg as unknown as { options: { port: number } }).options.port;
   if (options.analytics) analytics = hyperdriveConnection({ connectionString: `postgres://relay_runtime:runtime@127.0.0.1:${port}/analytics` });
-  return { pg, connect, analytics };
+  return { pg, connect, analytics, port, dataDir };
 }

@@ -143,6 +143,12 @@ minutes). A new signal gets a query in `RECORD_QUERIES` and, if it alerts, a rul
 open and resolve only in `checkOperations` and are emailed only through `email.alert` (kind `ops`). Staff reach `/ops` only
 through `admitOps` (the support provider and staff list); its session is no teammate and opens nothing else, and the page shows
 counts, timings and workspace ids, never a conversation, a person or anyone's words.
+A workspace is restored only by `scripts/workspace-restore.ts` (O3, `docs/OBSERVABILITY_STEP3.md`, no migration; the role
+`db/roles/relay_restore.sql`), from a point-in-time copy, as `relay_restore`. That role never bypasses row-level security,
+and the restore is one transaction with triggers off that checks itself (checksums, every foreign key) before committing.
+A new table is restored by default. If restoring it could sign someone in, revive a key or send or run something twice, it
+goes in `LIVE_ONLY` with its reason (a test fails on a credential-like table outside it). An append-only log that must
+never lose rows goes in `MERGED`. How to restore hosted is `docs/RUNBOOK.md`, and `npm run restore:rehearsal` measures it.
 
 ## Build plan
 
@@ -507,7 +513,7 @@ every start. When a change alters a screen they show, re-record its scenes with 
   `npm test` (Node), `npm run test:e2e` (Playwright; builds the messenger, agent
   and portal bundles first, so do not call `npx playwright test` directly),
   `npm run typecheck`, and `npm run test:postgres` (assignment under real
-  concurrency, outbound's burst and phase 01's 50,000-contact acceptance run on a throwaway
+  concurrency, outbound's burst, phase 01's 50,000-contact acceptance run and O3's small restore rehearsal on a throwaway
   PostgreSQL 17; about a minute, its files side by side, so not part of `npm test`). A change to how segments compile
   reruns it: the brief's segment must stay under 500 ms.
 
