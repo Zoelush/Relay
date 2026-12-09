@@ -51,6 +51,7 @@ import { Menu } from "../../agent/menu";
 import { exportConversation } from "../../agent/export";
 import { WorkloadBar } from "../../agent/workload";
 import { ListHeader, Rail, useSideMenu } from "../../agent/shell";
+import { ListResizer, useListWidth } from "../../agent/resize";
 import { ConversationCard, initials } from "../../agent/card";
 import { AgentName, hueOf } from "../../agent/colour";
 import { alertTeammate, type AlertPrefs } from "../../agent/alerts";
@@ -519,6 +520,8 @@ export default function PostgresInbox({
     return () => window.removeEventListener("hashchange", onHash);
   }, [setArea]);
   const inboxMenu = useSideMenu("inbox");
+  // The conversation list's width, dragged at its edge (agent/resize.tsx).
+  const listWidth = useListWidth();
   const [inboxCount, setInboxCount] = useState<string | null>(null);
   const [theme, setTheme] = useAgentTheme();
   const [overlay, setOverlay] = useState<
@@ -1982,7 +1985,11 @@ export default function PostgresInbox({
             </button>
           </div>
         )}
-        <div className="pg-columns">
+        <div
+          className="pg-columns pg-inbox-panels"
+          style={listWidth.style}
+          data-list-folded={listWidth.folded ? "" : undefined}
+        >
           {snapshot?.capabilities.views ? (
             <InboxViews
               menu={inboxMenu}
@@ -2046,6 +2053,7 @@ export default function PostgresInbox({
               )}
             </section>
           )}
+          <ListResizer state={listWidth} />
           <section className="pg-thread" aria-label="Conversation timeline">
             {selected ? (
               <>

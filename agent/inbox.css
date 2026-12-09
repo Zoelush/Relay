@@ -29,6 +29,8 @@
   --pg-email-paper:#ffffff; --pg-email-ink:#1f2933;
   /* Floating layers (menus, popovers): the surface at four-fifths, frosted by backdrop-filter. */
   --pg-glass:#ffffffd9;
+  /* Glass buttons: a frosted fill, its hairline, the lit top edge and the sheen on a filled button. */
+  --pg-glass-fill:#ffffffbf; --pg-glass-fill-2:#ffffff66; --pg-glass-line:#183a3121; --pg-glass-edge:#ffffffe6; --pg-glass-hover:#e4efe880; --pg-glass-sheen:#ffffff38;
   /* Phase 16 C3b: a QR code is dark on light in both themes, so every camera reads it. */
   --pg-qr-paper:#ffffff; --pg-qr-ink:#000000;
 }
@@ -50,6 +52,7 @@
   --pg-zoe-from:#0b7285; --pg-zoe-to:#047857; --pg-on-zoe:#fff; --pg-zoe-text:#62d6c3; --pg-zoe-bg:#10302b; --pg-zoe-border:#22594f;
   --pg-email-paper:#ffffff; --pg-email-ink:#1f2933;
   --pg-glass:#1c1c1fd9;
+  --pg-glass-fill:#ffffff1c; --pg-glass-fill-2:#ffffff08; --pg-glass-line:#ffffff24; --pg-glass-edge:#ffffff38; --pg-glass-hover:#ffffff12; --pg-glass-sheen:#ffffff2e;
   /* Phase 16 C3b: a QR code is dark on light in both themes, so every camera reads it. */
   --pg-qr-paper:#ffffff; --pg-qr-ink:#000000;
 }
@@ -127,7 +130,8 @@
   min-height: 0;
 }
 .pg-list {
-  width: 340px;
+  /* Dragged wider or narrower at its edge in the inbox (agent/resize.tsx). */
+  width: var(--pg-list-width, 340px);
   flex-shrink: 0;
   overflow: auto;
   border-right: 1px solid var(--pg-border);
@@ -2494,3 +2498,114 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-empty-state.compact strong { font-size:13.5px; }
 .pg-empty-state.compact .pg-empty-state-icon { width:32px; height:32px; border-radius:9px; }
 .pg-list-note { margin:0; padding:22px; font-size:12px; }
+
+/*
+ * The conversation list's edge (agent/resize.tsx): a hairline that lights up under the pointer,
+ * with a frosted grip, and a wide target either side of it. Hidden where the list has a fixed
+ * narrow width.
+ */
+.pg-resizer { position: relative; flex: 0 0 0; width: 0; z-index: 6; touch-action: none; outline: none; }
+.pg-resizer::before { content: ""; position: absolute; top: 0; bottom: 0; left: -5px; width: 10px; cursor: col-resize; }
+.pg-resizer::after { content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: transparent; transition: background .15s ease; pointer-events: none; }
+.pg-resizer:hover::after, .pg-resizer[data-dragging]::after, .pg-resizer:focus-visible::after { background: color-mix(in srgb, var(--pg-accent) 70%, transparent); }
+.pg-resizer-grip { position: absolute; top: 50%; left: -4px; width: 8px; height: 40px; margin-top: -20px; border-radius: 999px; pointer-events: none; opacity: 0; transform: scaleY(.7); transition: opacity .15s ease, transform .15s ease; background: linear-gradient(180deg, var(--pg-glass-fill), var(--pg-glass-fill-2)) var(--pg-glass); border: 1px solid var(--pg-glass-line); box-shadow: inset 0 1px 0 var(--pg-glass-edge), 0 4px 14px -4px var(--pg-shadow-soft); backdrop-filter: blur(10px) saturate(1.5); -webkit-backdrop-filter: blur(10px) saturate(1.5); }
+.pg-resizer:hover .pg-resizer-grip, .pg-resizer[data-dragging] .pg-resizer-grip, .pg-resizer:focus-visible .pg-resizer-grip { opacity: 1; transform: none; }
+.pg-resizer:focus-visible .pg-resizer-grip { box-shadow: 0 0 0 3px var(--pg-focus-soft), inset 0 1px 0 var(--pg-glass-edge); border-color: var(--pg-focus); }
+[data-pg-resizing], [data-pg-resizing] * { cursor: col-resize !important; user-select: none !important; }
+[data-pg-resizing] iframe { pointer-events: none; }
+@media (max-width: 850px) { .pg-resizer { display: none; } }
+
+/*
+ * Glass buttons: the controls that sit on the list and the conversation get a frosted fill, a
+ * hairline, a lit top edge and a soft drop, so they read as pieces you can press. Send keeps its
+ * colour with a sheen across the top. Same token rules as everywhere: no written-in colour.
+ */
+.pg-list-head .pg-workload button,
+.pg-list-controls .pg-menu-button,
+.pg-sort-direction,
+.pg-thread-actions .pg-close-action,
+.pg-thread-actions > .pg-menu:not(.align-end) > .pg-menu-button:not(.icon),
+.pg-modes button[aria-pressed="true"] {
+  background: linear-gradient(180deg, var(--pg-glass-fill), var(--pg-glass-fill-2));
+  border: 1px solid var(--pg-glass-line);
+  box-shadow: inset 0 1px 0 var(--pg-glass-edge), 0 1px 2px var(--pg-shadow-faint), 0 6px 14px -10px var(--pg-shadow-soft);
+  backdrop-filter: blur(12px) saturate(1.6);
+  -webkit-backdrop-filter: blur(12px) saturate(1.6);
+  transition: background .12s ease, border-color .12s ease, box-shadow .12s ease, transform .08s ease;
+}
+.pg-list-head .pg-workload button:hover,
+.pg-list-controls .pg-menu-button:hover, .pg-list-controls .pg-menu-button[aria-expanded="true"],
+.pg-sort-direction:hover,
+.pg-thread-actions .pg-close-action:hover,
+.pg-thread-actions > .pg-menu:not(.align-end) > .pg-menu-button:not(.icon):hover {
+  background: linear-gradient(180deg, var(--pg-glass-fill), var(--pg-glass-fill-2)) var(--pg-glass-hover);
+  border-color: color-mix(in srgb, var(--pg-accent) 30%, var(--pg-glass-line));
+  box-shadow: inset 0 1px 0 var(--pg-glass-edge), 0 1px 2px var(--pg-shadow-faint), 0 8px 18px -10px var(--pg-shadow);
+}
+.pg-list-head .pg-workload button:active,
+.pg-list-controls .pg-menu-button:active,
+.pg-sort-direction:active,
+.pg-thread-actions .pg-close-action:active { transform: translateY(1px); }
+/* The composer's chosen mode is a glass tab, tinted by its kind (reply or note). */
+.pg-modes button[aria-pressed="true"] { background: linear-gradient(180deg, var(--pg-glass-fill), var(--pg-glass-fill-2)) var(--pg-selected); padding: 4px 9px; }
+.pg-composer.note .pg-modes button[aria-pressed="true"] { background: linear-gradient(180deg, var(--pg-glass-fill), var(--pg-glass-fill-2)) var(--pg-note-active); border-color: var(--pg-note-border); }
+/* Send: its own colour, lit from the top, with a hairline of light round the edge. */
+.pg-composer footer button:not(:disabled) {
+  background-image: linear-gradient(180deg, var(--pg-glass-sheen), transparent 58%);
+  box-shadow: inset 0 1px 0 var(--pg-glass-edge), inset 0 0 0 1px var(--pg-glass-line), 0 8px 20px -10px color-mix(in srgb, var(--pg-accent) 70%, transparent);
+}
+.pg-composer:not(.note) footer button:not(:disabled):hover { background-image: linear-gradient(180deg, var(--pg-glass-sheen), transparent 58%); }
+.pg-composer.note footer button:not(:disabled) { box-shadow: inset 0 1px 0 var(--pg-glass-edge), inset 0 0 0 1px var(--pg-glass-line), 0 8px 20px -10px color-mix(in srgb, var(--pg-note-fill) 70%, transparent); }
+@media (prefers-reduced-motion: reduce) {
+  .pg-resizer::after, .pg-resizer-grip { transition: none; }
+}
+/* A narrow list keeps every card inside it: the meta row's chips give way with an ellipsis. */
+.pg-card-meta { min-width: 0; }
+.pg-card-ai { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pg-composer footer button { white-space: nowrap; flex-shrink: 0; }
+/* Folded away (dragged past its narrowest, or Enter on the edge): the list gives its room to the
+   conversation, and the edge's grip stays showing so the list can be pulled back out. */
+@media (min-width: 851px) {
+  .pg-columns[data-list-folded] > .pg-list { width: 0; min-width: 0; overflow: hidden; visibility: hidden; border-right: 0; }
+}
+.pg-resizer[data-folded] .pg-resizer-grip { opacity: 1; transform: none; left: 2px; }
+.pg-resizer[data-folded]::after { background: var(--pg-border); }
+/* Folded, the edge sits beside the hidden side menu's 12px peek strip: its target moves clear of it. */
+.pg-resizer[data-folded]::before { left: -5px; width: 31px; }
+.pg-resizer[data-folded] .pg-resizer-grip { left: 15px; }
+
+/*
+ * The inbox's panels are rounded cards on the page, after Intercom (9 December 2026): the views menu,
+ * the conversation list, the conversation and its details each float with a hairline and a soft
+ * shadow, a small gap between them. The list's edge sits in the middle of its gap; a hidden menu or
+ * a folded list leaves no gap behind.
+ */
+.pg-inbox-panels { --panel-gap: 8px; gap: var(--panel-gap); padding: var(--panel-gap); background: var(--pg-bg); }
+.pg-inbox-panels > .pg-sidemenu-slot > .pg-sidemenu,
+.pg-inbox-panels > .pg-list,
+.pg-inbox-panels > .pg-thread,
+.pg-inbox-panels > .pg-context {
+  border: 1px solid var(--pg-border);
+  border-radius: 16px;
+  box-shadow: 0 1px 4px var(--pg-shadow-faint), 0 10px 30px -22px var(--pg-shadow-soft);
+}
+/* Nothing is clipped to the corners (menus may open past a card's edge); what touches a corner rounds itself. */
+.pg-inbox-panels > .pg-sidemenu-slot > .pg-sidemenu > :first-child { border-top-left-radius: 15px; border-top-right-radius: 15px; }
+.pg-inbox-panels > .pg-sidemenu-slot > .pg-sidemenu > :last-child { border-bottom-left-radius: 15px; border-bottom-right-radius: 15px; }
+.pg-inbox-panels > .pg-sidemenu-slot.hidden { margin-right: calc(-1 * var(--panel-gap)); }
+.pg-inbox-panels > .pg-sidemenu-slot.peek > .pg-sidemenu { box-shadow: 0 18px 48px var(--pg-shadow); }
+/* The edge takes no room of its own: it stands in the middle of the gap. */
+.pg-inbox-panels > .pg-resizer { margin: 0 calc(-0.5 * var(--panel-gap)); }
+.pg-inbox-panels > .pg-resizer::after { top: 16px; bottom: 16px; border-radius: 2px; }
+.pg-inbox-panels > .pg-resizer:not(:hover):not(:focus-visible):not([data-dragging])::after { background: transparent; }
+@media (min-width: 851px) {
+  .pg-inbox-panels[data-list-folded] > .pg-list { margin-right: calc(-1 * var(--panel-gap)); border-width: 0; box-shadow: none; }
+}
+/* The thread's header and the details panel's top line up with the card's rounded corners. */
+.pg-inbox-panels > .pg-thread > .pg-thread-title { border-top-left-radius: 15px; border-top-right-radius: 15px; }
+@media (max-width: 850px) { .pg-inbox-panels { --panel-gap: 6px; } }
+/* A narrow conversation (a wide list, the details panel open): the composer's modes wrap rather than clip. */
+.pg-inbox-panels .pg-composer .pg-modes { flex-wrap: wrap; row-gap: 4px; }
+/* The conversation's header is compact, so its actions stay on one row in a narrow card. */
+.pg-inbox-panels > .pg-thread > .pg-thread-title { padding: 10px 14px; column-gap: 10px; }
+.pg-inbox-panels > .pg-thread > .pg-thread-title .pg-thread-actions { gap: 4px; }
