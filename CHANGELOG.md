@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased: Sign up, and get set up
+
+- **Anyone can start a Relay workspace,** once Relay turns sign-up on.
+  - They give their email, company name and the address they'd like (suggested and checked as they
+    type), and confirm a link sent by email.
+  - Then they choose a password and start a fortnight of Pro.
+- **New workspaces start with a short welcome**: the workspace's name and website. Then a "Get set
+  up" checklist covers installing the messenger, inviting a teammate, connecting email, adding help
+  content and turning on Zoe.
+  - Each step ticks itself when it's really done.
+  - It shows only to those who can do something on it. Each person can hide it from their inbox, and
+    it stays in the account menu.
+- **Details:** `docs/LAUNCH_STEP2.md`.
+
 ## Unreleased: A workspace of your own, at its own address
 
 - **Each workspace has its own address,** such as `acme.<Relay's domain>`, where its team signs in.

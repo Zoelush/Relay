@@ -2001,6 +2001,10 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-signin-form { display:grid; gap:12px; margin:16px 0 8px; }
 .pg-signin-form label { display:grid; gap:4px; font-size:13px; color:var(--pg-text-2); }
 .pg-signin-form input { font:inherit; padding:8px 10px; border:1px solid var(--pg-input-border); border-radius:8px; background:var(--pg-surface); color:var(--pg-text); }
+/* Phase 17 L1b: sign-up's address field, with Relay's domain after it. */
+.pg-signup-address { display:flex; align-items:center; gap:6px; }
+.pg-signup-address input { flex:1; min-width:0; }
+.pg-signup-address > span { color:var(--pg-text-2); white-space:nowrap; }
 .pg-signin-form .pg-primary { justify-content:center; padding:9px 14px; }
 .pg-consent-card a { color:var(--pg-accent); }
 .pg-secondary { display:inline-flex; align-items:center; gap:6px; padding:7px 14px; border:1px solid var(--pg-border-strong); border-radius:8px; background:var(--pg-surface); color:var(--pg-text); font-weight:600; }
@@ -2461,3 +2465,22 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-import-counts thead th { color:var(--pg-muted); font-weight:500; }
 /* Phase 17 I2a: a conversation brought from Intercom says so beside its title. */
 .pg-imported { display:inline-block; margin-top:2px; padding:1px 7px; border:1px solid var(--pg-border); border-radius:999px; color:var(--pg-muted); font-size:11px; }
+
+/* Phase 17 L1b: the first run, the "Get set up" banner and checklist. */
+.pg-first-run h2, .pg-setup h2 { margin:8px 0 4px; }
+.pg-setup-banner { position:fixed; top:8px; left:50%; transform:translateX(-50%); z-index:30; display:flex; align-items:center; gap:8px; margin:0; padding:5px 8px 5px 14px; border:1px solid var(--pg-accent-border); border-radius:999px; background:var(--pg-surface); color:var(--pg-text); font-size:12.5px; box-shadow:0 4px 16px var(--pg-shadow-soft); max-width:calc(100vw - 32px); }
+.pg-setup-banner svg { color:var(--pg-accent); }
+.pg-setup-open { border:0; background:none; padding:2px 0; font:inherit; font-weight:600; color:var(--pg-accent); cursor:pointer; text-decoration:underline; text-underline-offset:2px; }
+.pg-setup-hide { display:inline-grid; place-items:center; width:24px; height:24px; padding:0; border:0; border-radius:999px; background:none; color:var(--pg-text-2); cursor:pointer; }
+.pg-setup-hide:hover { background:var(--pg-hover); }
+.pg-setup-steps { list-style:none; margin:14px 0; padding:0; display:grid; gap:8px; }
+.pg-setup-steps li { display:grid; grid-template-columns:auto 1fr auto; align-items:start; gap:10px; padding:10px 12px; border:1px solid var(--pg-border); border-radius:10px; }
+.pg-setup-steps li svg { margin-top:2px; color:var(--pg-text-2); }
+.pg-setup-steps li[data-done="true"] svg { color:var(--pg-accent); }
+.pg-setup-steps li[data-done="true"] strong { color:var(--pg-text-2); }
+.pg-setup-steps p { margin:2px 0 0; font-size:12.5px; }
+.pg-setup-start { align-self:center; padding:5px 12px; border:1px solid var(--pg-border-strong); border-radius:8px; color:var(--pg-text); text-decoration:none; font-size:13px; font-weight:600; }
+.pg-setup-start:hover { background:var(--pg-hover); }
+.pg-setup footer { display:flex; justify-content:space-between; gap:8px; }
+.pg-setup footer button:not(.pg-primary) { padding:7px 14px; border:1px solid var(--pg-border-strong); border-radius:8px; background:var(--pg-surface); color:var(--pg-text); font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+.pg-setup footer button:not(.pg-primary):hover { background:var(--pg-hover); }

@@ -58,6 +58,8 @@ export type Inputs = {
   workspaces: Partial<Record<"webhook" | "handover" | "outbound" | "outbound_waiting", Record<string, Windowed>>>;
   usual: Usual;
   minimumVolume?: number;
+  /** Phase 17 L1b: sign-ups refused in the last hour because Relay's daily cap was reached. */
+  signupsCapped?: { refused: number; cap: number };
 };
 
 /** Every rule that fires now. A rule not here is normal. */
@@ -108,6 +110,9 @@ export function evaluate(input: Inputs): Firing[] {
     if (waiting > 0 && (sends[w]?.[15].total ?? 0) === 0)
       out.push({ rule: "outbound_stalled", subject: w, severity: "warning", value: 0, threshold: 0, volume: waiting });
   }
+  // Phase 17 L1b: sign-up has reached its daily cap and is turning people away.
+  const capped = input.signupsCapped;
+  if (capped && capped.refused > 0) out.push({ rule: "signup_cap", subject: "", severity: "warning", value: capped.refused, threshold: capped.cap, volume: capped.refused });
   return out;
 }
 
@@ -141,6 +146,11 @@ export function alertWords(a: { rule: string; subject: string; value: number; th
     };
   if (kind === "outbound_stalled")
     return { title: `Outbound sending stalled${where}`, detail: `${a.volume} outbound entries${where} are overdue by more than 15 minutes, and nothing was sent in the last 15 minutes.` };
+  if (kind === "signup_cap")
+    return {
+      title: "Sign-up has reached its daily cap",
+      detail: `${a.threshold} workspaces were made by sign-up in the last 24 hours, so ${a.volume} sign-up${a.volume === 1 ? " was" : "s were"} turned away in the last hour and told to try tomorrow. If this is real demand, raise RELAY_SIGNUP_DAILY_CAP. If it isn't, look at where the sign-ups come from.`,
+    };
   return { title: a.rule + where, detail: "" };
 }
 

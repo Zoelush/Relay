@@ -311,6 +311,17 @@ export async function setFirstPlan(db: Sql, w: string, plan: unknown, by: string
   await db.query("UPDATE workspace_plans SET plan=$2,updated_by=$3,updated_at=now() WHERE workspace_id=$1", [w, id, by]);
   return id;
 }
+/**
+ * Phase 17 L1b: a workspace made by sign-up starts the trial (decision 1) as its owner, in the
+ * transaction that makes it: a fortnight of the trial plan, recorded in the plan ledger like any trial.
+ */
+export async function startFirstTrial(db: Sql, w: string, actor: { id: string; name: string }, now = new Date()) {
+  const row = await planRow(db, w);
+  if (!row || row.trial_used) return;
+  const ends = new Date(now.getTime() + TRIAL.days * 86_400_000);
+  await db.query("UPDATE workspace_plans SET trial_plan=$2,trial_ends_at=$3,trial_used=true,updated_by=$4,updated_at=now() WHERE workspace_id=$1", [w, TRIAL.plan, ends, actor.id]);
+  await recordPlanChange(db, w, { kind: "trial_started", from: planInForce(row, now), to: TRIAL.plan, actor });
+}
 /** A plan's name, for anything that shows one (the id if it is one Relay no longer has). */
 export const planLabel = (id: string) => PLANS[id as PlanId]?.name ?? id;
 /** Phase 16 C9a: each meter's price per unit (null while a placeholder). */

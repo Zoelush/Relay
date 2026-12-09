@@ -66,6 +66,7 @@ import { resolveQuiet } from "../server/ai-resolutions";
 import { sampleForReview } from "../server/zoe-review";
 import { checkMonitors } from "../server/zoe-monitors";
 import { checkOperations, OPS_TENANT, rollupWorkspace } from "../server/ops";
+import { pruneSignups, SIGNUP_LIMITS, SIGNUPS, standInHumanCheck } from "../server/signup";
 import { runConnectorTest } from "../server/connectors";
 import { runProviderTest } from "../server/ai-providers";
 import { runImport } from "../server/importer";
@@ -233,6 +234,8 @@ export async function startLocalRelay(
      * rules' minimum volume, and how often rollups and the check run (a minute unless a test asks).
      */
     ops?: { oncall?: string; minimumVolume?: number; everyMs?: number };
+    /** Phase 17 L1b: self-serve sign-up (on locally unless `false`), and its daily cap (tests lower it). */
+    signup?: false | { enabled?: boolean; dailyCap?: number };
     /** Messenger drafts (messenger settings M1), likewise on locally unless turned off. */
     messengerV3?: boolean;
     /** Website sync's fetch policy and renderer (tests reach a local test site this way). */
@@ -377,6 +380,8 @@ export async function startLocalRelay(
     background.add(task);
     return Promise.resolve();
   };
+  const signupOn = options.signup !== false && options.signup?.enabled !== false;
+  const signupCap = options.signup ? options.signup.dailyCap : undefined;
   const env: ApiEnvironment = {
     connect: db.connect,
     storageTransport: "local-pglite",
@@ -403,7 +408,9 @@ export async function startLocalRelay(
     // Phase 16 C4a: single sign-on reaches only the local stand-in provider.
     sso: { policy: { allowHosts: options.idpPort ? [`127.0.0.1:${options.idpPort}`] : [] } },
     // Phase 17 O2: operations alerts go to the stand-in email's on-call address.
-    ops: { oncall: options.ops?.oncall ?? "oncall@relay-staff.test", minimumVolume: options.ops?.minimumVolume, flushEveryMs: options.ops?.everyMs },
+    ops: { oncall: options.ops?.oncall ?? "oncall@relay-staff.test", minimumVolume: options.ops?.minimumVolume, flushEveryMs: options.ops?.everyMs, signupCap: signupOn ? (signupCap ?? SIGNUP_LIMITS.dailyCap) : undefined },
+    // Phase 17 L1b: self-serve sign-up at relay.localhost/signup, on locally unless a test turns it off; the bot check is the stand-in.
+    signup: { enabled: signupOn, humanCheck: standInHumanCheck, appDomain, dailyCap: signupCap },
     // Phase 16 C7b: Relay support signs in with the same stand-in provider (its staff list: Rae).
     support: options.idpPort
       ? {
@@ -1352,6 +1359,7 @@ export async function startLocalRelay(
   const lastPurge = new Map<string, number>();
   let maintenance: Promise<void> | undefined,
     stopped = false;
+  let lastPrune = 0;
   const maintain = () => {
     if (maintenance || stopped) return;
     maintenance = (async () => {
@@ -1366,6 +1374,12 @@ export async function startLocalRelay(
       }
       // Phase 17 O2: the operations tenant's alert emails.
       waiting.push(...(await waitingJobs(db.connect, OPS_TENANT)));
+      // Phase 17 L1b: sign-up's verification emails, and requests past their two days.
+      waiting.push(...(await waitingJobs(db.connect, SIGNUPS)));
+      if (signupOn && Date.now() - lastPrune > 3_600_000) {
+        lastPrune = Date.now();
+        await pruneSignups(db.connect);
+      }
       for (const job of turnOrder(waiting)) {
         const w = job.workspace;
         await runJob(db.connect, w, job.id, handlers);
@@ -1610,7 +1624,7 @@ export async function startLocalRelay(
           delete given["x-real-ip"];
           // Phase 17 L1a: a workspace's own address keeps its host, so the bridge can name it.
           const asked = req.headers.host?.toLowerCase();
-          const base = origin === hostOrigin && asked?.endsWith("." + appDomain) ? "http://" + asked : origin;
+          const base = origin === hostOrigin && (asked?.endsWith("." + appDomain) || asked === appDomain) ? "http://" + asked : origin;
           const request = new Request(base + req.url, {
             method: req.method,
             headers: { ...given, "cf-connecting-ip": req.socket.remoteAddress ?? "" } as unknown as HeadersInit,
@@ -1777,7 +1791,9 @@ export async function startLocalRelay(
     const url = new URL(req.url);
     if (url.pathname.startsWith("/api/agent/")) {
       let principal: string | undefined;
-      const cookie = req.headers
+      // The development sign-in is the demo workspace's: never on another workspace's address.
+      const elsewhere = url.host.endsWith("." + appDomain) && url.host !== "demo." + appDomain;
+      const cookie = elsewhere ? undefined : req.headers
         .get("cookie")
         ?.split(";")
         .map((s) => s.trim())
@@ -1818,11 +1834,13 @@ export async function startLocalRelay(
     if (url.pathname.startsWith("/auth/"))
       return bridgeAuthRequest(
         req,
-        { RELAY_WORKSPACE_ID: "demo", RELAY_API_ORIGIN: apiOrigin, RELAY_BRIDGE_SECRET: keys.bridge, RELAY_APP_DOMAIN: appDomain },
+        { RELAY_WORKSPACE_ID: "demo", RELAY_API_ORIGIN: apiOrigin, RELAY_BRIDGE_SECRET: keys.bridge, RELAY_APP_DOMAIN: appDomain, RELAY_SIGNUP: signupOn ? "on" : undefined },
         (upstream) => handleApi(upstream, env),
       );
     // The sign-in and invitation pages: the agent app, with no development identity.
-    if (url.pathname === "/signin" || url.pathname === "/invite" || url.pathname === "/link")
+    // Phase 17 L1b: sign-up on Relay's own domain, and its link's page at the new workspace's address.
+    const signupPage = signupOn && ((url.pathname === "/signup" && url.host === appDomain) || (url.pathname === "/welcome" && url.host.endsWith("." + appDomain)));
+    if (url.pathname === "/signin" || url.pathname === "/invite" || url.pathname === "/link" || signupPage)
       return new Response(
         `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relay</title><link rel="stylesheet" href="/agent/entry.css"></head><body style="margin:0"><div id="agent-root"></div><script src="/agent/entry.js" defer></script></body></html>`,
         {

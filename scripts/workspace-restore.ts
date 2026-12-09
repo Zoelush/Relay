@@ -70,6 +70,7 @@ export const LIVE_ONLY: Record<string, string> = {
   support_logins: "a login in flight is single-use",
   ops_logins: "the operations tenant's, never a workspace's",
   ops_sessions: "the operations tenant's, never a workspace's",
+  signup_requests: "the sign-up tenant's, never a workspace's: a used link must not come back",
 };
 /** Restored by adding what's missing, never by removing, in both modes. */
 export const MERGED: Record<string, string> = {

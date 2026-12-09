@@ -153,6 +153,9 @@ export const NOT_COPIED: Record<string, string> = {
   ...Object.fromEntries(["app_submissions", "app_listings", "app_suspensions"].map((t) => [t, "the app directory's own tenant, never a workspace's"])),
   ...Object.fromEntries(["ops_minutes", "ops_hours", "ops_marks", "ops_alerts", "ops_logins", "ops_sessions"].map((t) => [t, "the operations tenant's own (phase 17 O2), never a workspace's"])),
   workspace_addresses: "the addresses tenant's own (phase 17 L1a): a test workspace has no address of its own",
+  signup_requests: "the sign-up tenant's own (phase 17 L1b), never a workspace's",
+  workspace_onboarding: "a test workspace has no first run of its own (phase 17 L1b)",
+  checklist_dismissals: "a test workspace shows no checklist (phase 17 L1b)",
   ...Object.fromEntries(
     [
       "audit_events", "seat_changes", "plan_changes", "teammate_presence_changes", "identity_failures",

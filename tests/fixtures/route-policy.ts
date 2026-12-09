@@ -83,6 +83,7 @@ export const ROUTE_POLICY: Record<string, RoutePolicy> = {
   "GET support-access": { needs: "security.manage" },
   "GET health-check": { needs: "security.manage" },
   "GET plan": { needs: "billing.manage" },
+  "GET onboarding": { needs: "teammate" },
   // The paired test workspace: anyone sees which workspace they are in; a manager makes one and
   // reads what it would have sent.
   "GET workspaces": { needs: "teammate" },
@@ -95,6 +96,8 @@ export const ROUTE_POLICY: Record<string, RoutePolicy> = {
   "POST promotions": { needs: "workspace.manage", body: { id: "none" } },
   // Phase 16 C10b: starting the trial, upgrading, scheduling a downgrade and calling it off.
   "POST plan": { needs: "billing.manage" },
+  "POST first-run": { needs: "workspace.manage", body: { name: "Acme" } },
+  "POST checklist": { needs: "teammate", body: { dismissed: true } },
   "POST workspaces": { needs: "workspace.manage", body: { action: "create_test" } },
   "GET seats": { needs: "billing.manage" },
   "GET usage": { needs: "billing.manage" },

@@ -1,4 +1,6 @@
 import { workspaceFromProof } from "./workspaces";
+import { checkAddress, completeSignup, readSignup, requestSignup, signupInfo, type HumanCheck } from "./signup";
+import { changeChecklist, finishFirstRun, readOnboarding } from "./onboarding";
 import { SignJWT, jwtVerify, decodeJwt } from "jose";
 import {
   assert,
@@ -371,6 +373,8 @@ export interface ApiEnvironment {
   realtimeUrl?: string;
   attachments?: AttachmentStorage;
   dispatchJobs?: (workspace: string) => Promise<void>;
+  /** Phase 17 L1b: self-serve sign-up, while the deployment turns it on (`RELAY_SIGNUP=on`). */
+  signup?: { enabled: boolean; humanCheck: HumanCheck; appDomain: string; dailyCap?: number };
   /** Website sync (phase 07 C1b): fetch policy and page renderer. */
   sync?: SyncEnvironment;
   /** The AI agent (phase 08): the answering model, the reranker and the AI index. */
@@ -526,6 +530,46 @@ async function handleAuth(req: Request, env: ApiEnvironment): Promise<Response> 
     // Phase 16 C6b: never the error itself (it can carry what was sent); only where it came from.
     if (!f) console.error("auth", errorFingerprint(e));
     return reply({ error: { code: f?.code ?? "UNAVAILABLE", message: f?.message ?? "Sign-in is unavailable. Try again." } }, f?.status ?? 503);
+  }
+}
+/**
+ * Phase 17 L1b (docs/LAUNCH_STEP2.md): self-serve sign-up, through the host's bridge (audience
+ * `relay-signup`). Its form is on Relay's own domain, with no workspace; its link opens at the new
+ * workspace's address, which the proof names. Off unless the deployment turns it on: then every
+ * action answers 404, as if it weren't there.
+ */
+async function handleSignup(req: Request, env: ApiEnvironment): Promise<Response> {
+  const reply = (body: unknown, status = 200) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
+  try {
+    assert(req.method === "POST" && env.signup?.enabled, "NOT_FOUND", "Endpoint unavailable.", 404);
+    const action = new URL(req.url).pathname.slice("/v1/signup/".length);
+    let c;
+    try {
+      c = (await jwtVerify(req.headers.get("authorization")?.replace(/^Bearer /, "") ?? "", bytes(env.bridgeSecret), { algorithms: ["HS256"], audience: "relay-signup", issuer: "relay-sites" })).payload;
+    } catch {
+      throw new DomainError("FORBIDDEN", "Sign-up must come through Relay's own pages.", 401);
+    }
+    const body = (await readBody(req, 4000)) as Record<string, unknown>;
+    assert(c.action === action && c.digest === (await digest(body)), "FORBIDDEN", "Request signature does not match.", 401);
+    const client = { ip: typeof c.ip === "string" ? c.ip : null, userAgent: typeof c.ua === "string" ? c.ua : null, origin: typeof c.origin === "string" ? c.origin : null };
+    const address = typeof c.address === "string" ? c.address : null;
+    const signup = { ...env.signup!, identityMaster: env.identityMaster, key: env.connectors?.key ?? env.webhooks?.key, dispatchJobs: env.dispatchJobs };
+    if (action === "signup-info") return reply(signupInfo(signup));
+    const taken = (env.rateLimiter ?? authLimiter).take("signup:" + (client.ip ?? "unknown"), { capacity: 30, perSecond: 1 / 2 });
+    assert(taken.ok, "RATE_LIMITED", "Too many attempts from here. Wait a minute and try again.", 429);
+    if (action === "signup-check") return reply(await checkAddress(env.connect, signup, body));
+    if (action === "signup-request") {
+      const sent = await requestSignup(env.connect, signup, body, client);
+      // The link goes only by email, never back to the browser.
+      return reply({ sent: true, email: sent.email });
+    }
+    if (action === "signup-read") return reply(await readSignup(env.connect, signup, body.token, address));
+    if (action === "signup-complete") return reply(await completeSignup(env.connect, signup, body, address, client));
+    throw new DomainError("NOT_FOUND", "Endpoint unavailable.", 404);
+  } catch (e) {
+    const f = e instanceof DomainError ? e : null;
+    if (!f) console.error("signup", errorFingerprint(e));
+    return reply({ error: { code: f?.code ?? "UNAVAILABLE", message: f?.message ?? "Sign-up is unavailable. Try again.", field: (f?.details as { field?: string } | undefined)?.field } }, f?.status ?? 503);
   }
 }
 async function readBody(req: Request, limit = 20000) {
@@ -1121,6 +1165,7 @@ async function routeApi(
     });
   // Phase 15 D1: the public REST API, its own surface with its own errors and headers.
   // Phase 16 C3a: signing in and out, and invitations, forwarded by the host (no principal yet).
+  if (url.pathname.startsWith("/v1/signup/")) return handleSignup(req, env);
   if (url.pathname.startsWith("/v1/auth/")) return handleAuth(req, env);
   // Phase 17 O2: the Operations page and its staff sign-in, on Relay's own host.
   if (url.pathname === "/ops" || url.pathname.startsWith("/ops/")) return handleOps(req, env);
@@ -1625,6 +1670,7 @@ async function routeApi(
             "/v1/agent/seats",
             "/v1/agent/health-check",
             "/v1/agent/plan",
+            "/v1/agent/onboarding",
             "/v1/agent/workspaces",
             "/v1/agent/test-deliveries",
             "/v1/agent/promotable",
@@ -1761,6 +1807,8 @@ async function routeApi(
               "/v1/agent/support-access",
               "/v1/agent/seats",
               "/v1/agent/plan",
+              "/v1/agent/first-run",
+              "/v1/agent/checklist",
               "/v1/agent/workspaces",
               "/v1/agent/usage",
               "/v1/agent/ai-providers",
@@ -2236,6 +2284,9 @@ async function routeApi(
         if (url.pathname === "/v1/agent/seats")
           // Phase 16 C8b: a teammate's seat changed (the ledger and the audit log are written by the database).
           return json(await tenant(env.connect, workspace, (db) => changeSeat(db, workspace, principal, p)));
+        // Phase 17 L1b: the first run answered, and the checklist's banner hidden or shown again.
+        if (url.pathname === "/v1/agent/first-run") return json(await tenant(env.connect, workspace, (db) => finishFirstRun(db, workspace, principal, p)));
+        if (url.pathname === "/v1/agent/checklist") return json(await tenant(env.connect, workspace, (db) => changeChecklist(db, workspace, principal, p)));
         if (url.pathname === "/v1/agent/plan")
           // Phase 16 C10b: the trial started, an upgrade applied, a downgrade scheduled or called off.
           return json(await tenant(env.connect, workspace, (db) => changePlan(db, workspace, principal, p)));
@@ -3027,6 +3078,8 @@ async function routeApi(
       if (url.pathname === "/v1/agent/seats") return json(await tenant(env.connect, workspace, (db) => readSeats(db, workspace, principal)));
       // Phase 16 C8a: the plan, what each tier includes, and usage of its limits.
       if (url.pathname === "/v1/agent/plan") return json(await tenant(env.connect, workspace, (db) => readPlan(db, workspace, principal)));
+      // Phase 17 L1b: the first run (while due) and this teammate's "Get set up" steps.
+      if (url.pathname === "/v1/agent/onboarding") return json(await tenant(env.connect, workspace, (db) => readOnboarding(db, workspace, principal)));
       // The paired test workspace: which workspace you are in, and the pair you may switch between.
       if (url.pathname === "/v1/agent/workspaces")
         return json(await tenant(env.connect, workspace, (db) => pairOf(db, workspace)));
