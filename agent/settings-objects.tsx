@@ -1,3 +1,5 @@
+import { EmptyState } from "./empty";
+import { Boxes } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { Card, Frame, message, type MenuState, type Page } from "./settings-ui";
@@ -58,7 +60,18 @@ export function CustomObjectsPage({ menu, page }: { menu: MenuState; page: Page 
   const live = (data?.types ?? []).filter((t) => !t.archived);
   const archived = (data?.types ?? []).filter((t) => t.archived);
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}
@@ -94,7 +107,11 @@ export function CustomObjectsPage({ menu, page }: { menu: MenuState; page: Page 
           </button>
         </form>
       </Card>
-      {data && !live.length && <p className="pg-muted">No object types yet.</p>}
+      {data && !live.length && (
+        <EmptyState compact icon={Boxes} title="No object types yet">
+          An object type is a kind of record your systems keep about customers, such as an order. Make one above; records arrive through the API.
+        </EmptyState>
+      )}
       {live.map((t) => (
         <TypeCard key={t.id} type={t} types={live} busy={busy} change={change} />
       ))}

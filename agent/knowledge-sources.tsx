@@ -198,7 +198,7 @@ export function Websites() {
         ))}
       </ul>
       {loaded && !sources.length && !adding && (
-        <EmptyState icon={Globe} title="No websites yet" action={{ label: "Add a website", onClick: () => setAdding(true) }}>
+        <EmptyState icon={Globe} title="No websites yet">
           Add your docs or product site and its public pages are read every week, so your team and Zoe can find answers from them.
         </EmptyState>
       )}

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: Settings say what goes there, and when they can't load
+
+- **Every Settings page that can't load says so plainly,** with "Try again", instead of a red line
+  over a half-drawn page. When Settings itself can't load, it says that too.
+- **Settings' lists say what goes there** when they're empty: teams, SLAs, tags, attributes, macros,
+  numbers, webhooks, tokens, apps and the rest. Searches and filters that match nothing say so, and
+  clear.
+- **Fixes:**
+  - Ticket types no longer says there are none when it couldn't read them.
+  - The messenger page no longer falls back to the earlier editor when its draft couldn't be loaded.
+  - Inviting teammates stays available when the open invitations can't be read.
+- **Details:** `docs/LAUNCH_STEP4.md`.
+
 ## Unreleased: Rounded inbox panels, a conversation list you can resize, and glass buttons
 
 - **The inbox's panels are rounded cards,** like Intercom's: the views menu, the list, the

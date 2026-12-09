@@ -54,7 +54,18 @@ export function AccessPage({ menu, page }: { menu: MenuState; page: Page }) {
   };
   const missing = data?.teammates.filter((t) => !t.twoFactor).length ?? 0;
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { api } from "./api";
+import { api, InboxError } from "./api";
 import {
   Card,
   Field,
@@ -92,18 +92,33 @@ export function useMessengerDrafts(brandId: string | null) {
   // Kept here, so they survive the editor starting afresh from each saved draft.
   const [notice, setNotice] = useState("");
   const [view, setView] = useState<MessengerView>(START_VIEW);
+  // A load that failed for any other reason is said, with Try again (L2b), never taken as drafts off.
+  const [error, setError] = useState("");
+  const [round, setRound] = useState(0);
   useEffect(() => {
     if (!brandId) return;
     let live = true;
     api<DraftState>("messenger?brand=" + encodeURIComponent(brandId))
-      .then((s) => live && setState(s))
-      // Drafts off for the workspace (or unavailable): the earlier page.
-      .catch(() => live && setState(null));
+      .then((s) => {
+        if (!live) return;
+        setError("");
+        setState(s);
+      })
+      .catch((e) => {
+        if (!live) return;
+        // Drafts off for the workspace: the earlier page.
+        if (e instanceof InboxError && e.code === "MESSENGER_V3_DISABLED") setState(null);
+        else setError(message(e, "The messenger's settings couldn't be loaded."));
+      });
     return () => {
       live = false;
     };
-  }, [brandId]);
-  return { state, setState, notice, setNotice, view, setView };
+  }, [brandId, round]);
+  const retry = () => {
+    setError("");
+    setRound((r) => r + 1);
+  };
+  return { state, setState, notice, setNotice, view, setView, error, retry };
 }
 
 const TABS: [Tab, string][] = [

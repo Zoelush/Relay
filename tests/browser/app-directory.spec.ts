@@ -55,7 +55,7 @@ test("an app reviewed by Relay is found in the App directory and installed from 
 
   // Not in the directory until it's reviewed.
   await page.goto(relay.hostOrigin + "/agent#settings/app-directory");
-  await expect(page.getByRole("heading", { name: "No apps yet" })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("group", { name: "No apps in the directory yet" })).toBeVisible({ timeout: 20000 });
 
   await page.goto(relay.hostOrigin + "/agent#settings/apps");
   const mine = page.getByRole("listitem", { name: "Order lookup" });
@@ -85,7 +85,7 @@ test("suspended by Relay, an app leaves the directory and its installation says 
   await suspendApp(relay.db.connect, clientId, "Ada", "It sent customer data to an undisclosed address.");
 
   await page.goto(relay.hostOrigin + "/agent#settings/app-directory");
-  await expect(page.getByRole("heading", { name: "No apps yet" })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("group", { name: "No apps in the directory yet" })).toBeVisible({ timeout: 20000 });
 
   await page.goto(relay.hostOrigin + "/agent#settings/apps");
   const row = page.getByRole("table", { name: "Installed apps" }).getByRole("row", { name: /Order lookup/ });

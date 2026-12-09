@@ -1,3 +1,5 @@
+import { EmptyState } from "./empty";
+import { Regex } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { Card, Frame, message, type MenuState, type Page } from "./settings-ui";
@@ -102,7 +104,18 @@ export function DataProtectionPage({
   };
   const model = data?.model;
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}
@@ -199,7 +212,9 @@ export function DataProtectionPage({
                 ))}
               </ul>
             ) : (
-              <p className="pg-muted">No custom patterns yet.</p>
+              <EmptyState compact icon={Regex} title="No custom patterns yet">
+                Card numbers and the other built-in patterns are redacted already. Add your own below, such as your account numbers.
+              </EmptyState>
             )}
             <form
               className="pg-signin-settings"

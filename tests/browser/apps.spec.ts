@@ -78,7 +78,7 @@ test("an app registered in Settings is allowed in, calls the API, and stops when
   const installed = page.getByRole("table", { name: "Installed apps" }).getByRole("row", { name: /Order Sync/ });
   await expect(installed).toContainText("See conversations");
   await installed.getByRole("button", { name: "Remove" }).click();
-  await expect(page.getByText("No apps are installed.")).toBeVisible();
+  await expect(page.getByRole("group", { name: "No apps installed" })).toBeVisible();
   expect((await request.get(relay.apiOrigin + "/rest/me", { headers: { authorization: "Bearer " + tokens.access_token } })).status()).toBe(401);
 });
 

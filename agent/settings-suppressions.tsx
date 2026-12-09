@@ -1,3 +1,5 @@
+import { EmptyState, NoMatches } from "./empty";
+import { Ban, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { Card, Field, Frame, message, type MenuState, type Page } from "./settings-ui";
@@ -73,7 +75,18 @@ export function SuppressionsPage({ menu, page }: { menu: MenuState; page: Page }
   const active = shown.filter((e) => !e.liftedAt);
   const lifted = shown.filter((e) => e.liftedAt);
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}
@@ -86,7 +99,9 @@ export function SuppressionsPage({ menu, page }: { menu: MenuState; page: Page }
       )}
       <Card title="Block an address" description="Nothing is sent to a blocked address on its channel: not replies, workflows, Zoe or notifications.">
         {data && !data.channels.length ? (
-          <p className="pg-muted">No channel with addresses yet: email arrives next (phase 12). The list works across channels as they join.</p>
+          <EmptyState compact icon={Ban} title="No channel to block on yet">
+            Blocking works per channel. Connect email, SMS, WhatsApp or another channel in Settings, then block addresses here.
+          </EmptyState>
         ) : (
           <form
             className="pg-settings-row"
@@ -124,7 +139,13 @@ export function SuppressionsPage({ menu, page }: { menu: MenuState; page: Page }
       <Card title="Suppressed addresses" description="Opt-outs and complaints stay until the customer opts back in; a manual block or a hard bounce can be lifted.">
         <input type="search" aria-label="Find an address" placeholder="Find an address" value={find} onChange={(e) => setFind(e.target.value)} />
         {data && !active.length ? (
-          <p className="pg-muted">{q ? "No address matches." : "Nothing is suppressed."}</p>
+          q ? (
+            <NoMatches compact what="addresses" onClear={() => setFind("")} />
+          ) : (
+            <EmptyState compact icon={ShieldCheck} title="Nothing is suppressed">
+              Addresses land here when a message bounces, a customer complains or opts out, or someone blocks one above.
+            </EmptyState>
+          )
         ) : (
           <ul className="pg-suppressions" aria-label="Suppressed addresses">
             {active.map((e) => (

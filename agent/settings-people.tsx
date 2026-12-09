@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
+import { LoadFailed } from "./empty";
 import { PERMISSION_INFO, permissionGroups, RESTRICTED_ALLOWED } from "../lib/permissions";
 import {
   Card,
@@ -93,7 +94,18 @@ export function TeammatesPage({ menu, page }: { menu: MenuState; page: Page }) {
     t.name.toLowerCase().includes(find.trim().toLowerCase()),
   );
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}
@@ -209,17 +221,35 @@ function Invitations({ roles }: { roles: Role[] }) {
   const [form, setForm] = useState({ email: "", name: "", roleId: roles.find((r) => r.id === "agent")?.id ?? roles[0]?.id ?? "" });
   const [made, setMade] = useState<{ email: string; link: string; emailed: boolean } | null>(null);
   const [error, setError] = useState("");
+  // The open invitations couldn't be read: say so with Try again, rather than hide inviting (L2b).
+  const [loadError, setLoadError] = useState("");
   const load = useCallback(
     () =>
       api<{ invitations: Invite[] }>("invitations")
-        .then((r) => setList(r.invitations))
-        .catch(() => setList(null)),
+        .then((r) => {
+          setList(r.invitations);
+          setLoadError("");
+        })
+        .catch((e) => setLoadError(message(e, "Invitations couldn't be loaded."))),
     [],
   );
   useEffect(() => {
     void load();
   }, [load]);
-  if (!list) return null;
+  if (!list)
+    return loadError ? (
+      <Card title="Invitations" description="Invite someone by email to a role. Their link works once, for a week; you can withdraw it until it's used.">
+        <LoadFailed
+          compact
+          what="invitations"
+          error={loadError}
+          onRetry={() => {
+            setLoadError("");
+            void load();
+          }}
+        />
+      </Card>
+    ) : null;
   const act = async (p: Record<string, unknown>, fallback: string) => {
     setError("");
     try {
@@ -343,7 +373,18 @@ export function RolesPage({ menu, page }: { menu: MenuState; page: Page }) {
     }
   }
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!roles,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}

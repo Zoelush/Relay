@@ -1,5 +1,6 @@
+import { EmptyState } from "./empty";
 import { useCallback, useEffect, useState } from "react";
-import { Copy } from "lucide-react";
+import { Copy, Mail } from "lucide-react";
 import { api } from "./api";
 import { Card, Field, Frame, message, type MenuState, type Page } from "./settings-ui";
 
@@ -89,7 +90,18 @@ export function EmailPage({ menu, page }: { menu: MenuState; page: Page }) {
     }
   };
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}
@@ -106,7 +118,9 @@ export function EmailPage({ menu, page }: { menu: MenuState; page: Page }) {
       {data && <ReputationCard reputation={data.reputation} />}
       <Card title="Latest mail" description="The last 20 emails received at your inbound addresses, and what became of each.">
         {data && !data.recent.length ? (
-          <p className="pg-muted">Nothing received yet.</p>
+          <EmptyState compact icon={Mail} title="No mail received yet">
+            Forward your support address to Relay&apos;s inbound address above. Each email that arrives is listed here with what became of it.
+          </EmptyState>
         ) : (
           <ul className="pg-suppressions" aria-label="Latest mail">
             {data?.recent.map((r, i) => (

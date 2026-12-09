@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page, type Route } from "@playwright/test";
+import { test, expect as baseExpect, type Browser, type Page, type Route } from "@playwright/test";
 import { startLocalRelay } from "../../scripts/local-relay";
 
 /**
@@ -10,16 +10,21 @@ import { startLocalRelay } from "../../scripts/local-relay";
  * (`data-empty="failed"`), and trying again must bring the screen back. An agent, who can't set the
  * workspace up, sees the empty states without their actions.
  *
- * L2b adds Settings' pages to SCREENS, and L2c the messenger, the portal and the help center.
+ * L2b (docs/LAUNCH_STEP4.md, decisions 19 to 21) adds every Settings page: a page whose load fails
+ * fails whole, with "Try again", and its lists say what goes there. L2c adds the messenger, the portal
+ * and the help center.
  */
 let relay: Awaited<ReturnType<typeof startLocalRelay>>;
-test.use({ viewport: { width: 1280, height: 860 } });
-test.setTimeout(240_000);
+test.use({ viewport: { width: 1280, height: 860 }, screenshot: "only-on-failure" });
+// Each part is up to 60 screens, each opened fresh: give it, and each check, room on a busy machine.
+test.setTimeout(600_000);
+const expect = baseExpect.configure({ timeout: 15_000 });
 const PASSWORD = "a long, varied passphrase";
 let origin = "";
 let ownerState: Awaited<ReturnType<Awaited<ReturnType<Browser["newContext"]>>["storageState"]>>;
 
 test.beforeAll(async ({ browser }) => {
+  test.setTimeout(180_000);
   relay = await startLocalRelay({ apiPort: 9278, hostPort: 9279, aiAgent: false });
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -36,7 +41,9 @@ test.beforeAll(async ({ browser }) => {
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByLabel("Password again").fill(PASSWORD);
   await page.getByRole("button", { name: "Start my workspace" }).click();
-  await page.getByRole("dialog", { name: "Welcome to Relay" }).getByRole("button", { name: "Continue" }).click({ timeout: 15_000 });
+  // The new workspace's app loads at its own address; on a busy machine that takes a while.
+  await page.waitForURL(/\/agent/, { waitUntil: "domcontentloaded", timeout: 30_000 });
+  await page.getByRole("dialog", { name: "Welcome to Relay" }).getByRole("button", { name: "Continue" }).click({ timeout: 30_000 });
   await page.getByRole("dialog", { name: "Get set up" }).getByRole("button", { name: "Close" }).click();
   origin = new URL(page.url()).origin;
   ownerState = await context.storageState();
@@ -62,7 +69,14 @@ type Screen = {
   fresh: string | null;
   /** Its load is a POST that only reads (a report's chart). */
   post?: boolean;
+  /** A Settings link entry: the heading of the page it sends you to (that page's own empty state is `fresh`). */
+  to?: string;
 };
+/** One Settings page; its section of `settings` when that's its load. */
+const settings = (page: string, load: ((u: URL) => boolean) | null, fresh: string | null = null): Screen => ({ name: `Settings › ${page}`, hash: `#settings/${page}`, load, fresh });
+/** A Settings entry managed elsewhere: opening it goes there, as clicking it does. */
+const linked = (page: string, to: string, fresh: string | null = null): Screen => ({ ...settings(page, null, fresh), to });
+const section = (name: string) => (u: URL) => u.pathname === "/api/agent/settings" && u.searchParams.get("section") === name;
 const zoe = (page: string, load: ((u: URL) => boolean) | null, fresh: string | null = null): Screen => ({ name: `Zoe › ${page}`, hash: `#zoe/${page}`, load, fresh });
 const SCREENS: Screen[] = [
   { name: "Inbox", hash: "", load: at("view-page"), fresh: "No conversations yet" },
@@ -94,6 +108,65 @@ const SCREENS: Screen[] = [
   zoe("monitors", at("zoe", "monitors")),
   zoe("incidents", at("zoe", "incidents"), "No open incidents"),
   zoe("settings", at("ai-settings")),
+  // Settings, every page settingsOverview lists (a unit test holds it to that list).
+  settings("profile", section("profile")),
+  settings("notifications", section("profile")),
+  settings("appearance", null),
+  settings("general", section("general")),
+  settings("teammates", at("teammates")),
+  settings("roles", at("roles")),
+  settings("teams", at("teams"), "No teams yet"),
+  settings("office-hours", at("calendars")),
+  settings("slas", at("sla-policies"), "No SLAs yet"),
+  settings("tags", at("tags"), "No tags yet"),
+  settings("attributes", at("attributes"), "No attributes yet"),
+  settings("custom-objects", at("object-types"), "No object types yet"),
+  settings("ticket-types", at("ticket-types"), "No ticket types yet"),
+  settings("brands", at("brands")),
+  settings("messenger", at("messenger")),
+  settings("portal", at("portal-settings"), "No custom domains yet"),
+  settings("email", at("email-settings"), "No mail received yet"),
+  settings("whatsapp", at("whatsapp-settings"), "No one has opted in yet"),
+  settings("sms", at("sms-settings"), "No consent recorded yet"),
+  settings("meta", at("meta-settings")),
+  settings("community", at("community-settings")),
+  settings("voice", at("voice-settings"), "No numbers yet"),
+  settings("suppressions", at("suppressions"), "Nothing is suppressed"),
+  settings("macros", null, "No personal macros yet"),
+  linked("views", "All", "No conversations yet"),
+  linked("workflows", "Workflows", "No workflows yet"),
+  settings("events", at("events-settings"), "No events yet"),
+  settings("subscriptions", at("subscription-settings"), "No subscription types yet"),
+  settings("reporting", at("reporting-status")),
+  settings("outbound", at("outbound")),
+  { ...settings("ai-agent", at("zoe", "overview")), to: "Zoe AI agent" },
+  settings("ai-providers", at("ai-providers")),
+  settings("import", at("import")),
+  linked("help-centers", "Help centers", "No help center yet"),
+  linked("websites", "Websites", "No websites yet"),
+  linked("ai-index", "AI index"),
+  linked("content-health", "Content health"),
+  settings("developers", at("developer-settings"), "No tokens yet"),
+  settings("traces", null),
+  settings("webhooks", at("developer-webhooks"), "No webhooks yet"),
+  settings("apps", at("developer-apps"), "No apps installed"),
+  settings("app-directory", at("app-directory"), "No apps in the directory yet"),
+  settings("sign-in", at("account")),
+  settings("sessions", at("security-sessions")),
+  settings("access", at("security-access")),
+  settings("sso", at("sso-settings"), "No domains yet"),
+  settings("data-requests", at("data-requests"), "No data requests yet"),
+  settings("retention", at("retention")),
+  settings("data-protection", at("data-protection"), "No custom patterns yet"),
+  settings("links", at("links"), "No trusted domains yet"),
+  settings("support-access", at("support-access")),
+  settings("health-check", at("health-check")),
+  settings("trust", null),
+  settings("plan", at("plan")),
+  settings("seats", at("seats")),
+  settings("usage", at("usage")),
+  settings("invoices", at("invoices")),
+  settings("audit", at("audit")),
 ];
 
 async function owner(browser: Browser) {
@@ -111,11 +184,16 @@ const failing = (post = false) => (route: Route) =>
     ? route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "UNAVAILABLE", message: FAILED } }) })
     : route.continue();
 
-test("every screen of a new workspace says what goes there, and nothing is left loading", async ({ browser }) => {
-  const page = await owner(browser);
-  for (const s of SCREENS) {
+/** The sweep runs in two parts, each with its own time: the app's areas, then Settings. */
+const PARTS: [string, Screen[]][] = [
+  ["the app's areas", SCREENS.filter((s) => !s.hash.startsWith("#settings"))],
+  ["Settings", SCREENS.filter((s) => s.hash.startsWith("#settings"))],
+];
+async function fresh(page: Page, screens: Screen[]) {
+  for (const s of screens) {
     await test.step(s.name, async () => {
       await open(page, s.hash);
+      if (s.to) await expect(page.getByRole("heading", { name: s.to, exact: true }).first()).toBeVisible();
       if (s.fresh === "any") await expect(page.locator('[data-empty="new"]').first()).toBeVisible();
       else if (s.fresh) await expect(page.getByRole("group", { name: s.fresh })).toBeVisible();
       else await expect(page.locator(".pg-area-main h2, .pg-settings-page h2").first()).toBeVisible();
@@ -123,13 +201,48 @@ test("every screen of a new workspace says what goes there, and nothing is left 
       await expect(page.getByText("Loading…", { exact: true })).toHaveCount(0, { timeout: 10_000 });
     });
   }
+}
+async function failingLoads(page: Page, screens: Screen[]) {
+  for (const s of screens.filter((x) => x.load)) {
+    await test.step(s.name, async () => {
+      const fail = failing(s.post);
+      await page.route(s.load!, fail);
+      await open(page, s.hash);
+      const failed = page.locator('[data-empty="failed"]').first();
+      await expect(failed).toContainText(FAILED);
+      const again = failed.getByRole("button", { name: "Try again" });
+      await expect(again).toBeVisible();
+      await page.unroute(s.load!, fail);
+      await again.click();
+      await expect(page.locator('[data-empty="failed"]')).toHaveCount(0);
+    });
+  }
+}
+
+test("every Settings page in a new workspace says what goes there, and nothing is left loading", async ({ browser }) => {
+  await fresh(await owner(browser), PARTS[1][1]);
+});
+
+test("every screen of the app's areas in a new workspace says what goes there, and nothing is left loading", async ({ browser }) => {
+  const page = await owner(browser);
+  await fresh(page, PARTS[0][1]);
   // A new workspace's owner gets the action that fills it: the inbox offers the messenger.
   await open(page, "");
   const inbox = page.getByRole("group", { name: "No conversations yet" });
   await inbox.getByRole("link", { name: "Install the messenger" }).click();
   await expect(page.getByRole("heading", { name: "Messenger", level: 2 })).toBeVisible();
+  // Where the page's own create button is in view, the empty state adds no second one (decision 21).
+  for (const [hash, empty, create] of [
+    ["#workflows", "No workflows yet", "New workflow"],
+    ["#outbound", "No outbound messages yet", "New message"],
+    ["#knowledge/websites", "No websites yet", "Add a website"],
+  ]) {
+    await open(page, hash);
+    await expect(page.getByRole("group", { name: empty })).toBeVisible();
+    await expect(page.getByRole("button", { name: create })).toHaveCount(1);
+  }
   await open(page, "#workflows");
-  await page.getByRole("group", { name: "No workflows yet" }).getByRole("button", { name: "New workflow" }).click();
+  await page.getByRole("button", { name: "New workflow" }).click();
   await expect(page.getByRole("group", { name: "No workflows yet" })).toHaveCount(0);
 });
 
@@ -194,22 +307,26 @@ test("a search or filter that matches nothing says so, and clearing it brings th
   await expect(page.getByRole("group", { name: "No runs yet" })).toBeVisible();
 });
 
-test("a load that fails says so plainly with Try again, and trying again brings the screen back", async ({ browser }) => {
+test("a Settings page whose load fails says so plainly with Try again, and trying again brings it back", async ({ browser }) => {
   const page = await owner(browser);
-  for (const s of SCREENS.filter((x) => x.load)) {
-    await test.step(s.name, async () => {
-      const fail = failing(s.post);
-      await page.route(s.load!, fail);
-      await open(page, s.hash);
-      const failed = page.locator('[data-empty="failed"]').first();
-      await expect(failed).toContainText(FAILED);
-      const again = failed.getByRole("button", { name: "Try again" });
-      await expect(again).toBeVisible();
-      await page.unroute(s.load!, fail);
-      await again.click();
-      await expect(page.locator('[data-empty="failed"]')).toHaveCount(0);
-    });
-  }
+  await failingLoads(page, PARTS[1][1]);
+  // Settings' own list of pages: without it no page can be shown, so Settings says so (L2b).
+  await test.step("Settings itself", async () => {
+    const overview = section("overview");
+    const fail = failing();
+    await page.route(overview, fail);
+    await open(page, "#settings/teams");
+    const failed = page.locator('[data-empty="failed"]');
+    await expect(failed).toContainText("Couldn't load Settings");
+    await page.unroute(overview, fail);
+    await failed.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("group", { name: "No teams yet" })).toBeVisible();
+  });
+});
+
+test("a load in the app's areas that fails says so plainly with Try again, and trying again brings the screen back", async ({ browser }) => {
+  const page = await owner(browser);
+  await failingLoads(page, PARTS[0][1]);
   // Not Relay's answer: a proxy's error page, and no answer at all, each in plain words.
   await test.step("a proxy's error page", async () => {
     const proxy = (r: Route) => r.fulfill({ status: 502, contentType: "text/html", body: "<html>Bad gateway</html>" });

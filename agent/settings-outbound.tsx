@@ -1,3 +1,5 @@
+import { EmptyState } from "./empty";
+import { Activity, BellRing } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { Card, Field, Frame, message, type MenuState, type Page } from "./settings-ui";
@@ -60,13 +62,22 @@ function usePage<T>(path: string, failure: string, postPath = path) {
       )}
     </>
   );
-  return { data, change, banners };
+  /** For `Frame`'s `load` (L2b): a failure before anything loaded fails the page. */
+  const loadState = {
+    error,
+    ready: !!data,
+    retry: () => {
+      setError("");
+      void load();
+    },
+  };
+  return { data, change, banners, loadState };
 }
 
 export function EventsPage({ menu, page }: { menu: MenuState; page: Page }) {
-  const { data, change, banners } = usePage<Events>("events-settings", "Events couldn't be loaded.");
+  const { data, change, banners, loadState } = usePage<Events>("events-settings", "Events couldn't be loaded.");
   return (
-    <Frame menu={menu} page={page}>
+    <Frame menu={menu} page={page} load={loadState}>
       {banners}
       {data && (
         <Card
@@ -80,7 +91,9 @@ export function EventsPage({ menu, page }: { menu: MenuState; page: Page }) {
               ))}
             </ul>
           ) : (
-            <p className="pg-muted">No events yet. They appear here the first time one is sent.</p>
+            <EmptyState compact icon={Activity} title="No events yet">
+              Events are what people do in your product, such as signing up or upgrading. Each appears here the first time the messenger or your server sends it.
+            </EmptyState>
           )}
         </Card>
       )}
@@ -124,13 +137,13 @@ function EventRow({ e, onChange }: { e: Events["events"][number]; onChange: (b: 
 }
 
 export function SubscriptionsPage({ menu, page }: { menu: MenuState; page: Page }) {
-  const { data, change, banners } = usePage<Subscriptions>("subscription-settings", "Subscriptions couldn't be loaded.");
+  const { data, change, banners, loadState } = usePage<Subscriptions>("subscription-settings", "Subscriptions couldn't be loaded.");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [consent, setConsent] = useState<"opt_in" | "opt_out">("opt_out");
   const [channel, setChannel] = useState("email");
   return (
-    <Frame menu={menu} page={page}>
+    <Frame menu={menu} page={page} load={loadState}>
       {banners}
       {data && (
         <Card
@@ -144,7 +157,9 @@ export function SubscriptionsPage({ menu, page }: { menu: MenuState; page: Page 
               ))}
             </ul>
           ) : (
-            <p className="pg-muted">No subscription types yet.</p>
+            <EmptyState compact icon={BellRing} title="No subscription types yet">
+              Every outbound message declares one, so people can choose what they get. Add your first below.
+            </EmptyState>
           )}
           <p className="pg-muted">{data.unsubscribedFromAll} unsubscribed from everything.</p>
           <form
@@ -241,9 +256,9 @@ function TypeRow({ t, onChange }: { t: Subscriptions["types"][number]; onChange:
  */
 type OutboundSettings = { settings: { capCount: number; capDays: number; quietStart: string; quietEnd: string; timezone: string; maxPerMinute: number; ceiling: number } };
 export function OutboundPage({ menu, page }: { menu: MenuState; page: Page }) {
-  const { data, change, banners } = usePage<OutboundSettings>("outbound", "Outbound couldn't be loaded.", "outbound-settings");
+  const { data, change, banners, loadState } = usePage<OutboundSettings>("outbound", "Outbound couldn't be loaded.", "outbound-settings");
   return (
-    <Frame menu={menu} page={page}>
+    <Frame menu={menu} page={page} load={loadState}>
       {banners}
       {data && <OutboundLimits key={JSON.stringify(data.settings)} s={data.settings} onChange={change} />}
     </Frame>

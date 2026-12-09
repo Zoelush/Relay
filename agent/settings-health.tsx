@@ -47,7 +47,18 @@ export function HealthCheckPage({ menu, page }: { menu: MenuState; page: Page })
     ? (["critical", "recommended", "optional"] as const).filter((s) => data.summary[s]).map((s) => `${data.summary[s]} ${SEVERITY_LABEL[s].toLowerCase()}`)
     : [];
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}

@@ -197,7 +197,7 @@ export function Workflows({
               />
             )}
             {list && !all.length && !creating && (
-              <EmptyState icon={WorkflowIcon} title="No workflows yet" action={{ label: "New workflow", icon: Plus, onClick: () => setCreating(true) }}>
+              <EmptyState icon={WorkflowIcon} title="No workflows yet">
                 A workflow tags, routes, prioritises or hands over conversations by itself, when its trigger fires and its conditions match. Start from a template or from scratch.
               </EmptyState>
             )}

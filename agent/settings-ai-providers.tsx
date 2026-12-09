@@ -297,6 +297,8 @@ export function AiProvidersPage({ menu, page }: { menu: MenuState; page: Page })
   const [primary, setPrimary] = useState("");
   const [fallback, setFallback] = useState("");
   const [error, setError] = useState("");
+  // Try again (L2b) loads the page again.
+  const [round, setRound] = useState(0);
   const [notice, setNotice] = useState("");
   const take = (d: Data) => {
     setData(d);
@@ -307,7 +309,7 @@ export function AiProvidersPage({ menu, page }: { menu: MenuState; page: Page })
     api<Data>("ai-providers")
       .then(take)
       .catch((e) => setError(message(e, "AI providers couldn't be loaded.")));
-  }, []);
+  }, [round]);
   async function saveRoles() {
     setError("");
     setNotice("");
@@ -322,7 +324,18 @@ export function AiProvidersPage({ menu, page }: { menu: MenuState; page: Page })
   const relayName = data?.relay.model ? `Relay's AI (${data.relay.model})` : "Relay's AI";
   const open = data?.providers.find((p) => p.id === editing) ?? null;
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          setRound((r) => r + 1);
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}

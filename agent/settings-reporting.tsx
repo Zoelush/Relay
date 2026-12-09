@@ -33,13 +33,26 @@ const DATASETS: Record<string, string> = {
 export function ReportingPage({ menu, page }: { menu: MenuState; page: Page }) {
   const [data, setData] = useState<Status | null>(null);
   const [error, setError] = useState("");
+  // Try again (L2b) loads the page again.
+  const [round, setRound] = useState(0);
   useEffect(() => {
     api<Status>("reporting-status")
       .then(setData)
       .catch((e) => setError(message(e, "Reporting data couldn't be loaded.")));
-  }, []);
+  }, [round]);
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          setRound((r) => r + 1);
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}

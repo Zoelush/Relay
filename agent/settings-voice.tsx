@@ -1,3 +1,5 @@
+import { EmptyState } from "./empty";
+import { Phone, PhoneCall } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { Card, Field, Frame, message, type MenuState, type Page } from "./settings-ui";
@@ -50,7 +52,18 @@ export function VoicePage({ menu, page }: { menu: MenuState; page: Page }) {
     }
   };
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}
@@ -107,7 +120,9 @@ function NumbersCard({ data, onChange }: { data: Data; onChange: Change }) {
           ))}
         </ul>
       ) : (
-        <p className="pg-muted">No numbers yet: add one in Settings › SMS, or buy one here.</p>
+        <EmptyState compact icon={Phone} title="No numbers yet">
+          Add one in Settings › SMS, or buy one below. Switching a number on here points its calls at Relay.
+        </EmptyState>
       )}
       <form
         className="pg-settings-row"
@@ -334,7 +349,9 @@ function RecentCard({ data }: { data: Data }) {
           </tbody>
         </table>
       ) : (
-        <p className="pg-muted">No calls yet.</p>
+        <EmptyState compact icon={PhoneCall} title="No calls yet">
+          Calls to your numbers appear here once a number takes calls.
+        </EmptyState>
       )}
     </Card>
   );

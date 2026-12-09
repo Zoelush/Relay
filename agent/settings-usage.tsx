@@ -83,6 +83,8 @@ export function UsagePage({ menu, page }: { menu: MenuState; page: Page }) {
   const [data, setData] = useState<Usage | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState("");
+  // Try again (L2b) loads the page again.
+  const [round, setRound] = useState(0);
   const [notice, setNotice] = useState("");
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [cap, setCap] = useState("");
@@ -97,7 +99,7 @@ export function UsagePage({ menu, page }: { menu: MenuState; page: Page }) {
     api<Usage>(`usage?period=${which}`)
       .then(take)
       .catch((e) => setError(message(e, "Usage couldn't be loaded.")));
-  }, [which]);
+  }, [which, round]);
   const saveLimits = async () => {
     setError("");
     setNotice("");
@@ -118,7 +120,18 @@ export function UsagePage({ menu, page }: { menu: MenuState; page: Page }) {
     }
   };
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          setRound((r) => r + 1);
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}

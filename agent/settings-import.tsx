@@ -190,7 +190,18 @@ export function ImportPage({ menu, page }: { menu: MenuState; page: Page }) {
   const c = data?.connection;
   const active = data?.runs.some((r) => r.status === "running" || r.status === "paused") ?? false;
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p className="pg-attr-error" role="alert">
           {error}

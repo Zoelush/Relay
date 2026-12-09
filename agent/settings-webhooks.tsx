@@ -1,5 +1,6 @@
+import { EmptyState } from "./empty";
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Send } from "lucide-react";
 import { api } from "./api";
 import { Card, Frame, message, type MenuState, type Page } from "./settings-ui";
 import type { Topic } from "../lib/webhook-topics";
@@ -69,7 +70,18 @@ export function WebhooksPage({ menu, page }: { menu: MenuState; page: Page }) {
     }
   };
   return (
-    <Frame menu={menu} page={page}>
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!data,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
       {error && (
         <p role="alert" className="pg-attr-error">
           {error}
@@ -128,7 +140,9 @@ export function WebhooksPage({ menu, page }: { menu: MenuState; page: Page }) {
                 ))}
               </ul>
             ) : (
-              <p className="pg-muted">No webhooks yet.</p>
+              <EmptyState compact icon={Send} title="No webhooks yet">
+                A webhook sends Relay&apos;s events, such as a new conversation or a closed ticket, to your own server as they happen. Add one below.
+              </EmptyState>
             )}
           </Card>
           <NewWebhook topics={data.topics} onCreate={(p) => act({ action: "create", ...p }, "The webhook couldn't be created.")} />
@@ -209,7 +223,10 @@ function Deliveries({ webhook, onReplay }: { webhook: Webhook; onReplay: (delive
     void load();
   }, [load]);
   const show = async (d: Delivery) =>
-    setDetail(await api<Delivery>(`developer-webhook-delivery?id=${encodeURIComponent(webhook.id)}&delivery=${encodeURIComponent(d.id)}`).catch(() => null));
+    setDetail(await api<Delivery>(`developer-webhook-delivery?id=${encodeURIComponent(webhook.id)}&delivery=${encodeURIComponent(d.id)}`).catch((e) => {
+        setError(message(e, "That delivery couldn't be loaded."));
+        return null;
+      }));
   return (
     <div className="pg-webhook-log">
       <div className="pg-webhook-actions">
