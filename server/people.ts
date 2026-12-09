@@ -16,11 +16,21 @@ export async function seedFoundation(
     master: string;
     identitySecret: Uint8Array;
     enable?: boolean;
+    /** Phase 17 L1a: a real workspace's name (the demo and tests are "Relay"). */
+    name?: string;
+    /**
+     * Phase 17 L1a: a workspace made for a customer has no placeholder teammate: its owner joins by
+     * the invitation, so nobody holds a seat they didn't take.
+     */
+    placeholderTeammate?: boolean;
+    /** Phase 17 L1a: every product flag on (the plan still decides what's included). */
+    allFeatures?: boolean;
   },
 ) {
+  const name = options.name ?? "Relay";
   await db.query(
-    `INSERT INTO workspace(id,workspace_id,owner_id,brand,greeting,color,availability,timezone,locale) VALUES($1,$1,$2,'Relay','How can we help?','#087a57','', 'UTC','en') ON CONFLICT DO NOTHING`,
-    [workspace, owner],
+    `INSERT INTO workspace(id,workspace_id,owner_id,brand,greeting,color,availability,timezone,locale) VALUES($1,$1,$2,$3,'How can we help?','#087a57','', 'UTC','en') ON CONFLICT DO NOTHING`,
+    [workspace, owner, name],
   );
   // Phase 16 C8a: a new workspace starts on Enterprise until billing's trials (C10).
   await db.query("INSERT INTO workspace_plans(workspace_id) VALUES($1) ON CONFLICT DO NOTHING", [workspace]);
@@ -46,16 +56,17 @@ export async function seedFoundation(
         [workspace, role, cap],
       );
   }
-  await db.query(
-    `INSERT INTO teammates(workspace_id,id,principal_id,name,role_id) VALUES($1,'owner',$2,'Support teammate','owner') ON CONFLICT DO NOTHING`,
-    [workspace, owner],
-  );
+  if (options.placeholderTeammate !== false)
+    await db.query(
+      `INSERT INTO teammates(workspace_id,id,principal_id,name,role_id) VALUES($1,'owner',$2,'Support teammate','owner') ON CONFLICT DO NOTHING`,
+      [workspace, owner],
+    );
   await db.query(
     "INSERT INTO brands(workspace_id,id,name,settings) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
     [
       workspace,
       "default",
-      "Relay",
+      name,
       JSON.stringify({
         allowedOrigins: options.origins,
         color: "#087a57",
@@ -109,7 +120,7 @@ export async function seedFoundation(
     "INSERT INTO calendars(workspace_id,id,name,current_version) SELECT $1,'default','Office hours',1 WHERE EXISTS(SELECT 1 FROM business_calendars WHERE workspace_id=$1 AND id='default' AND version=1) ON CONFLICT DO NOTHING",
     [workspace],
   );
-  for (const name of [
+  for (const flag of [
     "storage_postgres",
     "people_v1",
     "conversations_v1",
@@ -118,9 +129,9 @@ export async function seedFoundation(
   ])
     await db.query(
       "INSERT INTO workspace_features(workspace_id,name,enabled) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
-      [workspace, name, options.enable ?? false],
+      [workspace, flag, options.enable ?? options.allFeatures ?? false],
     );
-  for (const name of [
+  for (const flag of [
     "agent_inbox_views_v1",
     "tickets_v1",
     "sla_v1",
@@ -158,8 +169,8 @@ export async function seedFoundation(
     "billing_v1",
   ])
     await db.query(
-      "INSERT INTO workspace_features(workspace_id,name,enabled) VALUES($1,$2,false) ON CONFLICT DO NOTHING",
-      [workspace, name],
+      "INSERT INTO workspace_features(workspace_id,name,enabled) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+      [workspace, flag, options.allFeatures ?? false],
     );
 }
 

@@ -21,7 +21,8 @@ import type { ThemeChoice } from "./theme";
  * Status uses phase 06 presence; when routing is off for the workspace there is no status to set,
  * and the switches are not shown.
  * TODO(phase 16): editing your profile, and workspace settings, with teammate administration.
- * TODO(phase 17): creating a new workspace, with onboarding.
+ * Phase 17 L1a makes workspaces (`npm run workspace:create`, `server/workspaces.ts`).
+ * TODO(phase 17 L1b): self-serve sign-up, the first run and the "Get set up" checklist, reached from here.
  */
 /** The paired test workspace: this workspace, its pair, and which of the two you are in. */
 type Pair = {

@@ -152,6 +152,7 @@ export const NOT_COPIED: Record<string, string> = {
   // T3b: the directory is a tenant of its own, never any workspace's, so there is nothing to copy.
   ...Object.fromEntries(["app_submissions", "app_listings", "app_suspensions"].map((t) => [t, "the app directory's own tenant, never a workspace's"])),
   ...Object.fromEntries(["ops_minutes", "ops_hours", "ops_marks", "ops_alerts", "ops_logins", "ops_sessions"].map((t) => [t, "the operations tenant's own (phase 17 O2), never a workspace's"])),
+  workspace_addresses: "the addresses tenant's own (phase 17 L1a): a test workspace has no address of its own",
   ...Object.fromEntries(
     [
       "audit_events", "seat_changes", "plan_changes", "teammate_presence_changes", "identity_failures",

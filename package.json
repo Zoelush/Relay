@@ -27,6 +27,7 @@
     "index:review": "node --import tsx scripts/index-review.ts",
     "restore:rehearsal": "node --import tsx scripts/restore-rehearsal.ts",
     "restore:workspace": "node --import tsx scripts/workspace-restore.ts",
+    "workspace:create": "node --import tsx scripts/create-workspace.ts",
     "load:hub": "node --import tsx scripts/load-hub.ts",
     "metrics:doc": "node --import tsx scripts/metrics-doc.ts",
     "trust:doc": "node --import tsx scripts/trust-doc.ts",

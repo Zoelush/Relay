@@ -654,9 +654,10 @@ export async function sendAlert(connect: Connect, env: EmailOutEnvironment, job:
         billing_text: string | null;
         ops_alert_id: string | null;
         ops_event: string | null;
+        invited_by: string | null;
       }>(
         `SELECT a.id,a.kind,a.address,a.status,i.metric,i.baseline,i.latest_value,i.opened_at,i.status AS incident_status,h.url,h.disabled_at,
-           a.link_sealed,m.name AS inviter,(SELECT brand FROM workspace WHERE id=a.workspace_id) AS workspace_name,v.expires_at AS invite_expires_at,
+           a.link_sealed,m.name AS inviter,v.invited_by,(SELECT brand FROM workspace WHERE id=a.workspace_id) AS workspace_name,v.expires_at AS invite_expires_at,
            u.subject AS usage_subject,u.threshold AS usage_threshold,u.used AS usage_used,u.of AS usage_of,
            b.stage AS billing_stage,bi.number AS billing_number,b.text AS billing_text,a.ops_alert_id,a.ops_event
          FROM email_alerts a
@@ -707,12 +708,14 @@ export async function sendAlert(connect: Connect, env: EmailOutEnvironment, job:
       await tenant(connect, w, (db) => db.query("UPDATE email_alerts SET status='failed',error='The invitation link is no longer available.',link_sealed=NULL,updated_at=now() WHERE workspace_id=$1 AND id=$2", [w, ready.id]));
       return { done: true, result: { sent: false } };
     }
-    subject = `${ready.inviter ?? "A teammate"} invited you to ${ready.workspace_name ?? "Relay"}`;
+    // Phase 17 L1a: a new workspace's owner is invited by Relay itself (no teammate yet).
+    const inviter = ready.inviter ?? (ready.invited_by === "relay-operator" ? "Relay" : "A teammate");
+    subject = `${inviter} invited you to ${ready.workspace_name ?? "Relay"}`;
     words = composeReply({
       brand: "Relay",
       said: {
         author: "Relay",
-        body: `${ready.inviter ?? "A teammate"} invited you to join ${ready.workspace_name ?? "their workspace"} on Relay.\n\nChoose your password here (the link works once, until ${new Date(ready.invite_expires_at ?? Date.now()).toUTCString().replace(" GMT", " UTC")}):\n${link}`,
+        body: `${inviter} invited you to join ${ready.workspace_name ?? "their workspace"} on Relay.\n\nChoose your password here (the link works once, until ${new Date(ready.invite_expires_at ?? Date.now()).toUTCString().replace(" GMT", " UTC")}):\n${link}`,
       },
       quote: null,
       footer: "If you weren't expecting this, you can ignore it: nothing happens unless the link is used.",

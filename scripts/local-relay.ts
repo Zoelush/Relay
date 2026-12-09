@@ -1,3 +1,4 @@
+import { addressedSince, assignAddress } from "../server/workspaces";
 import { logSpan, setSpanSink } from "../server/trace";
 import {
   rebuildViews,
@@ -298,6 +299,8 @@ export async function startLocalRelay(
   const localFiles = localAttachmentStorage();
   const apiOrigin = `http://127.0.0.1:${apiPort}`,
     hostOrigin = `http://127.0.0.1:${hostPort}`,
+    // Phase 17 L1a: workspace addresses locally, <address>.relay.localhost (browsers send *.localhost to loopback).
+    appDomain = `relay.localhost:${hostPort}`,
     clients = new Set<RealtimeClient>(),
     sockets = new Map<import("ws").WebSocket, RealtimeClient>();
   const secret = () => crypto.randomUUID() + crypto.randomUUID();
@@ -473,6 +476,8 @@ export async function startLocalRelay(
         enable: true,
       }),
     );
+  // Phase 17 L1a: the demo workspace is also at its address, demo.relay.localhost.
+  await assignAddress(db.connect, "demo", "demo", "local relay");
   // Directory seed: a team and two tags per workspace, for assignment and tagging locally.
   for (const w of ["demo", "other"])
     await tenant(db.connect, w, async (sql) => {
@@ -1353,7 +1358,9 @@ export async function startLocalRelay(
       // Phase 17 S2: waiting jobs lane by lane (interactive, background, bulk), workspaces in turn
       // within each; a bulk job gives way in `runJob` while interactive work waits in its workspace.
       const waiting: Waiting[] = [];
-      for (const w of ["demo", "other"]) {
+      // Phase 17 L1a: workspaces made since the relay started (the operator command, tests) too.
+      const swept = [...new Set(["demo", "other", ...(await addressedSince(db.connect, new Date(0)))])];
+      for (const w of swept) {
         await scheduleInboxProjection(db.connect, w);
         waiting.push(...(await waitingJobs(db.connect, w)));
       }
@@ -1371,7 +1378,7 @@ export async function startLocalRelay(
         )
           await publishBatch(w, [""]);
       }
-      for (const w of ["demo", "other"]) {
+      for (const w of swept) {
         const timers = await tenant(
           db.connect,
           w,
@@ -1601,7 +1608,10 @@ export async function startLocalRelay(
           // caller can't choose it (the IP allowlists and sessions read it).
           const given = { ...req.headers };
           delete given["x-real-ip"];
-          const request = new Request(origin + req.url, {
+          // Phase 17 L1a: a workspace's own address keeps its host, so the bridge can name it.
+          const asked = req.headers.host?.toLowerCase();
+          const base = origin === hostOrigin && asked?.endsWith("." + appDomain) ? "http://" + asked : origin;
+          const request = new Request(base + req.url, {
             method: req.method,
             headers: { ...given, "cf-connecting-ip": req.socket.remoteAddress ?? "" } as unknown as HeadersInit,
             ...(body.length ? { body } : {}),
@@ -1794,6 +1804,7 @@ export async function startLocalRelay(
           RELAY_API_ORIGIN: apiOrigin,
           RELAY_WORKSPACE_ID: "demo",
           RELAY_BRIDGE_SECRET: keys.bridge,
+          RELAY_APP_DOMAIN: appDomain,
         },
         (upstream) => handleApi(upstream, env),
         // Phase 16 C3a: a Relay session, when signed in with a password, comes first.
@@ -1802,12 +1813,12 @@ export async function startLocalRelay(
     }
     // Phase 16 C4a: single sign-on's start and the provider's return; C4b: SAML's ACS and metadata.
     if (["/auth/sso", "/auth/sso/callback", "/auth/saml/acs", "/auth/saml/metadata", "/auth/support", "/auth/support/callback"].includes(url.pathname))
-      return bridgeSsoRequest(req, { RELAY_WORKSPACE_ID: "demo", RELAY_API_ORIGIN: apiOrigin, RELAY_BRIDGE_SECRET: keys.bridge }, (upstream) => handleApi(upstream, env));
+      return bridgeSsoRequest(req, { RELAY_WORKSPACE_ID: "demo", RELAY_API_ORIGIN: apiOrigin, RELAY_BRIDGE_SECRET: keys.bridge, RELAY_APP_DOMAIN: appDomain }, (upstream) => handleApi(upstream, env));
     // Phase 16 C3a: Relay's own sign-in, sign-out and invitations.
     if (url.pathname.startsWith("/auth/"))
       return bridgeAuthRequest(
         req,
-        { RELAY_WORKSPACE_ID: "demo", RELAY_API_ORIGIN: apiOrigin, RELAY_BRIDGE_SECRET: keys.bridge },
+        { RELAY_WORKSPACE_ID: "demo", RELAY_API_ORIGIN: apiOrigin, RELAY_BRIDGE_SECRET: keys.bridge, RELAY_APP_DOMAIN: appDomain },
         (upstream) => handleApi(upstream, env),
       );
     // The sign-in and invitation pages: the agent app, with no development identity.
@@ -1917,6 +1928,8 @@ export async function startLocalRelay(
     agent,
     apiOrigin,
     hostOrigin,
+    /** Phase 17 L1a: the domain workspace addresses live under locally (`<address>.relay.localhost:<port>`). */
+    appDomain,
     /** Email out's stand-ins (phase 12 E3): the outbox and DNS, and SNS's signing. */
     email,
     sns,

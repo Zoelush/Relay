@@ -140,6 +140,8 @@ export const EXPLICIT_ACTIONS = {
   "ops.viewed": { label: "Relay staff opened Operations", area: "Security" },
   // Phase 17 O3: a workspace put back from a point-in-time copy, by a Relay operator.
   "workspace.restored": { label: "Workspace restored from a backup by Relay", area: "Security" },
+  // Phase 17 L1a: a workspace made by a Relay operator (and, from L1b, by sign-up).
+  "workspace.created": { label: "Workspace created", area: "Workspace" },
   "ops.signed_out": { label: "Relay staff signed out of Operations", area: "Security" },
   "two_factor.reset": { label: "Two-factor turned off for a teammate", area: "Security" },
   "two_factor.recovery_codes_replaced": { label: "Recovery codes replaced", area: "Security" },
