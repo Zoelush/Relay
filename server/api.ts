@@ -3694,6 +3694,9 @@ async function routeApi(
                 "conversations.manage",
               ),
               macros: await can(db, workspace, principal, "macros.use"),
+              // Phase 17 L2a: may set the workspace up, so an empty state offers what fills it (the
+              // messenger, an import) only to a teammate whose Settings page will open.
+              setup: await can(db, workspace, principal, "workspace.manage"),
               // Phase 07: the Knowledge section, when the workspace has it.
               knowledge: !!(
                 await db.query(

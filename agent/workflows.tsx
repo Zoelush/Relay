@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { AlertTriangle, ArrowDown, ArrowUp, CircleDot, FilePen, GripVertical, History, Layers, PauseCircle, Plus, Workflow as WorkflowIcon } from "lucide-react";
 import { api } from "./api";
+import { EmptyState, LoadFailed, NoMatches } from "./empty";
 import { ShowMenuButton, SideMenu, useSideMenu } from "./shell";
 import { message } from "./settings-ui";
 import { ago } from "./zoe-labels";
@@ -64,12 +65,16 @@ export function Workflows({
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState<{ trigger: Trigger; id: string } | null>(null);
   const runLog = open?.startsWith("runs") ? (open.split("/")[1] ?? "") : null;
+  const [round, setRound] = useState(0);
   useEffect(() => {
     if (open && runLog === null) return;
     api<List>("workflows")
-      .then(setList)
+      .then((l) => {
+        setList(l);
+        setError("");
+      })
       .catch((e) => setError(message(e, "Workflows could not be loaded.")));
-  }, [open, runLog]);
+  }, [open, runLog, round]);
   const dismiss = async (workflowId: string) => {
     try {
       setList(await api<List>("workflow", { action: "dismiss_alert", id: workflowId }));
@@ -174,7 +179,8 @@ export function Workflows({
           ) : (
           <div className="pg-settings-body pg-wf-list">
             <AlertBanners alerts={list?.alerts ?? []} onRuns={(id) => onOpen(`runs/${id}`)} onDismiss={(id) => void dismiss(id)} />
-            {error && (
+            {error && !list && <LoadFailed what="workflows" error={error} onRetry={() => setRound((r) => r + 1)} />}
+            {error && list && (
               <p role="alert" className="pg-attr-error">
                 {error}
               </p>
@@ -191,10 +197,19 @@ export function Workflows({
               />
             )}
             {list && !all.length && !creating && (
-              <div className="pg-wf-empty">
-                <WorkflowIcon size={28} aria-hidden="true" />
-                <p>No workflows yet. Start one to tag, route or hand over conversations automatically.</p>
-              </div>
+              <EmptyState icon={WorkflowIcon} title="No workflows yet" action={{ label: "New workflow", icon: Plus, onClick: () => setCreating(true) }}>
+                A workflow tags, routes, prioritises or hands over conversations by itself, when its trigger fires and its conditions match. Start from a template or from scratch.
+              </EmptyState>
+            )}
+            {list && !!all.length && !creating && !list.triggers.some((t) => t.workflows.some(shown)) && (
+              <NoMatches
+                what="workflows"
+                onClear={() => {
+                  setSearch("");
+                  setFilter("all");
+                }}
+                clearLabel="Show all workflows"
+              />
             )}
             {list?.triggers.map((t) => {
               const rows = t.workflows.filter(shown);

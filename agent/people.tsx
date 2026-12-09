@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Building2, Filter, FolderPlus, Plus, Trash2, Users, X } from "lucide-react";
 import { api } from "./api";
+import { EmptyState, LoadFailed, NoMatches } from "./empty";
 import { ShowMenuButton, SideMenu, useSideMenu } from "./shell";
 import { message } from "./settings-ui";
 import { fieldsFor, isGroup, MAX_DEPTH, SEGMENT_FIELDS, type Op, type Rule, type SegmentDefinition, type SegmentGroup, type SegmentItem, type SegmentTarget } from "../lib/segments";
@@ -24,6 +25,8 @@ export type Directory = {
   /** P2a: what tag and company rules can name. */
   tags?: { id: string; name: string }[];
   companyAttributes?: string[];
+  /** L2a: whether the workspace has any people, and any companies, at all. */
+  anyone?: { contacts: boolean; companies: boolean };
 };
 type CompanyRow = { id: string; name: string; companyId: string; plan: string | null; seats: number | null; monthlySpend: number | null; people: number };
 type Person = { id: string; name: string; role: string; email: string | null; firstSeenAt: string | null; lastSeenAt: string | null; signedUpAt: string | null };
@@ -89,7 +92,7 @@ export function fresh(field: string, dir: Directory, target: SegmentTarget = "co
   return r;
 }
 
-export function People({ segment, onSegment }: { segment: string; onSegment: (id: string) => void }) {
+export function People({ segment, onSegment, canSetUp = false }: { segment: string; onSegment: (id: string) => void; canSetUp?: boolean }) {
   const menu = useSideMenu("people");
   const [dir, setDir] = useState<Directory | null>(null);
   const [error, setError] = useState("");
@@ -97,7 +100,10 @@ export function People({ segment, onSegment }: { segment: string; onSegment: (id
   const load = useCallback(
     () =>
       api<Directory>("people")
-        .then(setDir)
+        .then((d) => {
+          setDir(d);
+          setError("");
+        })
         .catch((e) => setError(message(e, "People couldn't be loaded."))),
     [],
   );
@@ -144,13 +150,15 @@ export function People({ segment, onSegment }: { segment: string; onSegment: (id
           )}
         </SideMenu>
         <div className="pg-area-main">
-          {error && (
+          {error && !dir && <LoadFailed what="people" error={error} onRetry={() => void load()} />}
+          {error && dir && (
             <p role="alert" className="pg-attr-error">
               {error}
             </p>
           )}
           {dir && current && (
             <SegmentView
+              canSetUp={canSetUp}
               key={current.id + JSON.stringify(current.definition)}
               dir={dir}
               segment={current}
@@ -193,7 +201,9 @@ function SegmentView({
   notice,
   onSaved,
   onArchived,
+  canSetUp,
 }: {
+  canSetUp: boolean;
   dir: Directory;
   segment: Segment;
   menu: ReactNode;
@@ -318,7 +328,28 @@ function SegmentView({
           <RulesEditor def={def} dir={dir} target={target} lead={target === "companies" ? "Companies that match" : "People who match"} onChange={setDef} />
         </section>
         <div className="pg-people-split">
-          {target === "companies" ? (
+          {people && !people.count ? (
+            !dir.anyone?.[target] ? (
+              target === "companies" ? (
+                <EmptyState icon={Building2} title="No companies yet" action={canSetUp ? { label: "Install the messenger", href: "#settings/messenger" } : null}>
+                  Companies arrive with the people in them: from your website&apos;s signed-in messenger, from the API, or from an import.
+                </EmptyState>
+              ) : (
+                <EmptyState icon={Users} title="No people yet" action={canSetUp ? { label: "Install the messenger", href: "#settings/messenger" } : null}>
+                  People appear here when they write to you in the messenger or by email, when your website signs them in, or when you import them.
+                </EmptyState>
+              )
+            ) : (
+              <NoMatches
+                what={target === "companies" ? "companies" : "people"}
+                title={target === "companies" ? "No company matches these rules" : "Nobody matches these rules"}
+                onClear={changed ? () => setDef(segment.definition) : null}
+                clearLabel="Undo rule changes"
+              >
+                Change or remove a rule above to see more.
+              </NoMatches>
+            )
+          ) : target === "companies" ? (
             <table className="pg-email-records pg-people-table" aria-label="Companies">
               <thead>
                 <tr>
@@ -378,7 +409,6 @@ function SegmentView({
             Show more
           </button>
         )}
-        {people && !people.count && <p className="pg-muted">{target === "companies" ? "No company matches yet." : "Nobody matches yet."}</p>}
       </div>
     </>
   );

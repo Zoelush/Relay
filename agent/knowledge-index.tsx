@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw, Search } from "lucide-react";
+import { LoadFailed } from "./empty";
 import { api } from "./api";
 
 /**
@@ -101,7 +102,8 @@ export function AiIndex({ onOpen }: { onOpen: (recordId: string) => void }) {
     b = status?.building;
   return (
     <div className="pg-help pg-ai-index">
-      {error && (
+      {error && !status && <LoadFailed what="the AI index" error={error} onRetry={() => setReload((n) => n + 1)} />}
+      {error && status && (
         <p role="alert" className="pg-attr-error">
           {error}
         </p>

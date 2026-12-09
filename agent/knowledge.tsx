@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileText, Globe, HeartPulse, LifeBuoy, Sparkles } from "lucide-react";
+import { BookOpen, FileText, Globe, HeartPulse, LifeBuoy, Plus, Sparkles } from "lucide-react";
 import { api, InboxError } from "./api";
+import { EmptyState, LoadFailed, NoMatches } from "./empty";
 import { ShowMenuButton, SideMenu, useSideMenu } from "./shell";
 import { ArticleEditor } from "./article-editor";
 import { PersonTags, type PersonTag } from "./sidebar-tags";
@@ -146,6 +147,8 @@ export function Knowledge({
   initialTab?: Tab;
 }) {
   const [records, setRecords] = useState<Summary[]>([]);
+  // L2a: whether the list has loaded once (an empty list before that isn't "nothing yet").
+  const [loaded, setLoaded] = useState(false);
   const [tab, setTab] = useState<Tab>(initialTab);
   const menu = useSideMenu("knowledge");
   const [canManage, setCanManage] = useState(false);
@@ -177,6 +180,7 @@ export function Knowledge({
         .then((d) => {
           if (!live) return;
           setRecords(d.records);
+          setLoaded(true);
           setCanManage(d.canManage);
           setSyncOn(d.sync);
           setIndexOn(d.index);
@@ -299,7 +303,7 @@ export function Knowledge({
               {uploading}
             </div>
           )}
-          {error && (
+          {error && loaded && (
             <div className="pg-error" role="alert">
               {error}
             </div>
@@ -368,10 +372,17 @@ export function Knowledge({
                       </button>
                     </li>
                   ))}
-                  {records.length === 0 && (
-                    <li className="pg-muted">Nothing here yet.</li>
-                  )}
                 </ul>
+                {loaded && records.length === 0 && (query.trim() || source) && (
+                  <NoMatches
+                    compact
+                    what="items"
+                    onClear={() => {
+                      setQuery("");
+                      setSource("");
+                    }}
+                  />
+                )}
               </section>
               <section
                 className="pg-thread pg-knowledge-record"
@@ -392,6 +403,18 @@ export function Knowledge({
                       }))}
                     onChanged={() => setReload((n) => n + 1)}
                   />
+                ) : !loaded && error ? (
+                  <LoadFailed what="knowledge" error={error} onRetry={() => setReload((n) => n + 1)} />
+                ) : loaded && records.length === 0 && !query.trim() && !source ? (
+                  <EmptyState
+                    icon={BookOpen}
+                    title="Nothing in Knowledge yet"
+                    action={canManage ? { label: "New article", icon: Plus, onClick: () => void create("article") } : null}
+                  >
+                    {canManage
+                      ? "Articles and snippets are what customers find in your help center and what Zoe answers from. Internal articles and files are for your team."
+                      : "Articles, snippets and files your team adds appear here, for you to read and use in replies."}
+                  </EmptyState>
                 ) : (
                   <div className="pg-welcome">
                     <h2>Choose something to read or edit</h2>

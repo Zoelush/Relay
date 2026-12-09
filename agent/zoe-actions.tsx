@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, Plug, Plus, Trash2 } from "lucide-react";
+import { EmptyState, LoadFailed } from "./empty";
 import { api } from "./api";
 import type { SideMenuState } from "./shell";
 import { Card, Frame, message, type Page } from "./settings-ui";
@@ -161,7 +162,8 @@ export function ActionsPage({ menu, page }: { menu: SideMenuState; page: Page })
     );
   return (
     <Frame menu={menu} page={page}>
-      {error && (
+      {error && !list && <LoadFailed what="this page" error={error} onRetry={() => { setError(""); void load(); }} />}
+      {error && list && (
         <p role="alert" className="pg-attr-error">
           {error}
         </p>
@@ -226,10 +228,9 @@ export function ActionsPage({ menu, page }: { menu: SideMenuState; page: Page })
             ))}
           </ul>
         ) : (
-          <p className="pg-zoe-empty">
-            No connectors yet. A connector lets Zoe look things up in your systems, like an order or an
-            account, with only the values you choose sent and returned.
-          </p>
+          <EmptyState compact icon={Plug} title="No connectors yet">
+            A connector lets Zoe look things up in your systems, like an order or an account, with only the values you choose sent and returned. Name one above to start.
+          </EmptyState>
         ))}
       {writes && (
         <Card

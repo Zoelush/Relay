@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Globe } from "lucide-react";
 import { api } from "./api";
+import { EmptyState, LoadFailed } from "./empty";
 import { TargetingFields, type Condition, type TargetingChoices } from "./settings-ai";
 
 /**
@@ -110,6 +112,7 @@ function runWords(s: Source) {
 
 export function Websites() {
   const [sources, setSources] = useState<Source[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
@@ -119,6 +122,7 @@ export function Websites() {
       api<{ sources: Source[] }>("knowledge-sources")
         .then((d) => {
           setSources(d.sources);
+          setLoaded(true);
           setError("");
           return d.sources;
         })
@@ -155,7 +159,8 @@ export function Websites() {
           Add a website
         </button>
       </div>
-      {error && (
+      {error && !loaded && <LoadFailed what="websites" error={error} onRetry={() => setReload((n) => n + 1)} />}
+      {error && loaded && (
         <div className="pg-error" role="alert">
           {error}
         </div>
@@ -191,10 +196,12 @@ export function Websites() {
             </button>
           </li>
         ))}
-        {!sources.length && !adding && (
-          <li className="pg-muted">No websites yet.</li>
-        )}
       </ul>
+      {loaded && !sources.length && !adding && (
+        <EmptyState icon={Globe} title="No websites yet" action={{ label: "Add a website", onClick: () => setAdding(true) }}>
+          Add your docs or product site and its public pages are read every week, so your team and Zoe can find answers from them.
+        </EmptyState>
+      )}
       {selected && sources.some((s) => s.id === selected) && (
         <WebsiteDetail
           key={selected}

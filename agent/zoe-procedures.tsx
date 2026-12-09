@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, ListChecks, Plus, Trash2 } from "lucide-react";
+import { EmptyState, LoadFailed } from "./empty";
 import { api } from "./api";
 import type { SideMenuState } from "./shell";
 import { Card, Frame, message, type Page } from "./settings-ui";
@@ -45,12 +46,13 @@ export function ProceduresPage({ menu, page }: { menu: SideMenuState; page: Page
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [round, setRound] = useState(0);
   useEffect(() => {
     if (!open)
       api<ListData>("zoe?view=procedures")
         .then(setData)
         .catch((e) => setError(message(e, "This page could not be loaded.")));
-  }, [open]);
+  }, [open, round]);
   if (open)
     return (
       <Frame menu={menu} page={page} wide>
@@ -59,7 +61,8 @@ export function ProceduresPage({ menu, page }: { menu: SideMenuState; page: Page
     );
   return (
     <Frame menu={menu} page={page}>
-      {error && (
+      {error && !data && <LoadFailed what="this page" error={error} onRetry={() => { setError(""); setRound((r) => r + 1); }} />}
+      {error && data && (
         <p role="alert" className="pg-attr-error">
           {error}
         </p>
@@ -120,10 +123,9 @@ export function ProceduresPage({ menu, page }: { menu: SideMenuState; page: Page
               ))}
             </ul>
           ) : (
-            <p className="pg-zoe-empty">
-              No procedures yet. A procedure is a task Zoe carries out step by step, like finding an
-              order, using your connectors.
-            </p>
+            <EmptyState compact icon={ListChecks} title="No procedures yet">
+              A procedure is a task Zoe carries out step by step, like finding an order, using your connectors. Name one above to start.
+            </EmptyState>
           )}
           <Verification initial={data.verification} onSaved={(v) => setData((d) => d && { ...d, verification: v })} />
           <Card title="Recent runs" description="Procedures Zoe ran in conversations, and how each ended.">

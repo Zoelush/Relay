@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, ExternalLink, X } from "lucide-react";
+import { AlertTriangle, ExternalLink, History, X } from "lucide-react";
 import { api } from "./api";
+import { EmptyState, LoadFailed, NoMatches } from "./empty";
 import { message } from "./settings-ui";
 import { ago } from "./zoe-labels";
 import { TRIGGERS, type Trigger } from "../lib/workflow-definition";
@@ -126,6 +127,7 @@ export function RunLog({
       setError(message(e, "That run couldn't be loaded."));
     }
   };
+  const filtered = !!(filter.workflow || filter.status || filter.trigger || filter.conversation.trim());
   const set = (k: keyof typeof filter, v: string) => setFilter((f) => ({ ...f, [k]: v }));
   return (
     <div className="pg-wf-runlog">
@@ -164,12 +166,19 @@ export function RunLog({
         </select>
         <input type="search" aria-label="Conversation ID" placeholder="Conversation ID" value={filter.conversation} onChange={(e) => set("conversation", e.target.value)} />
       </div>
-      {error && (
+      {error && !runs && <LoadFailed what="runs" error={error} onRetry={() => void load()} />}
+      {error && runs && (
         <p role="alert" className="pg-attr-error">
           {error}
         </p>
       )}
-      {runs && !runs.length && <p className="pg-muted">No runs match.</p>}
+      {runs && !runs.length && (filtered ? (
+        <NoMatches what="runs" onClear={() => setFilter({ workflow: "", status: "", trigger: "", conversation: "" })} clearLabel="Clear filters" />
+      ) : (
+        <EmptyState icon={History} title="No runs yet">
+          Each time a live workflow&apos;s trigger fires, its run appears here: every step, each condition with what it saw, and each action&apos;s result.
+        </EmptyState>
+      ))}
       {runs && runs.length > 0 && (
         <table className="pg-wf-runs">
           <thead>

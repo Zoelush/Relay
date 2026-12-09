@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { Bell } from "lucide-react";
+import { EmptyState, LoadFailed, useLoad } from "./empty";
 import { api } from "./api";
 
 export type Notification = {
@@ -43,13 +45,11 @@ export function NotificationsPanel({
   onClose: () => void;
   onError: (e: unknown) => void;
 }) {
-  const [items, setItems] = useState<Notification[] | null>(null);
+  // L2a: a failed load says so here with "Try again", never "Loading…" for ever.
+  const loaded = useLoad(() => api<{ items: Notification[] }>("notifications").then((r) => r.items), []);
+  const items = loaded.data;
+  const setItems = loaded.setData;
   const first = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    api<{ items: Notification[] }>("notifications")
-      .then((r) => setItems(r.items))
-      .catch(onError);
-  }, [onError]);
   useEffect(() => {
     if (items) first.current?.focus();
   }, [items]);
@@ -91,12 +91,17 @@ export function NotificationsPanel({
           </button>
         </header>
         {!items ? (
-          <p className="pg-empty">Loading…</p>
+          loaded.error ? (
+            <LoadFailed compact what="notifications" error={loaded.error} onRetry={loaded.retry} />
+          ) : (
+            <p className="pg-list-note pg-muted" role="status">
+              Loading…
+            </p>
+          )
         ) : !items.length ? (
-          <p className="pg-empty">
-            When a teammate mentions you or your team in a note, it appears
-            here.
-          </p>
+          <EmptyState compact icon={Bell} title="No notifications">
+            When a teammate mentions you or your team in a note, or something needs your attention, it appears here.
+          </EmptyState>
         ) : (
           <ul className="pg-notifications">
             {items.map((n, i) => (

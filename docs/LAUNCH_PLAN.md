@@ -130,6 +130,30 @@ Taken as defaults for L1b, not asked:
 - **Workspaces made before L1b have no first run and no banner.** Their teammates can still open the
   checklist from the account menu.
 
+## L2 decisions (asked, 9 December 2026)
+
+14. **The sweep covers the teammate app and what customers see.** That's every area and Settings page
+    of the agent app, plus the messenger, the customer portal and the help center, as a brand-new
+    workspace sees them. `/ops` and the sign-in pages are left out.
+15. **Three kinds of empty are fixed:**
+    - a brand-new workspace with nothing yet;
+    - a search or filter with no matches;
+    - a load that failed, said plainly with a way to retry, never a blank panel or a spinner forever.
+16. **One shared component.** It has an icon, a heading, one sentence on what goes here, and the
+    action that fills it, shown only to teammates allowed to do it. Every screen uses it, and a test
+    fails on a screen without one.
+17. **No sample data.** A new workspace stays truly empty: sample data would mix into reports, meters
+    and exports.
+
+18. **Three PRs, asked when the survey found about 95 screens:**
+    - **L2a:** the shared empty and error component, the browser sweep that enforces it, and the
+      app's eight areas (Inbox, Zoe, Knowledge, Workflows, People, Outbound, Reports, the live
+      dashboard);
+    - **L2b:** every Settings page;
+    - **L2c:** the messenger, the portal and the help center.
+
+    The sweep grows with each.
+
 ## Progress
 
 - **L1a**: done locally (`docs/LAUNCH_STEP1.md`, migration 0124). Workspace addresses are resolved by
@@ -140,4 +164,7 @@ Taken as defaults for L1b, not asked:
   `RELAY_SIGNUP=on`, with Turnstile and the rate limits) emails a link to the new address, where the
   owner chooses a password and lands signed in on the trial. The first run asks for the name and
   website, then "Get set up" ticks its five steps from records, for those who can act.
-- **L2**, **L3**, **L4**: not started.
+- **L2**: in progress (decisions 14 to 18, as L2a, L2b and L2c). L1b merged first (#147).
+  - **L2a**: done locally (`docs/LAUNCH_STEP3.md`, no migration): the shared empty state (`agent/empty.tsx`), the sweep (`tests/browser/empty-states.spec.ts`) and the app's eight areas.
+  - **L2b** (Settings) and **L2c** (the messenger, the portal and the help center): not started.
+- **L3**, **L4**: not started.

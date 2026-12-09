@@ -63,7 +63,7 @@ test("an answer the customer pushed back on reaches the queue; rated bad for mis
   await item.getByLabel("Note (optional)").fill("Nothing covers replies at weekends.");
   await save.click();
   await expect(page.getByRole("status").filter({ hasText: "Rated bad." })).toBeVisible();
-  await expect(page.getByText("Nothing to review.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Nothing to review", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Rated" }).click();
   const rated = page.getByRole("list", { name: "Rated answers" }).getByRole("listitem", { name: /^Answer to/ }).first();
   await expect(rated).toContainText("Rated bad: content missing by");
@@ -107,7 +107,7 @@ test("two people rate the same answer: the second is told it's already rated, an
   await second.getByRole("radio", { name: /^Wrong/ }).check();
   await second.getByRole("button", { name: "Save rating" }).click();
   await expect(second.getByRole("alert")).toHaveText("Someone has already rated this answer.");
-  await expect(second.getByText("Nothing to review.", { exact: false })).toBeVisible();
+  await expect(second.getByText("Nothing to review", { exact: true })).toBeVisible();
   await second.getByRole("tab", { name: "Rated" }).click();
   await expect(second.getByRole("list", { name: "Rated answers" }).getByRole("listitem", { name: /^Answer to/ }).first()).toContainText(
     "Rated good by",

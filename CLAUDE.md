@@ -164,6 +164,13 @@ hash. The link comes only by email (never back to the browser) and opens at the 
 auth bridge with audience `relay-signup`: the form only on the bare domain, the link only at an address. "Get set up"
 (`server/onboarding.ts`) ticks each step from a record (a step's `done` query), never from a box someone ticks. A new step gets its
 query, permission and feature there. Each teammate sees only the steps they may do.
+Every screen of the agent app says what goes there when empty (L2a, `docs/LAUNCH_STEP3.md`): use `EmptyState`,
+`NoMatches` and `LoadFailed` from `agent/empty.tsx` (kinds new, none and failed, `data-empty`), never a one-off note
+for a screen's list. An action goes only to those allowed (the snapshot's `setup` capability, `canManage`). New and
+no-match states are named `group`s, never `status` (the specs find the page's one status). A failed load shows
+`LoadFailed` with "Try again", never an empty list or "Loading…" for ever. `api()` gives reads 20 seconds and says
+in its own words why there was no answer. A new screen joins `SCREENS` in `tests/browser/empty-states.spec.ts`, and
+a test fails on a Zoe page or Knowledge tab missing from it. Knowledge's tabs are `#knowledge/<tab>`.
 
 ## Build plan
 

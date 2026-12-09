@@ -9,6 +9,7 @@ import {
 import {
   ChevronRight,
   ExternalLink,
+  LifeBuoy,
   Monitor,
   MoreHorizontal,
   Plus,
@@ -16,6 +17,7 @@ import {
   Tablet,
 } from "lucide-react";
 import { api } from "./api";
+import { EmptyState, LoadFailed } from "./empty";
 import { ThemeImage } from "./knowledge-files";
 import { preferredLocale, teammateLanguages } from "./locales";
 import {
@@ -122,6 +124,7 @@ const BLOCKS: Record<LayoutBlock["type"], string> = {
 export function HelpCenters() {
   const [centers, setCenters] = useState<Center[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
@@ -132,6 +135,8 @@ export function HelpCenters() {
         if (!live) return;
         setCenters(d.centers);
         setBrands(d.brands);
+        setLoaded(true);
+        setError("");
         setSelected((s) => s ?? d.centers[0]?.id ?? null);
       })
       .catch(
@@ -154,6 +159,12 @@ export function HelpCenters() {
         onChanged={() => setReload((n) => n + 1)}
       />
     );
+  if (!loaded)
+    return (
+      <section className="pg-hc pg-hc-empty" aria-label="Help center">
+        {error && <LoadFailed what="help centers" error={error} onRetry={() => setReload((n) => n + 1)} />}
+      </section>
+    );
   return (
     <section className="pg-hc pg-hc-empty" aria-label="Help center">
       {error && (
@@ -161,11 +172,9 @@ export function HelpCenters() {
           {error}
         </div>
       )}
-      <h2>Help center</h2>
-      <p className="pg-muted">
-        A help center for each brand: collections of articles, in every language
-        you write them in, on your own address.
-      </p>
+      <EmptyState icon={LifeBuoy} title={centers.length ? "Choose a help center" : "No help center yet"}>
+        A help center for each brand: collections of articles, in every language you write them in, on your own address. Create one below.
+      </EmptyState>
       {free.length > 0 ? (
         <CreateCenter
           brands={free}

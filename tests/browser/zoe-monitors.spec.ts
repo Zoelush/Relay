@@ -96,7 +96,7 @@ test("a sharp rise in “I don't know” opens an incident: her managers are not
 
   await page.getByRole("listitem", { name: /^“I don't know” rate rose from/ }).getByRole("button", { name: "Resolve" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Resolved." })).toBeVisible();
-  await expect(page.getByText("No open incidents.", { exact: false })).toBeVisible();
+  await expect(page.getByText("No open incidents", { exact: true })).toBeVisible();
   await expect(page.getByRole("list", { name: "Resolved incidents" })).toContainText("resolved by Support teammate");
   expect(await sql("SELECT status,resolution FROM ai_incidents")).toEqual([{ status: "resolved", resolution: "manual" }]);
 });
@@ -124,6 +124,6 @@ test("acknowledging an incident someone else just resolved: told it changed, and
 
   await second.getByRole("button", { name: "Acknowledge" }).click();
   await expect(second.getByRole("alert")).toHaveText("This incident changed. Reload to see it.");
-  await expect(second.getByText("No open incidents.", { exact: false })).toBeVisible();
+  await expect(second.getByText("No open incidents", { exact: true })).toBeVisible();
   expect(await sql("SELECT count(*)::int AS n FROM ai_incidents WHERE status='acknowledged'")).toEqual([{ n: 0 }]);
 });

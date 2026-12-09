@@ -20,6 +20,7 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
+import { EmptyState, LoadFailed, NoMatches } from "./empty";
 import { api } from "./api";
 import { ShowMenuButton, SideMenu, useSideMenu, type SideMenuState } from "./shell";
 import { Card, Field, Frame, message, type Page } from "./settings-ui";
@@ -428,13 +429,24 @@ function useView<T>(view: string) {
   useEffect(() => {
     let live = true;
     api<T>("zoe?view=" + view)
-      .then((d) => live && setData(d))
+      .then((d) => {
+        if (!live) return;
+        setData(d);
+        setError("");
+      })
       .catch((e) => live && setError(message(e, "This page could not be loaded.")));
     return () => {
       live = false;
     };
   }, [view, tick]);
-  return { data, error, reload: () => setTick((n) => n + 1) };
+  return {
+    data,
+    error,
+    reload: () => {
+      setError("");
+      setTick((n) => n + 1);
+    },
+  };
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -464,7 +476,7 @@ type OverviewData = {
 };
 
 function Overview({ menu, name, onPage, agent, setAgent }: PageProps) {
-  const { data, error } = useView<OverviewData>("overview");
+  const { data, error, reload } = useView<OverviewData>("overview");
   const ai = useAiSettings();
   const enabled = ai.form?.enabled ?? agent?.enabled ?? false;
   const s = data?.stats;
@@ -504,7 +516,8 @@ function Overview({ menu, name, onPage, agent, setAgent }: PageProps) {
         </label>
       </header>
       <div className="pg-settings-body pg-zoe-body">
-        {(error || ai.error) && (
+        {error && !data && <LoadFailed what="this page" error={error} onRetry={reload} />}
+        {((error && data) || ai.error) && (
           <p role="alert" className="pg-attr-error">
             {error || ai.error}
           </p>
@@ -740,10 +753,12 @@ function EscalationPage({ menu, page }: PageProps & { page: Page }) {
         dirty: ai.dirty,
         busy: ai.busy,
         saved: ai.saved,
-        error: ai.error,
+        // A failed load is the page's own state below, not a save's.
+        error: ai.data ? ai.error : "",
         onSave: () => void ai.save(),
       }}
     >
+      {ai.error && !ai.data && <LoadFailed what="this page" error={ai.error} onRetry={() => void ai.reload()} />}
       {ai.form && ai.data && (
         <>
           <HandoverCards form={ai.form} set={ai.set} data={ai.data} />
@@ -770,10 +785,12 @@ function ResolutionsPage({ menu, page }: PageProps & { page: Page }) {
         dirty: ai.dirty,
         busy: ai.busy,
         saved: ai.saved,
-        error: ai.error,
+        // A failed load is the page's own state below, not a save's.
+        error: ai.data ? ai.error : "",
         onSave: () => void ai.save(),
       }}
     >
+      {ai.error && !ai.data && <LoadFailed what="this page" error={ai.error} onRetry={() => void ai.reload()} />}
       {ai.form && ai.data && (
         <ResolutionsCard form={ai.form} set={ai.set} data={ai.data} />
       )}
@@ -802,10 +819,12 @@ function SettingsPage({ menu, page, setAgent, agent }: PageProps & { page: Page 
         dirty: ai.dirty,
         busy: ai.busy,
         saved: ai.saved,
-        error: ai.error,
+        // A failed load is the page's own state below, not a save's.
+        error: ai.data ? ai.error : "",
         onSave: () => void ai.save(),
       }}
     >
+      {ai.error && !ai.data && <LoadFailed what="this page" error={ai.error} onRetry={() => void ai.reload()} />}
       {ai.form && ai.data && (
         <>
           <AnsweringCard form={ai.form} set={ai.set} />
@@ -987,7 +1006,7 @@ function ContentPage({
   page,
   onKnowledge,
 }: PageProps & { page: Page; onKnowledge: () => void }) {
-  const { data, error } = useView<ContentData>("content");
+  const { data, error, reload } = useView<ContentData>("content");
   const [query, setQuery] = useState("");
   const shown =
     data?.records.filter((r) =>
@@ -995,7 +1014,8 @@ function ContentPage({
     ) ?? [];
   return (
     <Frame menu={menu} page={page}>
-      {error && (
+      {error && !data && <LoadFailed what="this page" error={error} onRetry={reload} />}
+      {error && data && (
         <p role="alert" className="pg-attr-error">
           {error}
         </p>
@@ -1069,8 +1089,15 @@ function ContentPage({
                   </span>
                 </li>
               ))}
-              {!shown.length && <li className="pg-zoe-empty">Nothing matches.</li>}
             </ul>
+            {!shown.length &&
+              (query.trim() && data.records.length ? (
+                <NoMatches compact what="items" onClear={() => setQuery("")} />
+              ) : (
+                <EmptyState compact icon={BookOpen} title="Nothing she can use yet" action={{ label: "Open Knowledge", onClick: onKnowledge }}>
+                  She answers only from articles and snippets that are published and switched on for the AI agent. Write one in Knowledge, then try a question in the Playground.
+                </EmptyState>
+              ))}
           </Card>
         </>
       )}
@@ -1100,10 +1127,11 @@ function Playground({ menu, page, name }: PageProps & { page: Page }) {
   useEffect(() => {
     api<{ brands: { brandId: string; brandName: string }[] }>("zoe?view=deploy")
       .then((d) => setBrands(d.brands))
-      .catch(() => setBrands([]));
+      // L2a: said, not hidden: without them the choices below are short.
+      .catch((e) => setError(`${message(e, "Something went wrong.")} Your brands couldn't be loaded, so only the default brand can be chosen.`));
     api<{ specialists: { id: string; name: string }[] }>("zoe?view=specialists")
       .then((d) => setSpecialists(d.specialists))
-      .catch(() => setSpecialists([]));
+      .catch((e) => setError(`${message(e, "Something went wrong.")} Specialists couldn't be loaded, so Zoe picks who answers.`));
     api<OverviewData>("zoe?view=overview")
       .then((o) =>
         setSuggestions(
@@ -1439,7 +1467,7 @@ function DeployPage({
   page,
   onMessenger,
 }: PageProps & { page: Page; onMessenger: () => void }) {
-  const { data, error } = useView<{
+  const { data, error, reload } = useView<{
     enabled: boolean;
     brands: {
       brandId: string;
@@ -1451,7 +1479,8 @@ function DeployPage({
   }>("deploy");
   return (
     <Frame menu={menu} page={page}>
-      {error && (
+      {error && !data && <LoadFailed what="this page" error={error} onRetry={reload} />}
+      {error && data && (
         <p role="alert" className="pg-attr-error">
           {error}
         </p>
@@ -1512,13 +1541,14 @@ type PerformanceData = {
 };
 
 function PerformancePage({ menu, page }: PageProps & { page: Page }) {
-  const { data, error } = useView<PerformanceData>("performance");
+  const { data, error, reload } = useView<PerformanceData>("performance");
   const total = data ? Object.values(data.outcomes).reduce((a, b) => a + b, 0) : 0;
   const bar = (n: number, of: number) => `${of ? Math.max(2, Math.round((n / of) * 100)) : 0}%`;
   const handovers = data?.triggers.reduce((a, t) => a + t.count, 0) ?? 0;
   return (
     <Frame menu={menu} page={page}>
-      {error && (
+      {error && !data && <LoadFailed what="this page" error={error} onRetry={reload} />}
+      {error && data && (
         <p role="alert" className="pg-attr-error">
           {error}
         </p>
@@ -1607,14 +1637,15 @@ function PerformancePage({ menu, page }: PageProps & { page: Page }) {
 }
 
 function GapsPage({ menu, page }: PageProps & { page: Page }) {
-  const { data, error } = useView<{
+  const { data, error, reload } = useView<{
     days: number;
     gaps: OverviewData["gaps"];
     reviewed: ReviewedGapsData | null;
   }>("gaps");
   return (
     <Frame menu={menu} page={page}>
-      {error && (
+      {error && !data && <LoadFailed what="this page" error={error} onRetry={reload} />}
+      {error && data && (
         <p role="alert" className="pg-attr-error">
           {error}
         </p>
@@ -1639,7 +1670,9 @@ function GapsPage({ menu, page }: PageProps & { page: Page }) {
               ))}
             </ul>
           ) : (
-            <p className="pg-zoe-empty">None in the last {data.days} days.</p>
+            <EmptyState compact icon={CircleHelp} title="No questions she couldn't answer">
+              In the last {data.days} days she had an answer for every question she tried. One she can&apos;t answer appears here: the articles to write next.
+            </EmptyState>
           )}
         </Card>
       )}
