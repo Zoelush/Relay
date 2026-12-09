@@ -2,6 +2,7 @@ import { INTERFACE_LANGUAGES } from "../lib/messenger-languages";
 import { assert, DomainError, type Sql } from "./db";
 import { authorize } from "./policy";
 import { checkAssets, isAssetRef } from "./brand-assets";
+import { helpAvailable } from "./help-messenger";
 import { requireSettings, validLanguage } from "./settings";
 import {
   messengerOf,
@@ -599,6 +600,8 @@ export async function readMessenger(
       })),
     },
     brandId: brand.id,
+    // Help shows only once the brand's help center is live (L2c, decision 22): Settings says why.
+    helpLive: await helpAvailable(db, w, brand.id),
     draft: draft.config,
     draftVersion: draft.version,
     draftUpdatedAt: new Date(draft.updated_at).toISOString(),

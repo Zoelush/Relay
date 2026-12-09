@@ -14,6 +14,7 @@ import { SOCIALS, themeOf, type HelpTheme, type Localized } from "../lib/help-th
 import type { AttachmentStorage } from "./attachments";
 import { fileResponse, publicFile } from "./knowledge-files";
 import { DomainError } from "./db";
+import { errorFingerprint } from "./api";
 import { command } from "./conversations";
 import {
   linkFeedback,
@@ -106,7 +107,7 @@ export async function helpSite(
   let site: Site | null = null;
   let rest = "";
   if (url.origin !== ownOrigin) {
-    const mapped = await tenant(
+    const mapped = await unavailableOnFailure(request, () => tenant(
       connect,
       "_routing",
       async (db) =>
@@ -116,21 +117,24 @@ export async function helpSite(
             [url.host.toLowerCase()],
           )
         ).rows[0],
-    );
+    ));
+    if (mapped instanceof Response) return mapped;
     if (mapped) {
       if (/^\/(portal|v1|messenger|help-fonts)(\/|$)/.test(url.pathname))
         return load(request);
       site = customSite(mapped.workspace_id, url.origin);
       rest = url.pathname;
-      return serve(
-        request,
-        connect,
-        site,
-        rest,
-        mapped.brand_id,
-        load,
-        notify,
-        storage,
+      return unavailableOnFailure(request, () =>
+        serve(
+          request,
+          connect,
+          site!,
+          rest,
+          mapped.brand_id,
+          load,
+          notify,
+          storage,
+        ),
       );
     }
   }
@@ -139,7 +143,71 @@ export async function helpSite(
   if (!ID.test(hosted[1])) return plainNotFound();
   site = hostedSite(hosted[1], url.origin);
   rest = hosted[2] ?? "/";
-  return serve(request, connect, site, rest, null, load, notify, storage);
+  return unavailableOnFailure(request, () =>
+    serve(request, connect, site!, rest, null, load, notify, storage),
+  );
+}
+
+/** The languages the help center's own words are written in (`server/help-strings.ts`). */
+const OWN_LANGUAGES = { default_locale: "en", locales: ["en", "fr", "de", "es", "ar"] };
+/**
+ * Phase 17 L2c: a help center request that fails unexpectedly gets the help center's own page in the
+ * visitor's language (503, "Try again" loads it again), never the host's bare error. The page needs
+ * nothing that just failed: Relay's own words and the default look. Only the fingerprint is logged.
+ */
+async function unavailableOnFailure<T>(request: Request, work: () => Promise<T>): Promise<T | Response> {
+  try {
+    return await work();
+  } catch (e) {
+    console.error("help center", errorFingerprint(e));
+    return unavailablePage(request);
+  }
+}
+export async function unavailablePage(request: Request) {
+  const locale = negotiate(request, OWN_LANGUAGES);
+  const t = helpStrings(locale);
+  const theme = themeCss(themeOf({}));
+  const again = new URL(request.url);
+  const html = renderToStaticMarkup(
+    <html lang={locale} dir={isRtl(locale) ? "rtl" : "ltr"}>
+      {/* eslint-disable-next-line @next/next/no-head-element */}
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="robots" content="noindex" />
+        <title>{t.unavailableTitle}</title>
+        <style dangerouslySetInnerHTML={{ __html: HELP_CSS }} />
+        <style dangerouslySetInnerHTML={{ __html: theme }} />
+      </head>
+      <body>
+        <main className="wrap">
+          <div role="alert" aria-label={t.unavailableTitle} data-empty="failed" className="empty-state">
+            <strong>{t.unavailableTitle}</strong>
+            <p>{t.unavailableBody}</p>
+            <a href={again.pathname + again.search}>{t.tryAgain}</a>
+          </div>
+        </main>
+      </body>
+    </html>,
+  );
+  return new Response("<!doctype html>" + html, {
+    status: 503,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "content-security-policy": [
+        "default-src 'none'",
+        `style-src '${await sha256(HELP_CSS)}' '${await sha256(theme)}'`,
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+      ].join("; "),
+      "cache-control": "no-store",
+      "retry-after": "30",
+      "x-content-type-options": "nosniff",
+      "x-robots-tag": "noindex",
+      vary: "accept-language",
+    },
+  });
 }
 
 async function serve(
@@ -796,11 +864,13 @@ class Page {
       // The first design's search block: the search box is the hero's now.
       return null;
     });
-    if (!collections.length && !blocks.some(Boolean))
-      blocks.push(
-        <p key="empty" className="lead">
-          {t.empty}
-        </p>,
+    // Phase 17 L2c: a help center with nothing published says so first, above any other block.
+    if (!collections.length)
+      blocks.unshift(
+        <div key="empty" role="group" aria-label={t.empty} data-empty="new" className="empty-state">
+          <strong>{t.empty}</strong>
+          <p>{t.emptyBody}</p>
+        </div>,
       );
     return this.render({
       status: 200,
@@ -900,7 +970,9 @@ class Page {
             </section>
           ))}
           {!direct.length && !sections.length && (
-            <p className="lead">{t.empty}</p>
+            <div role="group" aria-label={t.emptyCollection} data-empty="new" className="empty-state">
+              <strong>{t.emptyCollection}</strong>
+            </div>
           )}
         </>
       ),

@@ -50,6 +50,8 @@ export type DraftState = {
   live: MessengerConfig;
   liveVersion: number | null;
   changed: boolean;
+  /** Whether the brand's help center is live: until it is, customers see no Help (L2c, decision 22). */
+  helpLive?: boolean;
   /** Where the messenger has run lately, and failed verifications (M3). */
   install?: InstallStatus;
   versions: {
@@ -475,7 +477,9 @@ export function MessengerDrafts({
                       <small className="pg-muted">
                         {blocked
                           ? "For signed-in users only."
-                          : SPACE_NAMES[s][1]}
+                          : s === "help" && on && state.helpLive === false
+                            ? "Hidden until this brand's help center is live. Customers don't see an empty Help."
+                            : SPACE_NAMES[s][1]}
                       </small>
                     </span>
                   </label>
@@ -1908,6 +1912,7 @@ export function MessengerDrafts({
           setView={setView}
           brand={brand}
           workspaceId={data.workspaceId}
+          helpLive={state.helpLive !== false}
         />
       </div>
     </Frame>
@@ -2056,18 +2061,21 @@ function Preview({
   setView,
   brand,
   workspaceId,
+  helpLive,
 }: {
   config: MessengerConfig;
   view: MessengerView;
   setView: (view: MessengerView) => void;
   brand: Brand;
   workspaceId: string;
+  /** The preview shows what customers see: no Help until the help center is live (L2c). */
+  helpLive: boolean;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const channel = useMemo(() => "preview-" + crypto.randomUUID(), []);
   const [ready, setReady] = useState(false);
   const { who, scheme } = view;
-  const spaces = config.audiences[who].spaces;
+  const spaces = config.audiences[who].spaces.filter((s) => s !== "help" || helpLive);
   const shown = spaces.includes(view.page) ? view.page : spaces[0];
   useEffect(() => {
     const listener = (event: MessageEvent) => {
@@ -2127,7 +2135,7 @@ function Preview({
             },
           },
           profile: who === "users" ? { firstName: "Alex" } : undefined,
-          capabilities: { help: true, tickets: who === "users" },
+          capabilities: { help: helpLive, tickets: who === "users" },
           availability: null,
           replyTime: null,
         },
@@ -2144,6 +2152,7 @@ function Preview({
     brand.id,
     brand.name,
     workspaceId,
+    helpLive,
   ]);
   const spacing = config.look.launcherSpacing;
   const launcher = palette(config.color).light;

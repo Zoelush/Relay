@@ -48,3 +48,9 @@ form button:disabled { opacity: 0.5; cursor: default; }
 
 /* Phase 01 P1b: a colleague's request, shared through the company, is read-only here. */
 .shared-note { margin: 16px 0 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, currentColor 6%, transparent); font-size: 14px; }
+/* Phase 17 L2c: an empty or failed list (messenger/empty.tsx). */
+.empty-state { margin: 16px 0; padding: 24px 16px; border: 1px dashed var(--line); border-radius: 10px; text-align: center; line-height: 1.5; background: var(--surface); }
+.empty-state-title { display: block; font-size: 16px; }
+.empty-state p { margin: 6px 0 0; color: var(--muted); }
+.empty-state-action { display: inline-block; margin-top: 12px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--ink); text-decoration: none; cursor: pointer; font: inherit; }
+.empty-state.failed { border-style: solid; }

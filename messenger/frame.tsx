@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from "react";
 import { createRoot } from "react-dom/client";
 import { language } from "./strings";
 import { HelpSpace } from "./help";
+import { Empty, Failed } from "./empty";
 import { RichText } from "../lib/rich-view";
 import { palette, paletteVariables } from "../lib/brand-colours";
 import "./frame.css";
@@ -14,6 +15,12 @@ const LIVE_RETRY_MS = 5 * 60_000;
  * (`traceparent`) the server continues. When one fails, the customer sees its first 8 characters
  * as a reference to quote; support finds the conversation and its trace from it.
  */
+/** A failed list load, with the request's reference for the customer to quote (O1). */
+const failedLoad = (e: Error) => ({
+  state: "failed" as const,
+  error: e.message,
+  reference: e instanceof ReferencedError ? e.reference : "",
+});
 class ReferencedError extends Error {
   constructor(message: string, public reference: string) {
     super(message);
@@ -281,6 +288,11 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
       feedbackId: string;
     } | null>(null),
     [conversations, setConversations] = useState<Conversation[]>([]),
+    // Phase 17 L2c: the list's own load, so a failed one is never shown as an empty list.
+    [listLoad, setListLoad] = useState<
+      | { state: "loading" | "ready" }
+      | { state: "failed"; error: string; reference: string }
+    >({ state: "loading" }),
     [selected, setSelected] = useState<string | null>(null),
     [parts, setParts] = useState<Part[]>([]),
     [draft, setDraft] = useState(""),
@@ -421,7 +433,13 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
       "conversations",
     );
     setConversations(data.conversations);
+    setListLoad({ state: "ready" });
   }, [request]);
+  /** The list's first load, and "Try again" after it failed (L2c). */
+  const loadList = useCallback(() => {
+    setListLoad({ state: "loading" });
+    void refreshList().catch((e: Error) => setListLoad(failedLoad(e)));
+  }, [refreshList]);
   function select(id: string | null) {
     if (
       current.current &&
@@ -487,10 +505,12 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
     let active = true;
     void request<{ conversations: Conversation[] }>("conversations")
       .then((data) => {
-        if (active) setConversations(data.conversations);
+        if (!active) return;
+        setConversations(data.conversations);
+        setListLoad({ state: "ready" });
       })
       .catch((e) => {
-        if (active) setError(e as Error);
+        if (active) setListLoad(failedLoad(e as Error));
       });
     const listener = (event: MessageEvent) => {
       if (
@@ -869,8 +889,28 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
           <span aria-hidden="true">›</span>
         </button>
       ))}
-      {!conversations.length && <p className="muted empty">{t.empty}</p>}
     </div>
+  );
+  /** The Messages space's list: its conversations, or why there are none (L2c). */
+  const conversationList = () =>
+    listLoad.state === "failed" ? (
+      <Failed
+        title={t.failedConversations}
+        error={
+          listLoad.reference
+            ? `${listLoad.error} (${t.reference}: ${listLoad.reference})`
+            : listLoad.error
+        }
+        retry={t.tryAgain}
+        onRetry={loadList}
+      />
+    ) : listLoad.state === "ready" && !conversations.length ? (
+      // The page's own "Send" is right below: no second button (decision 21).
+      <Empty kind="new" title={t.empty}>
+        {t.emptyBody}
+      </Empty>
+    ) : (
+      rows()
   );
   // Messenger M3: with one conversation at a time, an open one is continued instead.
   const openOne = aud?.inbound?.oneConversation
@@ -919,7 +959,12 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
   ) : null;
   const spaces = (
     aud?.spaces ?? (["home", "messages", "help"] as const)
-  ).filter((s) => s !== "tickets" || boot.capabilities.tickets);
+  ).filter(
+    (s) =>
+      (s !== "tickets" || boot.capabilities.tickets) &&
+      // Decision 22 (L2c): no Help until the brand's help center is live.
+      (s !== "help" || boot.capabilities.help),
+  );
   const ticketsCard = (
     <button className="card" onClick={() => void openPortal()}>
       {t.yourTickets}
@@ -1021,14 +1066,19 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
                     {c.type === "start" ? (
                       start()
                     ) : c.type === "recent" ? (
-                      <>
-                        <h2>{t.recent}</h2>
-                        {rows(3)}
-                      </>
+                      // Nothing to show on the home until there's a conversation (L2c).
+                      conversations.length > 0 && (
+                        <>
+                          <h2>{t.recent}</h2>
+                          {rows(3)}
+                        </>
+                      )
                     ) : c.type === "search" ? (
-                      <button className="card" onClick={() => setSpace("help")}>
-                        {t.searchHelp}
-                      </button>
+                      boot.capabilities.help && (
+                        <button className="card" onClick={() => setSpace("help")}>
+                          {t.searchHelp}
+                        </button>
+                      )
                     ) : c.type === "tickets" ? (
                       boot.capabilities.tickets ? (
                         ticketsCard
@@ -1059,10 +1109,12 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
                   {block.type === "start" ? (
                     start()
                   ) : block.type === "recent" ? (
-                    <>
-                      <h2>{t.recent}</h2>
-                      {rows(3)}
-                    </>
+                    conversations.length > 0 && (
+                      <>
+                        <h2>{t.recent}</h2>
+                        {rows(3)}
+                      </>
+                    )
                   ) : block.type === "announcement" ? (
                     <article className="card">
                       <h2>{block.title}</h2>
@@ -1080,9 +1132,11 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
                       <p>{block.body}</p>
                     </a>
                   ) : block.type === "search" ? (
-                    <button className="card" onClick={() => setSpace("help")}>
-                      {t.help}
-                    </button>
+                    boot.capabilities.help && (
+                      <button className="card" onClick={() => setSpace("help")}>
+                        {t.help}
+                      </button>
+                    )
                   ) : null}
                 </section>
               ))}
@@ -1099,7 +1153,7 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
             <div className="messages-index">
               <h1>{t.messages}</h1>
               {noticeBanner}
-              {rows()}
+              {conversationList()}
               {openOne ? (
                 <button className="primary" onClick={() => select(openOne.id)}>
                   {t.continueConversation}

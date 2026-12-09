@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArticleText } from "../lib/rich-view";
 import type { language } from "./strings";
+import { Empty, Failed } from "./empty";
 
 /**
  * The messenger's Help space (phase 07, step B2): the brand's help center inside the messenger.
@@ -78,15 +79,18 @@ export function HelpSpace({
     items: (Listed & { excerpt: string })[];
   } | null>(null);
   const [error, setError] = useState("");
+  // L2c: the front page's own load, so "Try again" can load it again.
+  const [homeError, setHomeError] = useState("");
+  const [round, setRound] = useState(0);
   useEffect(() => {
     let live = true;
     request<Home>("help")
       .then((h) => live && setHome(h))
-      .catch((e) => live && setError((e as Error).message));
+      .catch((e) => live && setHomeError((e as Error).message));
     return () => {
       live = false;
     };
-  }, [request]);
+  }, [request, round]);
   async function search(event: React.FormEvent) {
     event.preventDefault();
     const q = query.trim();
@@ -105,7 +109,18 @@ export function HelpSpace({
       setError((e as Error).message);
     }
   }
-  if (!home) return <p className="muted">{error}</p>;
+  if (!home)
+    return homeError ? (
+      <Failed
+        title={t.failedHelp}
+        error={homeError}
+        retry={t.tryAgain}
+        onRetry={() => {
+          setHomeError("");
+          setRound((r) => r + 1);
+        }}
+      />
+    ) : null;
   if (!home.available) return <p>{t.unavailable}</p>;
   if (home.signInRequired) return <p>{t.helpSignIn}</p>;
   const back =
@@ -155,7 +170,12 @@ export function HelpSpace({
       )}
       {back}
       {error && <p role="alert">{error}</p>}
-      {view.kind === "home" && (
+      {view.kind === "home" && !home.collections.length && (
+        <Empty kind="new" title={t.noArticles}>
+          {t.noArticlesBody}
+        </Empty>
+      )}
+      {view.kind === "home" && !!home.collections.length && (
         <ul className="help-collections">
           {home.collections.map((c) => (
             <li key={c.id}>
@@ -176,12 +196,14 @@ export function HelpSpace({
           {results.items.length ? (
             list(results.items, results.queryId)
           ) : (
-            <p role="status">{t.noHelpResults}</p>
+            <Empty kind="none" title={t.noHelpResults}>
+              {t.noHelpResultsBody}
+            </Empty>
           )}
         </section>
       )}
       {view.kind === "collection" && (
-        <CollectionView id={view.id} request={request} list={list} />
+        <CollectionView id={view.id} request={request} list={list} t={t} />
       )}
       {view.kind === "article" && (
         <ArticleView
@@ -202,13 +224,16 @@ function CollectionView({
   id,
   request,
   list,
+  t,
 }: {
   id: string;
   request: Request;
   list: (items: Listed[]) => React.ReactNode;
+  t: Strings;
 }) {
   const [c, setC] = useState<Collection | null>(null);
   const [error, setError] = useState("");
+  const [round, setRound] = useState(0);
   useEffect(() => {
     let live = true;
     request<Collection>("help/collection?" + new URLSearchParams({ id }))
@@ -217,13 +242,27 @@ function CollectionView({
     return () => {
       live = false;
     };
-  }, [id, request]);
-  if (!c) return <p className="muted">{error}</p>;
+  }, [id, request, round]);
+  if (!c)
+    return error ? (
+      <Failed
+        title={t.failedHelp}
+        error={error}
+        retry={t.tryAgain}
+        onRetry={() => {
+          setError("");
+          setRound((r) => r + 1);
+        }}
+      />
+    ) : null;
   return (
     <section aria-label={c.name}>
       <h2>{c.name}</h2>
       {c.description && <p className="muted">{c.description}</p>}
       {c.articles.length > 0 && list(c.articles)}
+      {!c.articles.length && !c.sections.some((x) => x.articles.length) && (
+        <Empty kind="new" title={t.emptyCollection} />
+      )}
       {c.sections.map((s) => (
         <section key={s.id} aria-label={s.name}>
           <h3>{s.name}</h3>
@@ -255,6 +294,7 @@ function ArticleView({
 }) {
   const [article, setArticle] = useState<Article | null>(null);
   const [error, setError] = useState("");
+  const [round, setRound] = useState(0);
   const [feedback, setFeedback] = useState<
     { state: "ask" } | { state: "comment"; id: string } | { state: "thanks" }
   >({ state: "ask" });
@@ -270,7 +310,7 @@ function ArticleView({
     return () => {
       live = false;
     };
-  }, [id, queryId, request]);
+  }, [id, queryId, request, round]);
   async function vote(helpful: boolean) {
     setError("");
     try {
@@ -306,7 +346,18 @@ function ArticleView({
       setError((e as Error).message);
     }
   }
-  if (!article) return <p className="muted">{error}</p>;
+  if (!article)
+    return error ? (
+      <Failed
+        title={t.failedArticle}
+        error={error}
+        retry={t.tryAgain}
+        onRetry={() => {
+          setError("");
+          setRound((r) => r + 1);
+        }}
+      />
+    ) : null;
   return (
     <article className="help-article" lang={article.locale}>
       <h2>{article.title}</h2>

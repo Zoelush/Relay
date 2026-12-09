@@ -1,5 +1,7 @@
 import { test, expect as baseExpect, type Browser, type Page, type Route } from "@playwright/test";
 import { startLocalRelay } from "../../scripts/local-relay";
+import { tenant } from "../../server/db";
+import { section as messengerSection } from "./messenger-sections";
 
 /**
  * Phase 17 L2a (docs/LAUNCH_STEP3.md, decisions 14 to 18): the sweep. A workspace made by sign-up
@@ -21,6 +23,14 @@ test.setTimeout(600_000);
 const expect = baseExpect.configure({ timeout: 15_000 });
 const PASSWORD = "a long, varied passphrase";
 let origin = "";
+/** L2c: the new workspace, its brand, and the website its messenger may run on. */
+let workspaceId = "";
+let brandId = "";
+/**
+ * The customer's site is the local host's test page, booting the new workspace's messenger: a page a
+ * route makes up counts as public, and the browser won't let it load the local relay.
+ */
+const shopUrl = () => `${relay.hostOrigin}/?${new URLSearchParams({ workspace: workspaceId, brand: brandId })}`;
 let ownerState: Awaited<ReturnType<Awaited<ReturnType<Browser["newContext"]>>["storageState"]>>;
 
 test.beforeAll(async ({ browser }) => {
@@ -47,6 +57,13 @@ test.beforeAll(async ({ browser }) => {
   await page.getByRole("dialog", { name: "Get set up" }).getByRole("button", { name: "Close" }).click();
   origin = new URL(page.url()).origin;
   ownerState = await context.storageState();
+  workspaceId = await page.evaluate(async () => ((await (await fetch("/api/agent/inbox")).json()) as { storage: { workspaceId: string } }).storage.workspaceId);
+  // The messenger runs only on a brand's websites: the customers' part of the sweep uses one.
+  brandId = await tenant(relay.db.connect, workspaceId, async (db) => {
+    const id: string = (await db.query<{ id: string }>("SELECT id FROM brands WHERE workspace_id=$1 ORDER BY id LIMIT 1", [workspaceId])).rows[0].id;
+    await db.query("UPDATE brands SET settings=jsonb_set(settings,'{allowedOrigins}',$3::jsonb) WHERE workspace_id=$1 AND id=$2", [workspaceId, id, JSON.stringify([relay.hostOrigin])]);
+    return id;
+  });
   await context.close();
 });
 test.afterAll(async () => {
@@ -348,4 +365,100 @@ test("a load in the app's areas that fails says so plainly with Try again, and t
     await dialog.getByRole("button", { name: "Try again" }).click();
     await expect(dialog.getByRole("group", { name: "No notifications" })).toBeVisible();
   });
+});
+
+/** L2c: a customer on the brand's website, in a browser of their own. */
+const customer = async (browser: Browser) => (await browser.newContext()).newPage();
+/** Opens the shop and its messenger; the launcher's shadow root is closed, so the frame is found by its address. */
+async function messenger(page: Page) {
+  await page.goto(shopUrl());
+  await expect(page.locator("relay-launcher")).toHaveAttribute("data-ready", "true");
+  await page.getByRole("button", { name: "Open support", exact: true }).click();
+  await expect.poll(() => page.frames().some((f) => f.url().includes("/messenger/frame.html"))).toBe(true);
+  return page.frames().find((f) => f.url().includes("/messenger/frame.html"))!;
+}
+const messengerPath = (path: string) => (u: URL) => u.pathname === "/v1/messenger/" + path;
+
+test("a new workspace's customers see what goes there, and Help only once a help center is live (L2c)", async ({ browser }) => {
+  const shop = await customer(browser);
+  let frame = await messenger(shop);
+  const nav = () => frame.getByRole("navigation");
+  // Decision 22: no help center yet, so no Help, and no empty "Recent" on the home.
+  await expect(nav().getByRole("button", { name: "Messages" })).toBeVisible();
+  await expect(nav().getByRole("button", { name: "Help" })).toHaveCount(0);
+  await expect(frame.getByRole("heading", { name: "Recent" })).toHaveCount(0);
+  await nav().getByRole("button", { name: "Messages" }).click();
+  await expect(frame.getByRole("group", { name: "No conversations yet" })).toContainText("Messages you send us appear here");
+
+  // A list that couldn't load says so, never "No conversations yet", and comes back when tried again.
+  const conversations = messengerPath("conversations");
+  const failConversations = failing();
+  await shop.route(conversations, failConversations);
+  frame = await messenger(shop);
+  await nav().getByRole("button", { name: "Messages" }).click();
+  const failed = frame.locator('[data-empty="failed"]');
+  await expect(failed).toContainText("Couldn't load your conversations");
+  await expect(failed).toContainText(FAILED);
+  await expect(frame.getByRole("group", { name: "No conversations yet" })).toHaveCount(0);
+  await shop.unroute(conversations, failConversations);
+  await failed.getByRole("button", { name: "Try again" }).click();
+  await expect(frame.getByRole("group", { name: "No conversations yet" })).toBeVisible();
+
+  // Settings › Messenger says why Help isn't showing.
+  const owner_ = await owner(browser);
+  await open(owner_, "#settings/messenger");
+  await messengerSection(owner_, "Widget", "Spaces", "Content");
+  await expect(owner_.getByRole("list", { name: "Spaces" })).toContainText("Hidden until this brand's help center is live.");
+
+  // The owner makes a help center (live, with nothing in it): Help appears by itself.
+  await open(owner_, "#knowledge/help-centers");
+  await owner_.getByLabel("Help center name").fill("Fresh Help", { timeout: 15_000 });
+  await owner_.getByRole("button", { name: "Create help center" }).click();
+  await expect
+    .poll(() => tenant(relay.db.connect, workspaceId, async (db) => (await db.query("SELECT 1 FROM help_centers WHERE workspace_id=$1", [workspaceId])).rows.length))
+    .toBe(1);
+  const slug = await tenant(relay.db.connect, workspaceId, async (db) => (await db.query<{ slug: string }>("SELECT slug FROM help_centers WHERE workspace_id=$1", [workspaceId])).rows[0].slug);
+  frame = await messenger(shop);
+  await nav().getByRole("button", { name: "Help" }).click();
+  await expect(frame.getByRole("group", { name: "No articles yet" })).toContainText("You can still send us a message.");
+  const help = messengerPath("help");
+  const failHelp = failing();
+  await shop.route(help, failHelp);
+  frame = await messenger(shop);
+  await nav().getByRole("button", { name: "Help" }).click();
+  await expect(frame.locator('[data-empty="failed"]')).toContainText("Couldn't load help articles");
+  await shop.unroute(help, failHelp);
+  await frame.locator('[data-empty="failed"]').getByRole("button", { name: "Try again" }).click();
+  await expect(frame.getByRole("group", { name: "No articles yet" })).toBeVisible();
+
+  // The public help center says the same, in its own look.
+  await shop.goto(`${relay.apiOrigin}/help/${workspaceId}/${slug}/en`);
+  await expect(shop.getByRole("group", { name: "No articles yet" })).toContainText("Articles will appear here once they're published.");
+});
+
+test("the portal says what will appear there, and a load that fails says so with Try again (L2c)", async ({ browser }) => {
+  const page = await (await browser.newContext()).newPage();
+  const requests = (u: URL) => u.pathname === "/v1/portal/requests";
+  const fail = failing();
+  await page.route(requests, fail);
+  await page.goto(relay.hostOrigin + "/demo/portal-link?user=sam");
+  const failed = page.locator('[data-empty="failed"]');
+  await expect(failed).toContainText("Couldn't load your requests");
+  await expect(failed).toContainText(FAILED);
+  await page.unroute(requests, fail);
+  await failed.getByRole("button", { name: "Try again" }).click();
+  const none = page.getByRole("group", { name: "No requests yet" });
+  await expect(none).toContainText("Conversations and tickets shared with you will appear here.");
+  // Decision 24: the demo brand's help center is live, so the empty list links to it.
+  await expect(none.getByRole("link", { name: "Visit the help center" })).toBeVisible();
+
+  // The page itself (the brand and the session) couldn't load: Try again loads it again.
+  const context = (u: URL) => u.pathname === "/v1/portal/context";
+  const failContext = failing();
+  await page.route(context, failContext);
+  await page.reload();
+  await expect(page.locator('[data-empty="failed"]')).toContainText("Couldn't load this page");
+  await page.unroute(context, failContext);
+  await page.locator('[data-empty="failed"]').getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { name: "Your requests" })).toBeVisible();
 });

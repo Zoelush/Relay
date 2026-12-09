@@ -725,3 +725,34 @@ footer strong {
   padding: 8px 12px 0;
   margin: 0;
 }
+/* Phase 17 L2c: an empty, unmatched or failed list (messenger/empty.tsx), on the neutral surfaces. */
+.empty-state {
+  margin: 12px 0;
+  padding: 18px 16px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  text-align: center;
+  line-height: 1.5;
+}
+.empty-state-title {
+  display: block;
+  font-size: 14px;
+}
+.empty-state p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.empty-state-action {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+.empty-state.failed {
+  border-style: solid;
+}

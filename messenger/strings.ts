@@ -18,7 +18,7 @@ const en = {
   start: "Start a conversation",
   welcome: "How can we help?",
   recent: "Recent conversations",
-  empty: "Your conversations will appear here.",
+  empty: "No conversations yet",
   write: "Write your message",
   send: "Send message",
   back: "Back to messages",
@@ -40,7 +40,7 @@ const en = {
   replyFrom: "We'll reply from",
   queue: "You're {n} in line",
   portalTitle: "Your requests",
-  portalEmpty: "You have no requests yet.",
+  portalEmpty: "No requests yet",
   portalSignIn:
     "Sign in through our website or messenger to see your requests.",
   portalSignOut: "Sign out",
@@ -60,7 +60,7 @@ const en = {
   // Phase 07 B2: the Help space.
   searchHelp: "Search for help",
   searchButton: "Search",
-  noHelpResults: "No articles match. Try other words, or start a conversation.",
+  noHelpResults: "No articles match",
   helpBack: "Back",
   helpfulQuestion: "Was this helpful?",
   yes: "Yes",
@@ -105,6 +105,21 @@ const en = {
   livePaused: "Live updates paused, refreshing every few seconds",
   // Phase 17 O1: a failed request's reference, for the customer to quote.
   reference: "Reference",
+  // Phase 17 L2c: empty and failed states (docs/LAUNCH_STEP5.md).
+  emptyBody: "Messages you send us appear here, with our replies.",
+  portalEmptyBody: "Conversations and tickets shared with you will appear here.",
+  portalVisitHelp: "Visit the help center",
+  noHelpResultsBody: "Try other words, or send us a message.",
+  noArticles: "No articles yet",
+  noArticlesBody: "Articles appear here once they're published. You can still send us a message.",
+  emptyCollection: "No articles here yet",
+  failedConversations: "Couldn't load your conversations",
+  failedHelp: "Couldn't load help articles",
+  failedArticle: "Couldn't load this article",
+  failedRequests: "Couldn't load your requests",
+  failedRequest: "Couldn't load this request",
+  failedPage: "Couldn't load this page",
+  tryAgain: "Try again",
 };
 export type Dictionary = typeof en;
 const ar: typeof en = {
@@ -126,7 +141,7 @@ const ar: typeof en = {
   start: "بدء محادثة",
   welcome: "كيف يمكننا مساعدتك؟",
   recent: "المحادثات الأخيرة",
-  empty: "ستظهر محادثاتك هنا.",
+  empty: "لا توجد محادثات بعد",
   write: "اكتب رسالتك",
   send: "إرسال الرسالة",
   back: "العودة إلى الرسائل",
@@ -148,7 +163,7 @@ const ar: typeof en = {
   replyFrom: "سنرد اعتبارًا من",
   queue: "أنت رقم {n} في قائمة الانتظار",
   portalTitle: "طلباتك",
-  portalEmpty: "ليس لديك طلبات بعد.",
+  portalEmpty: "لا توجد طلبات بعد",
   portalSignIn: "سجّل الدخول عبر موقعنا أو نافذة المراسلة لرؤية طلباتك.",
   portalSignOut: "تسجيل الخروج",
   portalHelpCenter: "مركز المساعدة",
@@ -167,7 +182,7 @@ const ar: typeof en = {
   // Phase 07 B2: the Help space.
   searchHelp: "ابحث عن مساعدة",
   searchButton: "بحث",
-  noHelpResults: "لا توجد مقالات مطابقة. جرّب كلمات أخرى أو ابدأ محادثة.",
+  noHelpResults: "لا توجد مقالات مطابقة",
   helpBack: "رجوع",
   helpfulQuestion: "هل كان هذا مفيدًا؟",
   yes: "نعم",
@@ -208,6 +223,21 @@ const ar: typeof en = {
   privacyLink: "سياسة الخصوصية",
   livePaused: "التحديثات المباشرة متوقفة مؤقتًا، يتم التحديث كل بضع ثوانٍ",
   reference: "المرجع",
+  // Phase 17 L2c: empty and failed states (docs/LAUNCH_STEP5.md).
+  emptyBody: "تظهر هنا الرسائل التي ترسلها إلينا مع ردودنا.",
+  portalEmptyBody: "ستظهر هنا المحادثات والتذاكر التي تمت مشاركتها معك.",
+  portalVisitHelp: "زيارة مركز المساعدة",
+  noHelpResultsBody: "جرّب كلمات أخرى، أو أرسل إلينا رسالة.",
+  noArticles: "لا توجد مقالات بعد",
+  noArticlesBody: "ستظهر المقالات هنا بعد نشرها. ويمكنك مراسلتنا في أي وقت.",
+  emptyCollection: "لا توجد مقالات هنا بعد",
+  failedConversations: "تعذّر تحميل محادثاتك",
+  failedHelp: "تعذّر تحميل مقالات المساعدة",
+  failedArticle: "تعذّر تحميل هذه المقالة",
+  failedRequests: "تعذّر تحميل طلباتك",
+  failedRequest: "تعذّر تحميل هذا الطلب",
+  failedPage: "تعذّر تحميل هذه الصفحة",
+  tryAgain: "حاول مرة أخرى",
 };
 export function language(locale: string, brandLocale = "en") {
   const dictionaries: Record<string, typeof en> = { en, ar, ...more };

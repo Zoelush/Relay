@@ -1909,9 +1909,14 @@ export async function startLocalRelay(
         },
       });
     }
+    // Phase 17 L2c: `?workspace=…&brand=…` boots another workspace's messenger on this page (the
+    // empty-states sweep's new workspace); the demo's otherwise.
+    const ident = (v: string | null, fallback: string) => (v && /^[\w-]{1,64}$/.test(v) ? v : fallback);
+    const bootWorkspace = ident(url.searchParams.get("workspace"), "demo");
+    const bootBrand = ident(url.searchParams.get("brand"), "default");
     if (url.pathname === "/demo/boot.js")
       return new Response(
-        `window.relayViolations=[];document.addEventListener('securitypolicyviolation',e=>window.relayViolations.push(e.violatedDirective));window.Relay=window.Relay||function(){(window.Relay.q=window.Relay.q||[]).push(arguments)};Relay('boot',{api:${JSON.stringify(apiOrigin)},workspaceId:'demo',brandId:'default',locale:new URLSearchParams(location.search).get('locale')||'en'${demoUser ? `,user:${JSON.stringify({ userId: demoUser, email: demoUser + "@example.test", jwt: await demoIdentity(demoUser) })}` : ""}});document.getElementById('open-support').onclick=()=>Relay('open');document.getElementById('notifications').onclick=()=>Relay('enableNotifications');`,
+        `window.relayViolations=[];document.addEventListener('securitypolicyviolation',e=>window.relayViolations.push(e.violatedDirective));window.Relay=window.Relay||function(){(window.Relay.q=window.Relay.q||[]).push(arguments)};Relay('boot',{api:${JSON.stringify(apiOrigin)},workspaceId:${JSON.stringify(bootWorkspace)},brandId:${JSON.stringify(bootBrand)},locale:new URLSearchParams(location.search).get('locale')||'en'${demoUser ? `,user:${JSON.stringify({ userId: demoUser, email: demoUser + "@example.test", jwt: await demoIdentity(demoUser) })}` : ""}});document.getElementById('open-support').onclick=()=>Relay('open');document.getElementById('notifications').onclick=()=>Relay('enableNotifications');`,
         { headers: { "content-type": "text/javascript" } },
       );
     if (url.pathname === "/demo/hostile.css")
@@ -1922,7 +1927,7 @@ export async function startLocalRelay(
     const baseline = url.searchParams.has("baseline");
     // The test site allows images from Relay, as the install guide asks for an uploaded launcher
     // logo (messenger M5).
-    const body = `<article><p>Relay / integration test</p><h1>A deliberately unfriendly host page</h1><p>This page applies aggressive styles to every element, button and iframe. Relay's controls stay inside their own document and shadow root.</p><button id="open-support">Open support</button><button id="notifications">Enable reply notifications</button><p><a href="/agent">Open the local agent inbox</a></p><p id="anchor">This paragraph must not move when the messenger boots or opens.</p></article>${baseline ? "" : `<script src="/demo/boot.js${url.searchParams.get("user") ? "?user=" + encodeURIComponent(url.searchParams.get("user")!) : ""}" defer></script><script src="${apiOrigin}/messenger/loader.js" async></script>`}`;
+    const body = `<article><p>Relay / integration test</p><h1>A deliberately unfriendly host page</h1><p>This page applies aggressive styles to every element, button and iframe. Relay's controls stay inside their own document and shadow root.</p><button id="open-support">Open support</button><button id="notifications">Enable reply notifications</button><p><a href="/agent">Open the local agent inbox</a></p><p id="anchor">This paragraph must not move when the messenger boots or opens.</p></article>${baseline ? "" : `<script src="/demo/boot.js${(() => { const q = new URLSearchParams(); for (const k of ["user", "workspace", "brand"]) if (url.searchParams.get(k)) q.set(k, url.searchParams.get(k)!); return q.size ? "?" + q : ""; })()}" defer></script><script src="${apiOrigin}/messenger/loader.js" async></script>`}`;
     return new Response(
       `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relay hostile host</title><link rel="stylesheet" href="/demo/hostile.css"></head><body>${body}</body></html>`,
       {

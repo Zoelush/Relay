@@ -805,6 +805,16 @@ test("help center search, the query log and feedback, in the help center and the
       ),
       [],
     );
+
+    // L2c (decision 22): a help center that isn't live is no help in the messenger either — no
+    // Help, no articles, nothing to search — until it's switched on again.
+    await sql("UPDATE help_centers SET live=false WHERE workspace_id='a' AND id=$1", [centerId]);
+    const offline = await boot("offline-device-");
+    assert.equal(offline.capabilities.help, false);
+    assert.equal((await call("/v1/messenger/help", { token: offline.token })).body.available, false);
+    assert.equal((await call(`/v1/messenger/help/article?id=${reset}`, { token: offline.token })).status, 404);
+    await sql("UPDATE help_centers SET live=true WHERE workspace_id='a' AND id=$1", [centerId]);
+    assert.equal((await boot("online-device-")).capabilities.help, true);
   } finally {
     await db.close();
   }

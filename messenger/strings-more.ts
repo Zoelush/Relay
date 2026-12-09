@@ -25,7 +25,7 @@ const fr: Dictionary = {
   start: "Démarrer une conversation",
   welcome: "Comment pouvons-nous vous aider ?",
   recent: "Conversations récentes",
-  empty: "Vos conversations apparaîtront ici.",
+  empty: "Aucune conversation pour l'instant",
   write: "Écrivez votre message",
   send: "Envoyer le message",
   back: "Retour aux messages",
@@ -47,7 +47,7 @@ const fr: Dictionary = {
   replyFrom: "Nous répondrons à partir de",
   queue: "Position dans la file : {n}",
   portalTitle: "Vos demandes",
-  portalEmpty: "Vous n'avez encore aucune demande.",
+  portalEmpty: "Aucune demande pour l'instant",
   portalSignIn:
     "Connectez-vous via notre site ou notre messagerie pour voir vos demandes.",
   portalSignOut: "Se déconnecter",
@@ -67,8 +67,7 @@ const fr: Dictionary = {
     "Les articles d'aide ne sont pas encore disponibles pour cet espace.",
   searchHelp: "Rechercher de l'aide",
   searchButton: "Rechercher",
-  noHelpResults:
-    "Aucun article ne correspond. Essayez d'autres mots ou démarrez une conversation.",
+  noHelpResults: "Aucun article ne correspond",
   helpBack: "Retour",
   helpfulQuestion: "Cet article vous a-t-il aidé ?",
   yes: "Oui",
@@ -110,6 +109,21 @@ const fr: Dictionary = {
   privacyLink: "Politique de confidentialité",
   livePaused: "Mises à jour en direct en pause, actualisation toutes les quelques secondes",
   reference: "Référence",
+  // Phase 17 L2c: empty and failed states (docs/LAUNCH_STEP5.md).
+  emptyBody: "Les messages que vous nous envoyez apparaissent ici, avec nos réponses.",
+  portalEmptyBody: "Les conversations et les tickets partagés avec vous apparaîtront ici.",
+  portalVisitHelp: "Consulter le centre d'aide",
+  noHelpResultsBody: "Essayez d'autres mots, ou envoyez-nous un message.",
+  noArticles: "Aucun article pour l'instant",
+  noArticlesBody: "Les articles apparaîtront ici une fois publiés. Vous pouvez toujours nous envoyer un message.",
+  emptyCollection: "Aucun article ici pour l'instant",
+  failedConversations: "Impossible de charger vos conversations",
+  failedHelp: "Impossible de charger les articles d'aide",
+  failedArticle: "Impossible de charger cet article",
+  failedRequests: "Impossible de charger vos demandes",
+  failedRequest: "Impossible de charger cette demande",
+  failedPage: "Impossible de charger cette page",
+  tryAgain: "Réessayer",
 };
 
 const es: Dictionary = {
@@ -131,7 +145,7 @@ const es: Dictionary = {
   start: "Iniciar una conversación",
   welcome: "¿En qué podemos ayudarte?",
   recent: "Conversaciones recientes",
-  empty: "Tus conversaciones aparecerán aquí.",
+  empty: "Aún no hay conversaciones",
   write: "Escribe tu mensaje",
   send: "Enviar mensaje",
   back: "Volver a los mensajes",
@@ -153,7 +167,7 @@ const es: Dictionary = {
   replyFrom: "Responderemos a partir de",
   queue: "Posición en la cola: {n}",
   portalTitle: "Tus solicitudes",
-  portalEmpty: "Todavía no tienes solicitudes.",
+  portalEmpty: "Aún no hay solicitudes",
   portalSignIn:
     "Inicia sesión desde nuestro sitio web o messenger para ver tus solicitudes.",
   portalSignOut: "Cerrar sesión",
@@ -173,8 +187,7 @@ const es: Dictionary = {
     "Los artículos de ayuda aún no están disponibles para este espacio.",
   searchHelp: "Buscar ayuda",
   searchButton: "Buscar",
-  noHelpResults:
-    "Ningún artículo coincide. Prueba con otras palabras o inicia una conversación.",
+  noHelpResults: "Ningún artículo coincide",
   helpBack: "Volver",
   helpfulQuestion: "¿Te resultó útil?",
   yes: "Sí",
@@ -215,6 +228,21 @@ const es: Dictionary = {
   privacyLink: "Política de privacidad",
   livePaused: "Actualizaciones en directo en pausa; se actualiza cada pocos segundos",
   reference: "Referencia",
+  // Phase 17 L2c: empty and failed states (docs/LAUNCH_STEP5.md).
+  emptyBody: "Los mensajes que nos envíes aparecen aquí, con nuestras respuestas.",
+  portalEmptyBody: "Las conversaciones y los tickets compartidos contigo aparecerán aquí.",
+  portalVisitHelp: "Visitar el centro de ayuda",
+  noHelpResultsBody: "Prueba con otras palabras o envíanos un mensaje.",
+  noArticles: "Aún no hay artículos",
+  noArticlesBody: "Los artículos aparecerán aquí cuando se publiquen. Puedes enviarnos un mensaje igualmente.",
+  emptyCollection: "Aún no hay artículos aquí",
+  failedConversations: "No se pudieron cargar tus conversaciones",
+  failedHelp: "No se pudieron cargar los artículos de ayuda",
+  failedArticle: "No se pudo cargar este artículo",
+  failedRequests: "No se pudieron cargar tus solicitudes",
+  failedRequest: "No se pudo cargar esta solicitud",
+  failedPage: "No se pudo cargar esta página",
+  tryAgain: "Intentar de nuevo",
 };
 
 const de: Dictionary = {
@@ -236,7 +264,7 @@ const de: Dictionary = {
   start: "Unterhaltung beginnen",
   welcome: "Wie können wir helfen?",
   recent: "Letzte Unterhaltungen",
-  empty: "Ihre Unterhaltungen erscheinen hier.",
+  empty: "Noch keine Unterhaltungen",
   write: "Nachricht schreiben",
   send: "Nachricht senden",
   back: "Zurück zu den Nachrichten",
@@ -258,7 +286,7 @@ const de: Dictionary = {
   replyFrom: "Wir antworten ab",
   queue: "Ihre Position in der Warteschlange: {n}",
   portalTitle: "Ihre Anfragen",
-  portalEmpty: "Sie haben noch keine Anfragen.",
+  portalEmpty: "Noch keine Anfragen",
   portalSignIn:
     "Melden Sie sich über unsere Website oder den Messenger an, um Ihre Anfragen zu sehen.",
   portalSignOut: "Abmelden",
@@ -278,8 +306,7 @@ const de: Dictionary = {
     "Hilfeartikel sind für diesen Arbeitsbereich noch nicht verfügbar.",
   searchHelp: "Hilfe durchsuchen",
   searchButton: "Suchen",
-  noHelpResults:
-    "Keine Artikel gefunden. Versuchen Sie andere Wörter oder beginnen Sie eine Unterhaltung.",
+  noHelpResults: "Keine passenden Artikel",
   helpBack: "Zurück",
   helpfulQuestion: "War das hilfreich?",
   yes: "Ja",
@@ -321,6 +348,21 @@ const de: Dictionary = {
   privacyLink: "Datenschutzerklärung",
   livePaused: "Live-Aktualisierungen pausiert, Aktualisierung alle paar Sekunden",
   reference: "Referenz",
+  // Phase 17 L2c: empty and failed states (docs/LAUNCH_STEP5.md).
+  emptyBody: "Nachrichten, die Sie uns senden, erscheinen hier, zusammen mit unseren Antworten.",
+  portalEmptyBody: "Unterhaltungen und Tickets, die mit Ihnen geteilt werden, erscheinen hier.",
+  portalVisitHelp: "Zum Hilfe-Center",
+  noHelpResultsBody: "Versuchen Sie es mit anderen Wörtern oder senden Sie uns eine Nachricht.",
+  noArticles: "Noch keine Artikel",
+  noArticlesBody: "Artikel erscheinen hier, sobald sie veröffentlicht sind. Sie können uns trotzdem eine Nachricht senden.",
+  emptyCollection: "Hier gibt es noch keine Artikel",
+  failedConversations: "Ihre Unterhaltungen konnten nicht geladen werden",
+  failedHelp: "Die Hilfeartikel konnten nicht geladen werden",
+  failedArticle: "Dieser Artikel konnte nicht geladen werden",
+  failedRequests: "Ihre Anfragen konnten nicht geladen werden",
+  failedRequest: "Diese Anfrage konnte nicht geladen werden",
+  failedPage: "Diese Seite konnte nicht geladen werden",
+  tryAgain: "Erneut versuchen",
 };
 
 const pt: Dictionary = {
@@ -342,7 +384,7 @@ const pt: Dictionary = {
   start: "Iniciar uma conversa",
   welcome: "Como podemos ajudar?",
   recent: "Conversas recentes",
-  empty: "As suas conversas aparecerão aqui.",
+  empty: "Ainda não há conversas",
   write: "Escreva a sua mensagem",
   send: "Enviar mensagem",
   back: "Voltar às mensagens",
@@ -364,7 +406,7 @@ const pt: Dictionary = {
   replyFrom: "Responderemos a partir de",
   queue: "Posição na fila: {n}",
   portalTitle: "Os seus pedidos",
-  portalEmpty: "Ainda não tem pedidos.",
+  portalEmpty: "Ainda não há pedidos",
   portalSignIn:
     "Inicie sessão no nosso site ou messenger para ver os seus pedidos.",
   portalSignOut: "Terminar sessão",
@@ -384,8 +426,7 @@ const pt: Dictionary = {
     "Os artigos de ajuda ainda não estão disponíveis para este espaço.",
   searchHelp: "Pesquisar ajuda",
   searchButton: "Pesquisar",
-  noHelpResults:
-    "Nenhum artigo corresponde. Experimente outras palavras ou inicie uma conversa.",
+  noHelpResults: "Nenhum artigo corresponde",
   helpBack: "Voltar",
   helpfulQuestion: "Isto foi útil?",
   yes: "Sim",
@@ -426,6 +467,21 @@ const pt: Dictionary = {
   privacyLink: "Política de privacidade",
   livePaused: "Atualizações em direto em pausa; a atualizar a cada poucos segundos",
   reference: "Referência",
+  // Phase 17 L2c: empty and failed states (docs/LAUNCH_STEP5.md).
+  emptyBody: "As mensagens que nos enviar aparecem aqui, com as nossas respostas.",
+  portalEmptyBody: "As conversas e os pedidos partilhados consigo aparecerão aqui.",
+  portalVisitHelp: "Visitar o centro de ajuda",
+  noHelpResultsBody: "Experimente outras palavras ou envie-nos uma mensagem.",
+  noArticles: "Ainda não há artigos",
+  noArticlesBody: "Os artigos aparecerão aqui quando forem publicados. Pode enviar-nos uma mensagem na mesma.",
+  emptyCollection: "Ainda não há artigos aqui",
+  failedConversations: "Não foi possível carregar as suas conversas",
+  failedHelp: "Não foi possível carregar os artigos de ajuda",
+  failedArticle: "Não foi possível carregar este artigo",
+  failedRequests: "Não foi possível carregar os seus pedidos",
+  failedRequest: "Não foi possível carregar este pedido",
+  failedPage: "Não foi possível carregar esta página",
+  tryAgain: "Tentar novamente",
 };
 
 /** Brazilian Portuguese: European Portuguese with Brazil's usage where it differs. */
@@ -438,10 +494,10 @@ const ptBR: Dictionary = {
   ticket: "Ticket",
   yourTickets: "Seus tickets e solicitações",
   close: "Fechar suporte",
-  empty: "Suas conversas aparecerão aqui.",
+  empty: "Ainda não há conversas",
   write: "Escreva sua mensagem",
   portalTitle: "Suas solicitações",
-  portalEmpty: "Você ainda não tem solicitações.",
+  portalEmpty: "Ainda não há solicitações",
   portalSignIn:
     "Entre pelo nosso site ou messenger para ver suas solicitações.",
   portalSignOut: "Sair",
@@ -470,6 +526,14 @@ const ptBR: Dictionary = {
   tickets: "Tickets",
   team: "A equipe",
   continueConversation: "Continuar sua conversa",
+  // Phase 17 L2c: empty and failed states (docs/LAUNCH_STEP5.md).
+  emptyBody: "As mensagens que você nos enviar aparecem aqui, com nossas respostas.",
+  portalEmptyBody: "Conversas e tickets compartilhados com você aparecerão aqui.",
+  noHelpResultsBody: "Tente outras palavras ou envie uma mensagem para nós.",
+  noArticlesBody: "Os artigos aparecerão aqui quando forem publicados. Você ainda pode enviar uma mensagem para nós.",
+  failedConversations: "Não foi possível carregar suas conversas",
+  failedRequests: "Não foi possível carregar suas solicitações",
+  failedRequest: "Não foi possível carregar esta solicitação",
 };
 
 const it: Dictionary = {
@@ -491,7 +555,7 @@ const it: Dictionary = {
   start: "Inizia una conversazione",
   welcome: "Come possiamo aiutarti?",
   recent: "Conversazioni recenti",
-  empty: "Le tue conversazioni appariranno qui.",
+  empty: "Ancora nessuna conversazione",
   write: "Scrivi il tuo messaggio",
   send: "Invia messaggio",
   back: "Torna ai messaggi",
@@ -513,7 +577,7 @@ const it: Dictionary = {
   replyFrom: "Risponderemo a partire da",
   queue: "Posizione in coda: {n}",
   portalTitle: "Le tue richieste",
-  portalEmpty: "Non hai ancora richieste.",
+  portalEmpty: "Ancora nessuna richiesta",
   portalSignIn:
     "Accedi dal nostro sito o dal messenger per vedere le tue richieste.",
   portalSignOut: "Esci",
@@ -533,8 +597,7 @@ const it: Dictionary = {
     "Gli articoli di aiuto non sono ancora disponibili per questo spazio.",
   searchHelp: "Cerca aiuto",
   searchButton: "Cerca",
-  noHelpResults:
-    "Nessun articolo corrisponde. Prova altre parole o inizia una conversazione.",
+  noHelpResults: "Nessun articolo corrisponde",
   helpBack: "Indietro",
   helpfulQuestion: "Ti è stato utile?",
   yes: "Sì",
@@ -575,6 +638,21 @@ const it: Dictionary = {
   privacyLink: "Informativa sulla privacy",
   livePaused: "Aggiornamenti in tempo reale in pausa, aggiornamento ogni pochi secondi",
   reference: "Riferimento",
+  // Phase 17 L2c: empty and failed states (docs/LAUNCH_STEP5.md).
+  emptyBody: "I messaggi che ci invii compaiono qui, con le nostre risposte.",
+  portalEmptyBody: "Le conversazioni e i ticket condivisi con te compariranno qui.",
+  portalVisitHelp: "Visita il centro assistenza",
+  noHelpResultsBody: "Prova con altre parole o inviaci un messaggio.",
+  noArticles: "Ancora nessun articolo",
+  noArticlesBody: "Gli articoli compariranno qui una volta pubblicati. Puoi comunque inviarci un messaggio.",
+  emptyCollection: "Ancora nessun articolo qui",
+  failedConversations: "Impossibile caricare le tue conversazioni",
+  failedHelp: "Impossibile caricare gli articoli di assistenza",
+  failedArticle: "Impossibile caricare questo articolo",
+  failedRequests: "Impossibile caricare le tue richieste",
+  failedRequest: "Impossibile caricare questa richiesta",
+  failedPage: "Impossibile caricare questa pagina",
+  tryAgain: "Riprova",
 };
 
 const nl: Dictionary = {
@@ -596,7 +674,7 @@ const nl: Dictionary = {
   start: "Gesprek starten",
   welcome: "Hoe kunnen we helpen?",
   recent: "Recente gesprekken",
-  empty: "Je gesprekken verschijnen hier.",
+  empty: "Nog geen gesprekken",
   write: "Schrijf je bericht",
   send: "Bericht versturen",
   back: "Terug naar berichten",
@@ -618,7 +696,7 @@ const nl: Dictionary = {
   replyFrom: "We reageren vanaf",
   queue: "Je plek in de wachtrij: {n}",
   portalTitle: "Je aanvragen",
-  portalEmpty: "Je hebt nog geen aanvragen.",
+  portalEmpty: "Nog geen aanvragen",
   portalSignIn: "Log in via onze website of messenger om je aanvragen te zien.",
   portalSignOut: "Uitloggen",
   portalHelpCenter: "Helpcentrum",
@@ -636,8 +714,7 @@ const nl: Dictionary = {
   unavailable: "Hulpartikelen zijn nog niet beschikbaar voor deze werkruimte.",
   searchHelp: "Hulp zoeken",
   searchButton: "Zoeken",
-  noHelpResults:
-    "Geen artikelen gevonden. Probeer andere woorden of start een gesprek.",
+  noHelpResults: "Geen artikelen gevonden",
   helpBack: "Terug",
   helpfulQuestion: "Was dit nuttig?",
   yes: "Ja",
@@ -678,6 +755,21 @@ const nl: Dictionary = {
   privacyLink: "Privacybeleid",
   livePaused: "Live-updates gepauzeerd, verversen om de paar seconden",
   reference: "Referentie",
+  // Phase 17 L2c: empty and failed states (docs/LAUNCH_STEP5.md).
+  emptyBody: "Berichten die je ons stuurt verschijnen hier, met onze antwoorden.",
+  portalEmptyBody: "Gesprekken en tickets die met je zijn gedeeld, verschijnen hier.",
+  portalVisitHelp: "Naar het helpcentrum",
+  noHelpResultsBody: "Probeer andere woorden, of stuur ons een bericht.",
+  noArticles: "Nog geen artikelen",
+  noArticlesBody: "Artikelen verschijnen hier zodra ze zijn gepubliceerd. Je kunt ons nog steeds een bericht sturen.",
+  emptyCollection: "Hier staan nog geen artikelen",
+  failedConversations: "Je gesprekken konden niet worden geladen",
+  failedHelp: "De helpartikelen konden niet worden geladen",
+  failedArticle: "Dit artikel kon niet worden geladen",
+  failedRequests: "Je aanvragen konden niet worden geladen",
+  failedRequest: "Deze aanvraag kon niet worden geladen",
+  failedPage: "Deze pagina kon niet worden geladen",
+  tryAgain: "Opnieuw proberen",
 };
 
 export const more: Record<string, Dictionary> = {

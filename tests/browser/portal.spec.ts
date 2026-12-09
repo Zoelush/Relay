@@ -146,7 +146,10 @@ test("another customer, signed in with a link from the site, cannot see or open 
   await expect(
     sam.getByRole("heading", { name: "Your requests" }),
   ).toBeVisible();
-  await expect(sam.getByText("You have no requests yet.")).toBeVisible();
+  // L2c: an empty list says what will appear there, and links to the live help center (decision 24).
+  const none = sam.getByRole("group", { name: "No requests yet" });
+  await expect(none).toContainText("Conversations and tickets shared with you will appear here.");
+  await expect(none.getByRole("link", { name: "Visit the help center" })).toBeVisible();
   await expect(sam.getByText("Jo's private request")).toHaveCount(0);
 
   // Typing the other request's address shows nothing of it.
