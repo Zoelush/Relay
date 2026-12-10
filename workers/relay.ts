@@ -119,6 +119,7 @@ import { notifyUninstalled } from "../server/canvas";
 import { hyperdriveConnection } from "../server/postgres";
 import { RealtimeClient, fanOutSignal, admitCustomer, liveCustomerCap } from "../server/realtime";
 import { messengerAsset, portalAsset } from "../server/assets";
+import { helpParent } from "../server/help";
 import { helpSite } from "../server/help-site";
 import { runBrandImport } from "../server/help-brand";
 import { stripePayments } from "../server/payments";
@@ -151,6 +152,11 @@ import { drainAll } from "../server/routing";
 import { CoalescedPublisher } from "../server/publication";
 
 /** Phase 17 L1b: sign-up's settings, or undefined while it's off (or can't be on safely). */
+/** Phase 17 L3b: Relay's own workspace and brand, when the deployment names it. */
+function helpOf(env: Env) {
+  const workspace = env.RELAY_HELP_WORKSPACE?.trim();
+  return workspace ? { workspace, brand: env.RELAY_HELP_BRAND?.trim() || "default" } : undefined;
+}
 function signupOf(env: Env) {
   if (env.RELAY_SIGNUP !== "on" || !env.RELAY_TURNSTILE_SITE_KEY || !env.RELAY_TURNSTILE_SECRET || !env.RELAY_APP_DOMAIN) return undefined;
   const cap = Number(env.RELAY_SIGNUP_DAILY_CAP);
@@ -189,6 +195,11 @@ interface Env extends Partial<StorageEnv> {
   /** Phase 17 L3a: the status Worker's origin, and the secret both share (a secret). */
   RELAY_STATUS_ORIGIN?: string;
   RELAY_STATUS_SECRET?: string;
+  /** Phase 17 L3b: Relay's own workspace (and its brand, "default" unless set), whose messenger Help opens. */
+  RELAY_HELP_WORKSPACE?: string;
+  RELAY_HELP_BRAND?: string;
+  /** Phase 17 L3b: hosts besides workspace addresses that may frame it (comma-separated exact origins). */
+  RELAY_HELP_PARENTS?: string;
   /** Phase 17 L1b: "on" opens self-serve sign-up, and only with Turnstile's keys (no bot check, no sign-up). */
   RELAY_SIGNUP?: string;
   RELAY_TURNSTILE_SITE_KEY?: string;
@@ -360,6 +371,8 @@ function environment(env: Env, ctx?: ExecutionContext): ApiEnvironment {
             staff: env.RELAY_SUPPORT_STAFF.split(",").map((s) => s.trim()).filter(Boolean),
           }
         : undefined,
+    // Phase 17 L3b: Relay's own workspace, for Help in the agent app.
+    help: helpOf(env),
     // Phase 17 O2: operations alerts' on-call address; the request counters are written after the response.
     ops: {
       oncall: env.RELAY_ONCALL_EMAIL,
@@ -629,6 +642,14 @@ const relayWorker = {
       env.R2_ACCOUNT_ID
         ? [`https://${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`]
         : [],
+      // Phase 17 L3b: the agent app at a workspace address frames Relay's own messenger for Help.
+      helpOf(env)
+        ? {
+            workspace: helpOf(env)!.workspace,
+            parent: (origin) =>
+              helpParent(origin, { appDomain: env.RELAY_APP_DOMAIN, origins: (env.RELAY_HELP_PARENTS ?? "").split(",").map((s) => s.trim()).filter(Boolean) }),
+          }
+        : undefined,
     );
   },
   async queue(batch: MessageBatch<WorkMessage>, env: Env) {
