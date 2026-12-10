@@ -250,7 +250,7 @@ test("a signed-in article asks an anonymous visitor to sign in without naming it
     customer.getByRole("heading", { name: "Your requests" }),
   ).toBeVisible();
   // The portal is a section of the help center: its link leads back.
-  await customer.getByRole("link", { name: "Help center" }).click();
+  await customer.getByRole("link", { name: "Help center", exact: true }).click();
   // The home page's heading is the hero's welcome line (docs/HELP_CENTER_DESIGN.md).
   await expect(customer.getByRole("heading", { level: 1 })).toHaveText(
     "Advice and answers from the Relay team",

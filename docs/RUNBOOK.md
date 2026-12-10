@@ -344,3 +344,38 @@ Off until turned on (`docs/LAUNCH_STEP2.md`).
     email domains, then lower the cap or turn sign-up off.
 - **To turn it off,** remove `RELAY_SIGNUP` from both Workers. Links already sent stop working.
   Workspaces already made are unaffected.
+
+## The status page (L3a)
+
+A Worker of its own on its own host (`docs/LAUNCH_STEP6.md`). Give it a host Relay doesn't serve, such
+as `status.<Relay's domain>`, so it stays up when Relay doesn't.
+
+- **To set it up:**
+  1. Set `RELAY_STATUS_HOST` and run `node scripts/worker-config.mjs`, which writes
+     `.wrangler/status-private.json`.
+  2. Deploy it with that config.
+  3. Make a secret of at least 32 random characters. Set it as `RELAY_STATUS_SECRET` on the status
+     Worker and on Relay's Worker (`wrangler secret put`).
+  4. Set `RELAY_STATUS_ORIGIN` (`https://<the status host>`) on Relay's Worker.
+
+  Without both the origin and the secret on Relay's Worker, nothing is pushed, and `/ops` says the
+  status page isn't set up.
+- **Each minute** the sweep pushes a snapshot after the operations check. `/ops` shows when the status
+  page last took one. If it's more than a few minutes ago while Relay is serving, check the
+  status host and the secret on both Workers. The pushes log `status push` with a fingerprint.
+- **During an incident:**
+  - post from `/ops` › Status page as soon as customers might notice, and update it at least every
+    30 minutes;
+  - say which parts are affected: your stated effect shows instead of the measured one until you
+    resolve the incident;
+  - write for customers, with no internal names or workspace ids, because everything posted is public.
+- **When Relay itself is down,** post from a machine with the secret:
+
+  ```
+  RELAY_STATUS_ORIGIN=https://status.example RELAY_STATUS_SECRET=… npm run status:post -- --title "…" --state investigating --affects messenger=outage --message "…"
+  ```
+
+  `--list` shows incident ids; `--incident <id> --state resolved --message "…"` updates one. Say in
+  the incident channel what you posted: the command keeps no audit copy.
+- **To rotate the secret,** set the new one on the status Worker first, then on Relay's. Pushes fail
+  for the minute between, and the page only says it can't see Relay's state after 3 minutes.

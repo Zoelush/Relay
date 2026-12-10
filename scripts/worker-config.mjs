@@ -117,6 +117,22 @@ await writeFile(
   JSON.stringify(config, null, 2) + "\n",
   { mode: 0o600 },
 );
+// Phase 17 L3a (decision 3): the status page, a Worker of its own on its own host, with nothing of
+// Relay's bound to it. Written only when its host is named; its secret is `wrangler secret put
+// RELAY_STATUS_SECRET` on both Workers, never here.
+if (process.env.RELAY_STATUS_HOST) {
+  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(process.env.RELAY_STATUS_HOST)) throw new Error("RELAY_STATUS_HOST format is invalid.");
+  const status = {
+    name: "relay-status",
+    main: resolve("workers/status.ts"),
+    compatibility_date: "2026-05-15",
+    workers_dev: false,
+    routes: [{ pattern: process.env.RELAY_STATUS_HOST, custom_domain: true }],
+    durable_objects: { bindings: [{ name: "STATUS", class_name: "StatusObject" }] },
+    migrations: [{ tag: "status-v1", new_sqlite_classes: ["StatusObject"] }],
+  };
+  await writeFile(".wrangler/status-private.json", JSON.stringify(status, null, 2) + "\n", { mode: 0o600 });
+}
 console.log(
   "Wrote ignored private Worker configuration. Both feature flags remain off. No resources were provisioned or deployed.",
 );

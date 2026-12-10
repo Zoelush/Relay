@@ -65,7 +65,8 @@ import { processBrandAsset } from "../server/brand-assets";
 import { resolveQuiet } from "../server/ai-resolutions";
 import { sampleForReview } from "../server/zoe-review";
 import { checkMonitors } from "../server/zoe-monitors";
-import { checkOperations, OPS_TENANT, rollupWorkspace } from "../server/ops";
+import { afterCheck, checkOperations, OPS_TENANT, rollupWorkspace } from "../server/ops";
+import { startLocalStatus } from "./local-status";
 import { pruneSignups, SIGNUP_LIMITS, SIGNUPS, standInHumanCheck } from "../server/signup";
 import { runConnectorTest } from "../server/connectors";
 import { runProviderTest } from "../server/ai-providers";
@@ -234,6 +235,11 @@ export async function startLocalRelay(
      * rules' minimum volume, and how often rollups and the check run (a minute unless a test asks).
      */
     ops?: { oncall?: string; minimumVolume?: number; everyMs?: number };
+    /**
+     * Phase 17 L3a: the status page. A port starts a local status server for this relay; a status
+     * server a test started (`startLocalStatus`) is used as it is, so it outlives the relay.
+     */
+    status?: { port: number; staleAfterMs?: number } | { origin: string; secret: string };
     /** Phase 17 L1b: self-serve sign-up (on locally unless `false`), and its daily cap (tests lower it). */
     signup?: false | { enabled?: boolean; dailyCap?: number };
     /** Messenger drafts (messenger settings M1), likewise on locally unless turned off. */
@@ -307,6 +313,9 @@ export async function startLocalRelay(
     clients = new Set<RealtimeClient>(),
     sockets = new Map<import("ws").WebSocket, RealtimeClient>();
   const secret = () => crypto.randomUUID() + crypto.randomUUID();
+  // Phase 17 L3a: a status server of this relay's own (closed with it), or one a test started.
+  const ownStatus = options.status && "port" in options.status ? await startLocalStatus({ port: options.status.port, secret: secret(), staleAfterMs: options.status.staleAfterMs }) : null;
+  const statusServer = ownStatus ?? (options.status && "origin" in options.status ? options.status : null);
   let keys = { session: secret(), identity: secret(), bridge: secret(), connector: secret() };
   if (options.directory) {
     await mkdir(options.directory, { recursive: true });
@@ -408,7 +417,14 @@ export async function startLocalRelay(
     // Phase 16 C4a: single sign-on reaches only the local stand-in provider.
     sso: { policy: { allowHosts: options.idpPort ? [`127.0.0.1:${options.idpPort}`] : [] } },
     // Phase 17 O2: operations alerts go to the stand-in email's on-call address.
-    ops: { oncall: options.ops?.oncall ?? "oncall@relay-staff.test", minimumVolume: options.ops?.minimumVolume, flushEveryMs: options.ops?.everyMs, signupCap: signupOn ? (signupCap ?? SIGNUP_LIMITS.dailyCap) : undefined },
+    ops: {
+      oncall: options.ops?.oncall ?? "oncall@relay-staff.test",
+      minimumVolume: options.ops?.minimumVolume,
+      flushEveryMs: options.ops?.everyMs,
+      signupCap: signupOn ? (signupCap ?? SIGNUP_LIMITS.dailyCap) : undefined,
+      // Phase 17 L3a: the status page this relay pushes to, when there is one.
+      status: statusServer ? { origin: statusServer.origin, secret: statusServer.secret } : undefined,
+    },
     // Phase 17 L1b: self-serve sign-up at relay.localhost/signup, on locally unless a test turns it off; the bot check is the stand-in.
     signup: { enabled: signupOn, humanCheck: standInHumanCheck, appDomain, dailyCap: signupCap },
     // Phase 16 C7b: Relay support signs in with the same stand-in provider (its staff list: Rae).
@@ -1489,7 +1505,8 @@ export async function startLocalRelay(
         );
       }
       // Operations (phase 17 O2): the once-a-minute check; its alert emails run with the next jobs.
-      await checkOperations(db.connect, env.ops, { everyMs: options.ops?.everyMs ?? 60_000 });
+      // Phase 17 L3a: then the status page's snapshot.
+      if ((await checkOperations(db.connect, env.ops, { everyMs: options.ops?.everyMs ?? 60_000 })).checked) await afterCheck(db.connect, env.ops);
     })()
       .catch(() => {
         console.error("Local recovery failed; persisted work will retry.");
@@ -1951,6 +1968,8 @@ export async function startLocalRelay(
     agent,
     apiOrigin,
     hostOrigin,
+    /** Phase 17 L3a: the status page's origin, when this relay has one. */
+    statusOrigin: statusServer?.origin ?? null,
     /** Phase 17 L1a: the domain workspace addresses live under locally (`<address>.relay.localhost:<port>`). */
     appDomain,
     /** Email out's stand-ins (phase 12 E3): the outbox and DNS, and SNS's signing. */
@@ -1988,6 +2007,7 @@ export async function startLocalRelay(
       ]);
       await idp?.close();
       await intercomStandIn?.close();
+      await ownStatus?.close();
       while (requests.size || background.size)
         await Promise.allSettled([...requests, ...background]);
       await db.close();
@@ -2034,6 +2054,8 @@ if (
     hostPort: Number(process.env.RELAY_LOCAL_HOST_PORT ?? 8789),
     // Phase 16 C4a: the stand-in identity provider, one port above the host (8790 by default).
     idpPort: Number(process.env.RELAY_LOCAL_HOST_PORT ?? 8789) + 1,
+    // Phase 17 L3a: the status page, two ports above the host (8791 by default).
+    status: { port: Number(process.env.RELAY_LOCAL_HOST_PORT ?? 8789) + 2 },
     // Reranking stays offline: Workers AI isn't reachable from here.
     ai: key ? { model: claudeAnswerModel(key), classify: claudeClassifier(key) } : undefined,
   });
@@ -2042,7 +2064,8 @@ if (
       app.hostOrigin +
       " (loopback only; persisted in " +
       (process.env.RELAY_LOCAL_DIRECTORY ?? "work/local-relay") +
-      ").",
+      ")." +
+      (app.statusOrigin ? " Status page: " + app.statusOrigin + "." : ""),
   );
   console.log(
     key

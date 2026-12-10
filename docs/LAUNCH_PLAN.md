@@ -208,6 +208,33 @@ Taken as defaults for L2c, not asked:
 - **The help center's failure** is its own page, answered 503 in the visitor's language, with a link
   that loads the page again. The error is logged by fingerprint only.
 
+## L3 decisions (asked, 9 December 2026, after surveying `/ops`, the objectives and support access)
+
+The survey found that:
+- the sweep already runs `checkOperations` once a minute, and the five objectives in
+  `server/ops-rules.ts` are what a status page reports;
+- `/ops` is a server-rendered page for staff with no way to post anything public;
+- support access (C7b) exists, but there's no Help item in the app and no notion of "Relay's own
+  workspace".
+
+25. **L3 is two PRs:**
+    - **L3a:** the status Worker and its incidents;
+    - **L3b:** Relay supporting Relay.
+
+    Each is merged before the next.
+26. **Each part of Relay is shown in words, with 90 days of bars.** A part is the messenger, the inbox,
+    live updates or Zoe. Its state is operational, degraded or outage, worked out from its objectives'
+    burn rate. Each day's bar says whether the part met its objectives. The page shows no raw figures
+    and no workspace ids.
+27. **The state changes by itself, and staff can override it.** The objectives set each part's state
+    on their own. An incident staff post sets the words, and its stated effect on a part wins until
+    it's resolved.
+28. **An Atom feed** of incidents and their updates is the only way to follow them. The status Worker
+    keeps no subscriber, and so no personal data.
+29. **Incidents live on the status Worker.** `/ops` posts them there, signed. `npm run status:post`
+    posts the same way when Relay itself is down. Relay's operations tenant keeps an audit copy of
+    what `/ops` posted.
+
 ## Progress
 
 - **L1a**: done locally (`docs/LAUNCH_STEP1.md`, migration 0124). Workspace addresses are resolved by
@@ -218,8 +245,11 @@ Taken as defaults for L2c, not asked:
   `RELAY_SIGNUP=on`, with Turnstile and the rate limits) emails a link to the new address, where the
   owner chooses a password and lands signed in on the trial. The first run asks for the name and
   website, then "Get set up" ticks its five steps from records, for those who can act.
-- **L2**: done locally (decisions 14 to 24, as L2a, L2b and L2c). L1b merged first (#147).
+- **L2**: merged (decisions 14 to 24, as L2a, L2b and L2c). L1b merged first (#147).
   - **L2a**: merged (#148; `docs/LAUNCH_STEP3.md`, no migration): the shared empty state (`agent/empty.tsx`), the sweep (`tests/browser/empty-states.spec.ts`) and the app's eight areas.
   - **L2b**: merged (#150; `docs/LAUNCH_STEP4.md`, no migration, decisions 19 to 21): every Settings page's load through `Frame`, its lists' empty states, and all 58 pages in the sweep.
-  - **L2c**: done locally (`docs/LAUNCH_STEP5.md`, no migration, decisions 22 to 24). The messenger, the portal and the help center have the three states (`messenger/empty.tsx`). Help hides until the help center is live. The help center's failures get its own 503 page, and the sweep covers customers.
-- **L3**, **L4**: not started.
+  - **L2c**: merged (#151; `docs/LAUNCH_STEP5.md`, no migration, decisions 22 to 24). The messenger, the portal and the help center have the three states (`messenger/empty.tsx`). Help hides until the help center is live. The help center's failures get its own 503 page, and the sweep covers customers.
+- **L3**: in progress (decisions 25 to 29, as L3a and L3b).
+  - **L3a**: done locally (`docs/LAUNCH_STEP6.md`, no migration). The status Worker (`workers/status.ts`) is pushed a snapshot each minute and keeps the incidents `/ops` and `npm run status:post` post.
+  - **L3b** (Relay supporting Relay): not started.
+- **L4**: not started.

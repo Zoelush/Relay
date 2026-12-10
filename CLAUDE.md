@@ -182,6 +182,13 @@ complete). The messenger's Help is only `boot.capabilities.help`, which needs a 
 or card without it. A refusal (a 4xx that isn't 408 or 429) is said plainly, with no "Try again". A help center request
 that fails runs through `unavailableOnFailure` in `helpSite`, giving `unavailablePage` (503, the visitor's language,
 fingerprint only in the log). A new customer-facing screen joins the customers' tests in the sweep.
+The status page (L3a, `docs/LAUNCH_STEP6.md`) is its own Worker (`workers/status.ts`, logic in `server/status-site.ts`),
+which imports only `lib/status.ts` and never Relay's database. Relay tells it things only by signed writes
+(`lib/status.ts`'s `signStatus`, `RELAY_STATUS_SECRET`): the sweep's snapshot after the minute's check
+(`afterCheck`), and incidents from `/ops` or `npm run status:post` (`server/status-client.ts`, which imports nothing of
+Relay's). A snapshot carries states and verdicts only, never a figure or a workspace id. A part's state is decided
+only by `partStates` (`server/status.ts`) from the objectives; a new part goes in `PARTS` with its objectives. What
+`/ops` posts is copied to the operations tenant's audit log (`ops.status_posted`).
 
 ## Build plan
 

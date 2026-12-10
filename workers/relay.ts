@@ -11,7 +11,7 @@ import { processBrandAsset } from "../server/brand-assets";
 import { resolveQuiet } from "../server/ai-resolutions";
 import { sampleForReview } from "../server/zoe-review";
 import { checkMonitors } from "../server/zoe-monitors";
-import { checkOperations, OPS_TENANT, rollupWorkspace } from "../server/ops";
+import { afterCheck, checkOperations, OPS_TENANT, rollupWorkspace } from "../server/ops";
 import { runConnectorTest } from "../server/connectors";
 import { expireApprovals } from "../server/procedures";
 import { resumeDueWorkflows, resumeWorkflow, startWorkflows } from "../server/workflow-engine";
@@ -186,6 +186,9 @@ interface Env extends Partial<StorageEnv> {
   BRIDGE_SECRET: string;
   /** Phase 17 O2: where operations alerts are emailed (Relay's on-call address). */
   RELAY_ONCALL_EMAIL?: string;
+  /** Phase 17 L3a: the status Worker's origin, and the secret both share (a secret). */
+  RELAY_STATUS_ORIGIN?: string;
+  RELAY_STATUS_SECRET?: string;
   /** Phase 17 L1b: "on" opens self-serve sign-up, and only with Turnstile's keys (no bot check, no sign-up). */
   RELAY_SIGNUP?: string;
   RELAY_TURNSTILE_SITE_KEY?: string;
@@ -358,7 +361,12 @@ function environment(env: Env, ctx?: ExecutionContext): ApiEnvironment {
           }
         : undefined,
     // Phase 17 O2: operations alerts' on-call address; the request counters are written after the response.
-    ops: { oncall: env.RELAY_ONCALL_EMAIL, signupCap: signupOf(env)?.dailyCap },
+    ops: {
+      oncall: env.RELAY_ONCALL_EMAIL,
+      signupCap: signupOf(env)?.dailyCap,
+      // Phase 17 L3a: the status page, only with both its origin and a long enough secret.
+      status: env.RELAY_STATUS_ORIGIN && (env.RELAY_STATUS_SECRET?.length ?? 0) >= 32 ? { origin: env.RELAY_STATUS_ORIGIN, secret: env.RELAY_STATUS_SECRET! } : undefined,
+    },
     // Phase 17 L1b: self-serve sign-up, only when turned on with Turnstile's keys and Relay's domain.
     signup: signupOf(env),
     waitUntil: ctx ? (work) => ctx.waitUntil(work) : undefined,
@@ -832,10 +840,13 @@ const relayWorker = {
           // Operations (phase 17 O2): this workspace's last minutes from its records, then the
           // once-a-minute check (whichever sweep claims it) and the alert emails it queued.
           await rollupWorkspace(runtime.connect, work.workspace);
-          if ((await checkOperations(runtime.connect, runtime.ops)).checked)
+          if ((await checkOperations(runtime.connect, runtime.ops)).checked) {
             await dispatchJobs(runtime.connect, OPS_TENANT, async (m) => {
               await sendWork(env, m);
             });
+            // Phase 17 L3a: the status page's snapshot, once a minute with the check.
+            await afterCheck(runtime.connect, runtime.ops);
+          }
           // Data requests (phase 16 C5a): exports past their seven days.
           await expireDataExports(runtime.connect, work.workspace, runtime.attachments);
           // Retention (phase 16 C6a): a run at most hourly where a policy is set.

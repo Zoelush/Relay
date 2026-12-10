@@ -1,8 +1,11 @@
 import { assert, DomainError, tenant, type Connect, type Sql } from "./db";
 import { recordAudit } from "./audit";
 import { discover, exchangeCode, oidcLogin } from "./sso";
-import { ensureOpsTenant, OPS_TENANT, readOperations } from "./ops";
-import { operationsPage, signInPage, notFoundPage, pageCsp } from "./ops-page";
+import { ensureOpsTenant, OPS_TENANT, readOperations, type OpsEnvironment } from "./ops";
+import { operationsPage, signInPage, notFoundPage, pageCsp, type StatusView } from "./ops-page";
+import { lastPushed } from "./status";
+import { postIncident, readIncidents, StatusRefused } from "./status-client";
+import { INCIDENT_STATES, PART_IDS, postProblem, type Impact, type IncidentPost, type IncidentState } from "../lib/status";
 import type { SupportEnvironment } from "./support";
 
 /**
@@ -186,8 +189,32 @@ const sameSite = (req: Request, url: URL) => {
   return !origin || origin === url.origin;
 };
 
-/** `/ops`, `/ops/signin`, `/ops/callback`, `/ops/signout`. Never JSON, never a principal. */
-export async function handleOps(req: Request, env: { connect: Connect; support?: SupportEnvironment }): Promise<Response> {
+const newKey = () => `ops_${random(32)}`;
+/** Phase 17 L3a: the status page as `/ops` shows it, read from the status Worker itself. */
+async function statusView(connect: Connect, env: OpsEnvironment | undefined, extra: Partial<StatusView> = {}): Promise<StatusView> {
+  const status = env?.status;
+  if (!status) return { configured: false, incidents: null, lastPushed: null, origin: null, notice: null, error: null, key: newKey, ...extra };
+  const incidents = await readIncidents(status).catch(() => null);
+  return { configured: true, incidents, lastPushed: await inOps(connect, lastPushed), origin: status.origin, notice: null, error: null, key: newKey, ...extra };
+}
+/** A form from /ops as the post the status Worker takes. */
+function formPost(form: URLSearchParams, incident: string | undefined): IncidentPost {
+  const impact: Impact = {};
+  for (const part of PART_IDS) {
+    const v = form.get(`impact_${part}`);
+    if (v === "degraded" || v === "outage") impact[part] = v;
+  }
+  return {
+    key: form.get("key") ?? "",
+    ...(incident ? { incident } : { title: (form.get("title") ?? "").trim() }),
+    state: (INCIDENT_STATES.includes(form.get("state") as IncidentState) ? form.get("state") : "") as IncidentState,
+    message: (form.get("message") ?? "").trim(),
+    impact,
+  };
+}
+
+/** `/ops`, `/ops/signin`, `/ops/callback`, `/ops/signout`, and posting to the status page. Never JSON, never a principal. */
+export async function handleOps(req: Request, env: { connect: Connect; support?: SupportEnvironment; ops?: OpsEnvironment }): Promise<Response> {
   const url = new URL(req.url);
   const secure = url.protocol === "https:" ? "; Secure" : "";
   const client: Client = { origin: url.origin, ip: req.headers.get("cf-connecting-ip"), userAgent: req.headers.get("user-agent") };
@@ -222,7 +249,50 @@ export async function handleOps(req: Request, env: { connect: Connect; support?:
         await asStaff(db, session.email);
         await recordAudit(db, OPS_TENANT, "ops.viewed", { type: "operations", id: session.id }, { email: session.email });
       });
-      return html(operationsPage(await readOperations(env.connect), session.email));
+      const notice = url.searchParams.get("status") === "posted" ? "Posted to the status page." : null;
+      return html(operationsPage(await readOperations(env.connect), session.email, await statusView(env.connect, env.ops, { notice })));
+    }
+    // Phase 17 L3a: an incident, or an update to one, posted to the status page by staff.
+    const posting = /^POST \/ops\/status\/incidents(?:\/(inc_[A-Za-z0-9]{12,40}))?$/.exec(route);
+    if (posting) {
+      if (!sameSite(req, url)) return html(notFoundPage(), 403);
+      const session = await resolveOps(env.connect, cookieOf(req, OPS_SESSION_COOKIE));
+      if (!session) return redirect("/ops?error=OPS_EXPIRED");
+      const post = formPost(new URLSearchParams(await req.text()), posting[1]);
+      const again = async (error: string, status: number) =>
+        html(
+          operationsPage(
+            await readOperations(env.connect),
+            session.email,
+            await statusView(env.connect, env.ops, { error, draft: { incident: post.incident, title: post.title ?? "", message: post.message, state: post.state || "investigating", impact: post.impact ?? {} } }),
+          ),
+          status,
+        );
+      if (!env.ops?.status) return again("The status page isn't set up for this deployment.", 503);
+      const problem = postProblem(post);
+      if (problem) return again(problem, 400);
+      try {
+        const { incident } = await postIncident(env.ops.status, post);
+        // The audit copy (decision 29): what was posted, by whom, in the operations tenant's log.
+        await inOps(env.connect, async (db) => {
+          await asStaff(db, session.email);
+          await recordAudit(db, OPS_TENANT, "ops.status_posted", { type: "status_incident", id: incident.id, name: incident.title }, {
+            email: session.email,
+            state: post.state,
+            message: post.message,
+            impact: post.impact,
+            ...(post.incident ? {} : { title: post.title }),
+          });
+        });
+      } catch (e) {
+        return again(
+          e instanceof StatusRefused && e.status < 500
+            ? `The status page didn't take it: ${e.message}`
+            : "The status page couldn't be reached, so nothing was posted. Try again, or use npm run status:post.",
+          502,
+        );
+      }
+      return new Response(null, { status: 303, headers: { location: "/ops?status=posted#status", "cache-control": "no-store" } });
     }
     if (route === "GET /ops/signin") {
       if (!sameSite(req, url)) return back("OPS_EXPIRED");
