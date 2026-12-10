@@ -195,6 +195,8 @@ export const ROUTE_POLICY: Record<string, RoutePolicy> = {
   "POST links": { needs: "security.manage" },
   "POST link-verdict": { needs: "teammate" },
   "POST support-access": { needs: "security.manage" },
+  // Phase 17 L3b: Help, for every teammate (it signs them in to Relay's own messenger).
+  "POST help": { needs: "teammate" },
   "POST seats": { needs: "billing.manage" },
   "POST usage": { needs: "billing.manage" },
   "POST ai-providers": { needs: "workspace.manage" },

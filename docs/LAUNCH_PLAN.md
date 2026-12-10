@@ -235,6 +235,25 @@ The survey found that:
     posts the same way when Relay itself is down. Relay's operations tenant keeps an audit copy of
     what `/ops` posted.
 
+### L3b (asked, 10 December 2026, after surveying the messenger's sign-in and support access)
+
+The survey found that:
+- the messenger signs a customer in with an HS256 JWT made with a workspace's identity key, which
+  the deployment holds wrapped under its identity master;
+- the account menu has no Help item;
+- support access is granted only in Settings › Support access.
+
+30. **Relay's own workspace is a workspace in the same deployment,** named by `RELAY_HELP_WORKSPACE`.
+    The API signs the teammate's JWT with that workspace's own identity key, read in its own tenant in
+    a separate transaction. There's no new secret.
+31. **Help opens the messenger as a panel in the agent app,** from the account menu. There's no
+    launcher bubble over the inbox.
+32. **Every signed-in teammate sees Help.** Their role and workspace id go to Relay's team as
+    attributes, never conversation data.
+33. **Granting support access is offered in the Help panel,** under the messenger, to teammates who
+    may manage security. It shows whether Relay support can see the workspace and grants 1, 7 or 14
+    days, or revokes, with the same checks and audit as Settings.
+
 ## Progress
 
 - **L1a**: done locally (`docs/LAUNCH_STEP1.md`, migration 0124). Workspace addresses are resolved by
@@ -249,7 +268,7 @@ The survey found that:
   - **L2a**: merged (#148; `docs/LAUNCH_STEP3.md`, no migration): the shared empty state (`agent/empty.tsx`), the sweep (`tests/browser/empty-states.spec.ts`) and the app's eight areas.
   - **L2b**: merged (#150; `docs/LAUNCH_STEP4.md`, no migration, decisions 19 to 21): every Settings page's load through `Frame`, its lists' empty states, and all 58 pages in the sweep.
   - **L2c**: merged (#151; `docs/LAUNCH_STEP5.md`, no migration, decisions 22 to 24). The messenger, the portal and the help center have the three states (`messenger/empty.tsx`). Help hides until the help center is live. The help center's failures get its own 503 page, and the sweep covers customers.
-- **L3**: in progress (decisions 25 to 29, as L3a and L3b).
-  - **L3a**: done locally (`docs/LAUNCH_STEP6.md`, no migration). The status Worker (`workers/status.ts`) is pushed a snapshot each minute and keeps the incidents `/ops` and `npm run status:post` post.
-  - **L3b** (Relay supporting Relay): not started.
+- **L3**: done locally (decisions 25 to 33, as L3a and L3b).
+  - **L3a**: merged (#152; `docs/LAUNCH_STEP6.md`, no migration). The status Worker (`workers/status.ts`) is pushed a snapshot each minute and keeps the incidents `/ops` and `npm run status:post` post.
+  - **L3b**: done locally (`docs/LAUNCH_STEP7.md`, no migration, decisions 30 to 33). Help in the account menu opens Relay's own messenger (`RELAY_HELP_WORKSPACE`), signed in by the API as the teammate with their workspace id and role, and offers support access beside it.
 - **L4**: not started.

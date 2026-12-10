@@ -252,6 +252,7 @@ const routes = {
     "links",
     "link-verdict",
     "support-access",
+    "help",
     "seats",
     "usage",
     "ai-providers",
