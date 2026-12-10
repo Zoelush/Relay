@@ -538,7 +538,8 @@ every start. When a change alters a screen they show, re-record its scenes with 
 - Settings (`agent/settings.tsx`, `server/settings.ts`; `docs/SETTINGS_PLAN.md`) is one area behind
   `settings_v1`, with pages at `#settings/<page>`. A new configurable feature gets a page there (or a
   link card, if it's managed where the work happens), listed by `settingsOverview` with the
-  permission it needs. The plan (S1–S3b) is complete. A brand's messenger settings live in
+  permission it needs. The plan (S1–S3b) is complete. Its Inbox group follows Intercom's six pages (Team inboxes,
+  Assignments, Macros, Customizations, Tickets, SLAs; `docs/SETTINGS_PLAN.md`), and a page's tabs use `.pg-messenger-tabs`. A brand's messenger settings live in
   `brands.settings` and are edited through `server/channel-settings.ts`, which keeps keys it doesn't
   own; allowed websites must be exact origins (`websiteOrigin`). Roles change only within the acting manager's own permissions, never their own, and always
   leaving an owner (`server/people-settings.ts`). Page
