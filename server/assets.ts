@@ -15,6 +15,8 @@ export async function messengerAsset(
     return load(request);
   const w = url.searchParams.get("workspace") ?? "",
     id = url.searchParams.get("brand") ?? "";
+  // Phase 17 L4a: a missing or malformed workspace or brand is no messenger, never a thrown error.
+  if (![w, id].every((x) => /^[A-Za-z0-9_-]{1,100}$/.test(x))) return new Response("Messenger unavailable", { status: 404 });
   const b = await tenant(
     connect,
     w,
