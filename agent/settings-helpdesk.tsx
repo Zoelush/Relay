@@ -3,6 +3,7 @@ import { UsersRound, Timer } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { METHOD_HELP } from "./workload";
+import { AssignmentsGeneral, type AssignmentSettings } from "./settings-assignments";
 import { FilterEditor } from "./views";
 import {
   Card,
@@ -187,15 +188,22 @@ export function AssignmentsPage({
 }) {
   const [teams, setTeams] = useState<Team[] | null>(null);
   const [teammates, setTeammates] = useState<TeammateLimits[]>([]);
-  const [tab, setTab] = useState<"workload" | "teammates">("workload");
+  const [tab, setTab] = useState<"general" | "workload" | "teammates" | null>(null);
+  // Assignments › General (docs/SETTINGS_STEP6.md), while the workspace has it.
+  const [general, setGeneral] = useState<AssignmentSettings | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const load = useCallback(
     () =>
-      api<{ teams: Team[]; teammates?: TeammateLimits[] }>("teams")
-        .then((r) => {
+      Promise.all([
+        api<{ teams: Team[]; teammates?: TeammateLimits[] }>("teams"),
+        api<{ enabled: boolean; settings: AssignmentSettings }>("assignment-settings"),
+      ])
+        .then(([r, a]) => {
           setTeams(r.teams);
           setTeammates(r.teammates ?? []);
+          setGeneral(a.enabled ? a.settings : null);
+          setTab((t) => t ?? (a.enabled ? "general" : "workload"));
         })
         .catch((e) => setError(message(e, "Assignments could not be loaded."))),
     [],
@@ -204,6 +212,7 @@ export function AssignmentsPage({
     void load();
   }, [load]);
   const TABS = [
+    ...(general ? ([["general", "General"]] as const) : []),
     ["workload", "Workload management"],
     ["teammates", "Teammate assignment"],
   ] as const;
@@ -246,7 +255,17 @@ export function AssignmentsPage({
         </p>
       )}
       <div role="tabpanel" id="assignments-panel" aria-labelledby={`assignments-tab-${tab}`} className="pg-settings-tabpanel">
-        {tab === "workload" ? (
+        {tab === "general" && general ? (
+          <AssignmentsGeneral
+            settings={general}
+            teams={teams ?? []}
+            teammates={teammates}
+            onSaved={(s) => {
+              setGeneral(s);
+              setNotice("Saved the assignment settings.");
+            }}
+          />
+        ) : tab === "workload" ? (
           <Card
             title="Team workload"
             description="How each team inbox shares out new conversations, how many each teammate may hold, and what happens when someone is away. Change them on the team, in Team inboxes."

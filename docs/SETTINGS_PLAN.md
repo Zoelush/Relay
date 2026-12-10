@@ -81,6 +81,8 @@ The Helpdesk group is gone:
 Tabs on a Settings page use the messenger's underlined tab bar (`.pg-messenger-tabs`).
 
 Next steps, each its own change:
-- Assignments › **General** (default assignee, assigning to whoever replies, showing who else is viewing). These need new settings and server rules, so they ship behind a flag.
+- Assignments › **General** (default assignee, assigning to whoever replies, showing who else is viewing): done in
+  `docs/SETTINGS_STEP6.md`, behind `assignments_general_v1` (migration 0126). Away mode (away reasons, automatic away,
+  reassigning on unsnooze) is the next part of General, if wanted.
 - Customizations › **Composer** (team mentions, recipient check, emoji picker, blocking pasted text).
 - Macro folders and usage, if wanted.

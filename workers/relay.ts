@@ -15,6 +15,7 @@ import { afterCheck, checkOperations, OPS_TENANT, rollupWorkspace } from "../ser
 import { runConnectorTest } from "../server/connectors";
 import { expireApprovals } from "../server/procedures";
 import { resumeDueWorkflows, resumeWorkflow, startWorkflows } from "../server/workflow-engine";
+import { runDefaultAssignment } from "../server/assignment-settings";
 import { checkTimedWorkflows, runTimedWorkflows } from "../server/workflow-triggers";
 import { releaseDeferred, runDelivery } from "../server/channels";
 import { acceptEmail, receiveEmailJob, type EmailEnvironment } from "../server/email-in";
@@ -675,6 +676,8 @@ const relayWorker = {
       "invoice.charge": (job) => runInvoiceCharge(runtime.connect, runtime.billing ?? {}, job),
       "workflow.start": (job) => startWorkflows(runtime.connect, job, { connectors: runtime.connectors }),
       "workflow.resume": (job) => resumeWorkflow(runtime.connect, job, { connectors: runtime.connectors }),
+      // Settings › Assignments › General: the default assignee, once nothing else takes a conversation.
+      "assignment.default": (job) => runDefaultAssignment(runtime.connect, job),
       // W4: schedules, unanswered customers and SLAs about to breach.
       "workflow.timed": (job) => runTimedWorkflows(runtime.connect, job),
       // Phase 12: a reply delivered on its conversation's channel (E3: email through SES).

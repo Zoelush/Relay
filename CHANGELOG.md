@@ -9,6 +9,19 @@
   tooltip and for screen readers), and the "Visible to the customer" hint shortens before any button
   moves. A wider conversation shows the full labels as before.
 
+## Unreleased: Assignments › General
+
+- **Settings › Inbox › Assignments** opens on a new **General** tab (behind `assignments_general_v1`,
+  off by default; on in the local relay). Details: `docs/SETTINGS_STEP6.md`.
+- **Default assignee:** a new conversation that nothing else takes goes to a chosen team inbox (whose
+  routing assigns it) or teammate. Workflows go first, and so does Zoe. If she hands over without a
+  team of her own, the conversation goes to the default.
+- **Self-assign by replying:** when it's on, replying to a conversation nobody is assigned makes it
+  yours, and its team inbox stays. Notes never assign.
+- **Teammate presence:** turn off showing who else is viewing or replying.
+- **Data:** migration 0126 adds `assignment_settings`, which is audited, copied to a test workspace
+  and covered by erasure. It comes with its rollback.
+
 ## Unreleased: Settings › Inbox, laid out like Intercom's
 
 - **Settings › Inbox** now holds six pages, in Intercom's order: Team inboxes, Assignments,

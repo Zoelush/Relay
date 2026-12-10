@@ -483,6 +483,33 @@ async function teammateInvolved(db: Sql, w: string, c: Conversation) {
 }
 
 /**
+ * Whether Zoe is answering this conversation, or will (Assignments › General's default assignee
+ * stays out of her way): the conditions `queueAiReply` queues on, for its latest customer message,
+ * or an answer already queued.
+ */
+export async function zoeTakes(db: Sql, w: string, c: Conversation) {
+  const queued = (
+    await db.query(
+      "SELECT 1 FROM jobs WHERE workspace_id=$1 AND kind='ai.reply' AND state IN ('queued','running') AND payload->>'conversationId'=$2 LIMIT 1",
+      [w, c.id],
+    )
+  ).rows.length;
+  if (queued) return true;
+  if (c.visibility === "internal" || c.filed_away_at) return false;
+  if (!(await aiEnabled(db, w))) return false;
+  const agent = await agentOf(db, w);
+  if (!agent.enabled || (await teammateInvolved(db, w, c))) return false;
+  if (c.ai_state === "escalated" || c.ai_state === "needs_input") return false;
+  const last = (
+    await db.query<{ id: string }>(
+      "SELECT id FROM conversation_parts WHERE workspace_id=$1 AND conversation_id=$2 AND kind='customer_message' ORDER BY seq DESC LIMIT 1",
+      [w, c.id],
+    )
+  ).rows[0];
+  return !!last && (await channelLetsZoe(db, w, c, last.id));
+}
+
+/**
  * Queues an answer to a customer's message, in the transaction that wrote it, when the agent is
  * on and no teammate has taken the conversation on.
  */
@@ -1896,6 +1923,11 @@ async function handOver(
         [w, c.id, team],
       );
       c.team_id = team;
+    }
+    // Assignments › General: with no team of her own, the workspace's default assignee takes it.
+    if (!team && !c.team_id && !c.assigned) {
+      const { applyDefaultAssignee } = await import("./assignment-settings");
+      await applyDefaultAssignee(db, w, c, undefined, false);
     }
     await db.query(
       "UPDATE conversations SET ai_state=$3 WHERE workspace_id=$1 AND id=$2",

@@ -2,6 +2,8 @@ import { test, expect, type Page } from "@playwright/test";
 import { startLocalRelay } from "../../scripts/local-relay";
 import { tenant } from "../../server/db";
 import { settingsMenu } from "./settings-menu";
+import { getIdentity } from "../../server/people";
+import { command } from "../../server/conversations";
 
 /** Settings › Helpdesk (S2a; docs/SETTINGS_STEP2.md). */
 let relay: Awaited<ReturnType<typeof startLocalRelay>>;
@@ -51,9 +53,34 @@ test("teams and limits, office hours and who uses them, SLAs created, ordered an
       team.id,
     ]),
   ).toEqual([{ teammate_id: "grace" }]);
-  // Assignments: the team's workload shows on its first tab; a teammate's own limit on the second.
+  // Assignments › General (docs/SETTINGS_STEP6.md): new conversations go to Escalations by default,
+  // and a reply makes a conversation yours.
   await (await settingsMenu(page)).getByRole("button", { name: "Assignments" }).click();
   await expect(page.locator("#settings-title")).toHaveText("Assignments");
+  await expect(page.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
+  const general = page.getByRole("form", { name: "General assignment settings" });
+  await general.getByLabel("Assign new conversations to").selectOption({ label: "Escalations" });
+  await general.getByLabel("Assign it to me").check();
+  await general.getByRole("button", { name: "Save" }).click();
+  await expect(notice(page)).toContainText("Saved the assignment settings.");
+  expect(await sql("SELECT default_team_id,assign_on_reply,show_presence FROM assignment_settings")).toEqual([
+    { default_team_id: team.id, assign_on_reply: true, show_presence: true },
+  ]);
+  // With Zoe off, a customer's new conversation lands in Escalations.
+  await sql("UPDATE workspace_features SET enabled=false WHERE name='ai_agent_v1'");
+  const started = await tenant(relay.db.connect, "demo", async (db) => {
+    const identity = await getIdentity(db, "demo", "anonymous", "default-assignee-customer");
+    return (await command(db, "demo", { type: "contact", identityId: identity.identityId, brandId: "default" }, crypto.randomUUID(), {
+      action: "start",
+      text: "Where is my order?",
+    })) as { conversationId: string };
+  });
+  await expect
+    .poll(async () => (await sql("SELECT team_id FROM conversations WHERE id=$1", [started.conversationId]))[0].team_id, { timeout: 15000 })
+    .toBe(team.id);
+  await sql("UPDATE workspace_features SET enabled=true WHERE name='ai_agent_v1'");
+  // The team's workload shows on the next tab; a teammate's own limit on the one after.
+  await page.getByRole("tab", { name: "Workload management" }).click();
   await expect(page.getByRole("table", { name: "Team workload" })).toContainText(/Escalations\s*Balanced\s*5/);
   await page.getByRole("tab", { name: "Teammate assignment" }).click();
   await page.getByLabel("Grace: conversation limit").fill("2");
@@ -171,4 +198,14 @@ test("a calendar with an impossible time isn't published, and a team changed els
   expect(
     await sql("SELECT 1 FROM teams WHERE name='Billing and refunds'"),
   ).toEqual([]);
+
+  // A default assignee that went while the page was open isn't saved, and the page says why.
+  await sql("INSERT INTO teams(workspace_id,id,name) VALUES('demo','gone-soon','Gone soon')");
+  await open(page, "assignments");
+  const general = page.getByRole("form", { name: "General assignment settings" });
+  await general.getByLabel("Assign new conversations to").selectOption({ label: "Gone soon" });
+  await sql("DELETE FROM teams WHERE id='gone-soon'");
+  await general.getByRole("button", { name: "Save" }).click();
+  await expect(general.getByRole("alert")).toContainText("That team inbox is no longer here.");
+  expect(await sql("SELECT 1 FROM assignment_settings WHERE default_team_id='gone-soon'")).toEqual([]);
 });
