@@ -82,6 +82,7 @@ import {
   saveTeammateLimits,
   setPresence,
 } from "./routing";
+import { assignmentSettings, readAssignmentSettings, saveAssignmentSettingsOnce } from "./assignment-settings";
 import { changeKnowledge, listKnowledge, readKnowledge } from "./knowledge";
 import {
   readSettings,
@@ -1721,6 +1722,7 @@ async function routeApi(
             "/v1/agent/sla-policies",
             "/v1/agent/portal-settings",
             "/v1/agent/teams",
+            "/v1/agent/assignment-settings",
             "/v1/agent/workload",
             "/v1/agent/knowledge",
             "/v1/agent/knowledge-record",
@@ -1760,6 +1762,7 @@ async function routeApi(
               "/v1/agent/portal-settings",
               "/v1/agent/teams",
               "/v1/agent/teammate-limits",
+              "/v1/agent/assignment-settings",
               "/v1/agent/presence",
               "/v1/agent/next",
               "/v1/agent/knowledge",
@@ -1936,6 +1939,7 @@ async function routeApi(
           url.pathname === "/v1/agent/portal-settings" ||
           url.pathname === "/v1/agent/teams" ||
           url.pathname === "/v1/agent/teammate-limits" ||
+          url.pathname === "/v1/agent/assignment-settings" ||
           url.pathname === "/v1/agent/workload" ||
           url.pathname === "/v1/agent/presence" ||
           url.pathname === "/v1/agent/next" ||
@@ -2150,6 +2154,13 @@ async function routeApi(
                   ? saveTeam(db, workspace, principal, p)
                   : saveTeammateLimits(db, workspace, principal, p),
             ),
+          );
+          await env.notify?.(workspace, "");
+          return json(result);
+        }
+        if (url.pathname === "/v1/agent/assignment-settings") {
+          const result = await tenant(env.connect, workspace, (db) =>
+            saveAssignmentSettingsOnce(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p),
           );
           await env.notify?.(workspace, "");
           return json(result);
@@ -3347,6 +3358,13 @@ async function routeApi(
             listTeams(db, workspace, principal),
           ),
         );
+      // Settings › Inbox › Assignments › General (docs/SETTINGS_STEP6.md).
+      if (url.pathname === "/v1/agent/assignment-settings")
+        return json(
+          await tenant(env.connect, workspace, (db) =>
+            readAssignmentSettings(db, workspace, principal),
+          ),
+        );
       if (url.pathname === "/v1/agent/knowledge")
         return json(
           await tenant(env.connect, workspace, (db) =>
@@ -3731,6 +3749,8 @@ async function routeApi(
                 "conversations.manage",
               ),
               macros: await can(db, workspace, principal, "macros.use"),
+              // Assignments › General: whether teammates see who else is viewing or replying.
+              presence: (await assignmentSettings(db, workspace)).showPresence,
               // Phase 17 L2a: may set the workspace up, so an empty state offers what fills it (the
               // messenger, an import) only to a teammate whose Settings page will open.
               setup: await can(db, workspace, principal, "workspace.manage"),

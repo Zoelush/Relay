@@ -3,6 +3,7 @@ import { UsersRound, Timer } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { METHOD_HELP } from "./workload";
+import { AssignmentsGeneral, type AssignmentSettings } from "./settings-assignments";
 import { FilterEditor } from "./views";
 import {
   Card,
@@ -16,7 +17,8 @@ import {
 import type { ViewFilter } from "../server/inbox-views";
 
 /**
- * Settings › Helpdesk (S2a; docs/SETTINGS_STEP2.md): teams and assignment, office hours, and
+ * Settings' team inboxes, assignments, office hours and SLAs (S2a; docs/SETTINGS_STEP2.md; Inbox and
+ * Workspace since December 2026): teams and assignment, office hours, and
  * SLAs. Each page edits through the API its feature already had (`teams`, `teammate-limits`,
  * `calendars`, `sla-policies`), which checks permissions, versions and limits; saves are
  * idempotent, and a change made elsewhere meanwhile is refused with a reason rather than
@@ -47,7 +49,7 @@ const toLimit = (v: string) => (v.trim() ? Number(v) : null);
 const fromLimit = (n: number | null) => (n === null ? "" : String(n));
 
 /* ------------------------------------------------------------------------------------------ */
-/* Teams & assignment                                                                           */
+/* Team inboxes and Assignments                                                                 */
 
 export function TeamsPage({
   menu,
@@ -77,6 +79,25 @@ export function TeamsPage({
   useEffect(() => {
     void load();
   }, [load]);
+  const editor = editing && (
+    <TeamEditor
+      key={editing === "new" ? "new" : editing.id}
+      team={editing === "new" ? null : editing}
+      teammates={teammates}
+      onSaved={(name, assigned) => {
+        onChanged?.();
+        setEditing(null);
+        setNotice(
+          `Saved ${name}.` +
+            (assigned
+              ? ` ${assigned} waiting ${assigned === 1 ? "conversation was" : "conversations were"} assigned.`
+              : ""),
+        );
+        void load();
+      }}
+      onCancel={() => setEditing(null)}
+    />
+  );
   return (
     <Frame
       menu={menu}
@@ -109,8 +130,13 @@ export function TeamsPage({
             A team gets its own inbox, and conversations sent to it are shared out by its assignment method. Start one with New team.
           </EmptyState>
         )}
-        <ul className="pg-settings-list" aria-label="Teams">
-          {teams?.map((t) => (
+        <ul className="pg-settings-list pg-settings-rows" aria-label="Teams">
+          {teams?.map((t) =>
+            editing !== "new" && editing?.id === t.id ? (
+              <li key={t.id} className="pg-settings-row-open">
+                {editor}
+              </li>
+            ) : (
             <li key={t.id}>
               <span>
                 <strong>{t.name}</strong>
@@ -129,7 +155,8 @@ export function TeamsPage({
                 Edit
               </button>
             </li>
-          ))}
+            ),
+          )}
         </ul>
         {!editing && (
           <div>
@@ -139,25 +166,154 @@ export function TeamsPage({
           </div>
         )}
       </Card>
-      {editing && (
-        <TeamEditor
-          key={editing === "new" ? "new" : editing.id}
-          team={editing === "new" ? null : editing}
-          teammates={teammates}
-          onSaved={(name, assigned) => {
-            onChanged?.();
-            setEditing(null);
-            setNotice(
-              `Saved ${name}.` +
-                (assigned
-                  ? ` ${assigned} waiting ${assigned === 1 ? "conversation was" : "conversations were"} assigned.`
-                  : ""),
-            );
-            void load();
-          }}
-          onCancel={() => setEditing(null)}
-        />
+      {editing === "new" && editor}
+    </Frame>
+  );
+}
+
+/**
+ * Settings › Inbox › Assignments: how work is shared out, after Intercom's page. Its tabs read the
+ * same `teams` API as Team inboxes: each team's method, limits and away rules (edited on its team),
+ * and each teammate's own limits.
+ */
+export function AssignmentsPage({
+  menu,
+  page,
+  onTeams,
+}: {
+  menu: MenuState;
+  page: Page;
+  /** Opens Team inboxes, where a team's method and limits are edited. */
+  onTeams: () => void;
+}) {
+  const [teams, setTeams] = useState<Team[] | null>(null);
+  const [teammates, setTeammates] = useState<TeammateLimits[]>([]);
+  const [tab, setTab] = useState<"general" | "workload" | "teammates" | null>(null);
+  // Assignments › General (docs/SETTINGS_STEP6.md), while the workspace has it.
+  const [general, setGeneral] = useState<AssignmentSettings | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const load = useCallback(
+    () =>
+      Promise.all([
+        api<{ teams: Team[]; teammates?: TeammateLimits[] }>("teams"),
+        api<{ enabled: boolean; settings: AssignmentSettings }>("assignment-settings"),
+      ])
+        .then(([r, a]) => {
+          setTeams(r.teams);
+          setTeammates(r.teammates ?? []);
+          setGeneral(a.enabled ? a.settings : null);
+          setTab((t) => t ?? (a.enabled ? "general" : "workload"));
+        })
+        .catch((e) => setError(message(e, "Assignments could not be loaded."))),
+    [],
+  );
+  useEffect(() => {
+    void load();
+  }, [load]);
+  const TABS = [
+    ...(general ? ([["general", "General"]] as const) : []),
+    ["workload", "Workload management"],
+    ["teammates", "Teammate assignment"],
+  ] as const;
+  return (
+    <Frame
+      menu={menu}
+      page={page}
+      load={{
+        error,
+        ready: !!teams,
+        retry: () => {
+          setError("");
+          void load();
+        },
+      }}
+    >
+      <div className="pg-messenger-tabs" role="tablist" aria-label="Assignments">
+        {TABS.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`assignments-tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls="assignments-panel"
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {error && (
+        <p role="alert" className="pg-attr-error">
+          {error}
+        </p>
       )}
+      {notice && (
+        <p role="status" className="pg-settings-notice">
+          {notice}
+        </p>
+      )}
+      <div role="tabpanel" id="assignments-panel" aria-labelledby={`assignments-tab-${tab}`} className="pg-settings-tabpanel">
+        {tab === "general" && general ? (
+          <AssignmentsGeneral
+            settings={general}
+            teams={teams ?? []}
+            teammates={teammates}
+            onSaved={(s) => {
+              setGeneral(s);
+              setNotice("Saved the assignment settings.");
+            }}
+          />
+        ) : tab === "workload" ? (
+          <Card
+            title="Team workload"
+            description="How each team inbox shares out new conversations, how many each teammate may hold, and what happens when someone is away. Change them on the team, in Team inboxes."
+          >
+            {teams && !teams.length ? (
+              <EmptyState compact icon={UsersRound} title="No team inboxes yet">
+                Create a team inbox first: its assignment method and limits show here.
+              </EmptyState>
+            ) : (
+              <table className="pg-table pg-settings-table" aria-label="Team workload">
+                <thead>
+                  <tr>
+                    <th>Team inbox</th>
+                    <th>Assignment</th>
+                    <th>Conversations</th>
+                    <th>Tickets</th>
+                    <th>When away</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {teams?.map((t) => (
+                    <tr key={t.id}>
+                      <td>
+                        <strong>{t.name}</strong>
+                        {t.queued ? <small className="pg-muted"> · {t.queued} waiting</small> : null}
+                      </td>
+                      <td>{METHOD_HELP[t.method].name}</td>
+                      <td>{limitText(t.conversationLimit)}</td>
+                      <td>{limitText(t.ticketLimit)}</td>
+                      <td>
+                        {t.unassignOnAway
+                          ? "Unassigned"
+                          : t.includeAway
+                            ? "Still assigned work"
+                            : "Kept, no new work"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <div>
+              <button type="button" onClick={onTeams}>
+                Edit in Team inboxes
+              </button>
+            </div>
+          </Card>
+        ) : (
       <Card
         title="Teammate limits"
         description="The most open conversations and tickets a teammate is given automatically. Blank means no limit of their own; their teams' limits still apply."
@@ -196,6 +352,8 @@ export function TeamsPage({
           </tbody>
         </table>
       </Card>
+        )}
+      </div>
     </Frame>
   );
 }

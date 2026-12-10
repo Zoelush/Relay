@@ -43,6 +43,7 @@ import {
   BarChart3,
   KeyRound,
   Route,
+  Keyboard,
   Webhook,
   AppWindow,
   LayoutGrid,
@@ -78,7 +79,8 @@ import {
   type Page,
 } from "./settings-ui";
 import { MacroManager, type MacroList } from "./macros";
-import { OfficeHoursPage, SlasPage, TeamsPage } from "./settings-helpdesk";
+import { AssignmentsPage, OfficeHoursPage, SlasPage, TeamsPage } from "./settings-helpdesk";
+import { CustomizationsPage } from "./settings-customizations";
 import { SuppressionsPage } from "./settings-suppressions";
 import { EmailPage } from "./settings-email";
 import { WhatsAppPage } from "./settings-whatsapp";
@@ -193,34 +195,19 @@ const PAGES: Page[] = [
     group: "Workspace",
   },
   {
-    id: "teams",
-    label: "Teams & assignment",
-    description:
-      "Teams, their members, how conversations are assigned, and limits.",
-    icon: Users,
-    group: "Helpdesk",
-  },
-  {
     id: "office-hours",
     label: "Office hours",
     description:
       "When your team works, and which teams and brands use which hours.",
     icon: Clock,
-    group: "Helpdesk",
-  },
-  {
-    id: "slas",
-    label: "SLAs",
-    description: "Response and resolution targets, and when they apply.",
-    icon: Timer,
-    group: "Helpdesk",
+    group: "Workspace",
   },
   {
     id: "tags",
     label: "Tags",
     description: "Tags for grouping conversations: add, rename and archive.",
     icon: Tag,
-    group: "Helpdesk",
+    group: "Data",
   },
   {
     id: "attributes",
@@ -228,21 +215,14 @@ const PAGES: Page[] = [
     description:
       "Details teammates fill in on conversations, such as an order number.",
     icon: SlidersHorizontal,
-    group: "Helpdesk",
+    group: "Data",
   },
   {
     id: "custom-objects",
     label: "Custom objects",
     description: "Your own kinds of record, such as orders, with their fields.",
     icon: Boxes,
-    group: "Helpdesk",
-  },
-  {
-    id: "ticket-types",
-    label: "Ticket types",
-    description: "Each type's states, the moves between them, and its fields.",
-    icon: Ticket,
-    group: "Helpdesk",
+    group: "Data",
   },
   {
     id: "brands",
@@ -523,11 +503,47 @@ const PAGES: Page[] = [
     icon: Ban,
     group: "Channels",
   },
+  // Settings › Inbox, after Intercom's (December 2026): its six pages, in Intercom's order.
+  {
+    id: "teams",
+    label: "Team inboxes",
+    description: "Create inboxes so groups of teammates can work together.",
+    icon: Users,
+    group: "Inbox",
+  },
+  {
+    id: "assignments",
+    label: "Assignments",
+    description: "Assign conversations to control workloads across team inboxes.",
+    icon: Route,
+    group: "Inbox",
+  },
   {
     id: "macros",
     label: "Macros",
-    description: "Saved replies and actions, your own or shared with the team.",
+    description: "View, edit and create your macros, your own or shared with the team.",
     icon: Zap,
+    group: "Inbox",
+  },
+  {
+    id: "customizations",
+    label: "Customizations",
+    description: "Control how the inbox works for you, such as its keyboard shortcuts.",
+    icon: Keyboard,
+    group: "Inbox",
+  },
+  {
+    id: "ticket-types",
+    label: "Tickets",
+    description: "Create and manage customer, back-office and tracker tickets.",
+    icon: Ticket,
+    group: "Inbox",
+  },
+  {
+    id: "slas",
+    label: "SLAs",
+    description: "Response and resolution targets for conversations and tickets, and when they apply.",
+    icon: Timer,
     group: "Inbox",
   },
   {
@@ -535,7 +551,7 @@ const PAGES: Page[] = [
     label: "Saved views",
     description: "Your views and team inboxes, managed from the inbox menu.",
     icon: ListFilter,
-    group: "Inbox",
+    group: "Personal",
     link: true,
   },
   {
@@ -544,7 +560,7 @@ const PAGES: Page[] = [
     label: "Workflows",
     description: "Tag, route, prioritise and hand over conversations automatically.",
     icon: Workflow,
-    group: "Inbox",
+    group: "Knowledge & AI",
     link: true,
   },
   {
@@ -606,11 +622,11 @@ const GROUPS = [
   "Workspace",
   "Security",
   "Billing",
-  "Helpdesk",
   "Channels",
+  "Inbox",
   "Outbound",
   "Reports",
-  "Inbox",
+  "Data",
   "Knowledge & AI",
   "Developers",
 ];
@@ -620,11 +636,11 @@ const GROUPS_KEY = "relay.settings.menu-groups";
 const GROUP_HUES: Record<string, Hue> = {
   Personal: "sky",
   Workspace: "violet",
-  Helpdesk: "blue",
+  Data: "slate",
   Channels: "teal",
   Outbound: "green",
   Reports: "violet",
-  Inbox: "amber",
+  Inbox: "blue",
   "Knowledge & AI": "rose",
   Developers: "slate",
   Security: "rose",
@@ -915,6 +931,10 @@ export function Settings({
             <PortalPage menu={menu} page={current} />
           ) : current.id === "teams" ? (
             <TeamsPage menu={menu} page={current} onChanged={onDirectory} />
+          ) : current.id === "assignments" ? (
+            <AssignmentsPage menu={menu} page={current} onTeams={() => onPage("teams")} />
+          ) : current.id === "customizations" ? (
+            <CustomizationsPage menu={menu} page={current} />
           ) : current.id === "office-hours" ? (
             <OfficeHoursPage menu={menu} page={current} />
           ) : current.id === "slas" ? (

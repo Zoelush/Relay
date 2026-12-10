@@ -120,6 +120,7 @@ export const ROUTE_POLICY: Record<string, RoutePolicy> = {
   "GET tags": { needs: "workspace.manage" },
   "GET teammates": { needs: "teammates.manage" },
   "GET teams": { needs: "teammate" },
+  "GET assignment-settings": { needs: "teammate" },
   "GET ticket-broadcast": { needs: "teammate" },
   "GET ticket-preview": { needs: "conversations.manage" },
   "GET ticket-types": { needs: "teammate" },
@@ -213,6 +214,7 @@ export const ROUTE_POLICY: Record<string, RoutePolicy> = {
   "POST teammate-limits": { needs: "workspace.manage" },
   "POST teammates": { needs: "teammates.manage" },
   "POST teams": { needs: "workspace.manage" },
+  "POST assignment-settings": { needs: "workspace.manage" },
   "POST ticket-types": { needs: "tickets.manage" },
   "POST tickets": { needs: "teammate" },
   // A restricted role keeps its built-in views (Mine and its team inboxes) but makes no others.

@@ -23,6 +23,8 @@ export const LANES: Record<string, Lane> = {
   "messenger.asset.process": "interactive",
   "workflow.start": "interactive",
   "workflow.resume": "interactive",
+  // Assignments › General: a new conversation waiting for its default assignee.
+  "assignment.default": "interactive",
   "procedure.resume": "interactive",
   "voice.record": "interactive",
   "voice.search": "interactive",

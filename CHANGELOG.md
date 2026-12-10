@@ -15,6 +15,31 @@
   - tests hold every write that a cookie signs in to refusing other sites.
 - **Details:** `docs/LAUNCH_STEP8.md`.
 
+## Unreleased: Assignments › General
+
+- **Settings › Inbox › Assignments** opens on a new **General** tab (behind `assignments_general_v1`,
+  off by default; on in the local relay). Details: `docs/SETTINGS_STEP6.md`.
+- **Default assignee:** a new conversation that nothing else takes goes to a chosen team inbox (whose
+  routing assigns it) or teammate. Workflows go first, and so does Zoe. If she hands over without a
+  team of her own, the conversation goes to the default.
+- **Self-assign by replying:** when it's on, replying to a conversation nobody is assigned makes it
+  yours, and its team inbox stays. Notes never assign.
+- **Teammate presence:** turn off showing who else is viewing or replying.
+- **Data:** migration 0126 adds `assignment_settings`, which is audited, copied to a test workspace
+  and covered by erasure. It comes with its rollback.
+
+## Unreleased: Settings › Inbox, laid out like Intercom's
+
+- **Settings › Inbox** now holds six pages, in Intercom's order: Team inboxes, Assignments,
+  Macros, Customizations, Tickets and SLAs.
+- **Team inboxes:** opening a team expands it in place.
+- **Assignments:** a new page with two tabs. One shows every team inbox's assignment method, limits
+  and away rules side by side. The other sets each teammate's own limits.
+- **Customizations:** a new page with the inbox's keyboard shortcuts, grouped into cards.
+- **Tickets:** ticket types are grouped into a card for each kind (customer, back-office and tracker).
+- **Elsewhere in Settings:** Office hours moved to Workspace; Tags, Attributes and Custom objects to
+  a new Data group; Workflows to Knowledge & AI; and Saved views to Personal.
+
 ## Unreleased: Help from Relay, inside the app
 
 - **Help** in the account menu opens Relay's own messenger beside the inbox, already signed in. Ask

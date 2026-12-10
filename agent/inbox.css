@@ -2620,6 +2620,17 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-settings-head .pg-settings-search { margin: 0 0 0 auto; width: min(320px, 40%); flex-shrink: 0; }
 .pg-settings-search input:focus, .pg-settings-search input:focus-visible { box-shadow: none; outline: none; }
 
+/* Settings › Inbox (December 2026), after Intercom: tabs over the page, a team opening in place, shortcuts in cards. */
+.pg-settings-tabpanel { display: grid; gap: 16px; align-content: start; }
+.pg-settings-rows > li.pg-settings-row-open { display: block; padding: 0; border: 0; }
+.pg-settings-rows > li.pg-settings-row-open > .pg-settings-card { margin: 4px 0; border-color: var(--pg-accent); }
+.pg-settings-shortcuts { display: grid; gap: 0; margin: 0; }
+.pg-settings-shortcuts > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--pg-border-subtle); }
+.pg-settings-shortcuts > div:first-child { border-top: 0; }
+.pg-settings-shortcuts dt { margin: 0; color: var(--pg-text); font-weight: 400; }
+.pg-settings-shortcuts dd { margin: 0; }
+.pg-settings-body > .pg-messenger-tabs { flex-shrink: 0; overflow-y: hidden; }
+
 /* Phase 17 L3b: Help, Relay's own messenger in a panel beside the app (agent/help.tsx). */
 .pg-help { position:fixed; top:0; right:0; bottom:0; z-index:45; width:min(420px,100vw); display:flex; flex-direction:column; background:var(--pg-surface); border-left:1px solid var(--pg-border); box-shadow:-12px 0 40px var(--pg-shadow); outline:none; animation:pg-fade .15s ease; }
 .pg-help-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border-bottom:1px solid var(--pg-border); }

@@ -79,6 +79,7 @@ import { seedStandIn, startIntercomStandIn } from "./local-intercom";
 import type { IntercomPolicy } from "../server/intercom";
 import { expireApprovals } from "../server/procedures";
 import { resumeDueWorkflows, resumeWorkflow, startWorkflows } from "../server/workflow-engine";
+import { runDefaultAssignment } from "../server/assignment-settings";
 import { changeWorkflow } from "../server/workflows";
 import { checkTimedWorkflows, runTimedWorkflows } from "../server/workflow-triggers";
 import { registerChannel, releaseDeferred, runDelivery, type ChannelAdapter } from "../server/channels";
@@ -744,6 +745,11 @@ export async function startLocalRelay(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='routing_v1'",
         [w, options.routing !== false],
       );
+      // Settings › Assignments › General: on locally. With nothing chosen it changes nothing.
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='assignments_general_v1'",
+        [w, options.routing !== false],
+      );
       await sql.query(
         "UPDATE teams SET method='balanced',conversation_limit=20 WHERE workspace_id=$1 AND id='billing' AND method='manual' AND conversation_limit IS NULL",
         [w],
@@ -1165,6 +1171,7 @@ export async function startLocalRelay(
   // Phase 11: workflows triggered, and waiting runs resumed.
   // W3: workflows call read connectors with the same key and fetch policy as Zoe.
   handlers["workflow.start"] = (job) => startWorkflows(db.connect, job, { connectors: env.connectors });
+  handlers["assignment.default"] = (job) => runDefaultAssignment(db.connect, job);
   handlers["workflow.resume"] = (job) => resumeWorkflow(db.connect, job, { connectors: env.connectors });
   handlers["workflow.timed"] = (job) => runTimedWorkflows(db.connect, job);
   // Phase 12: replies delivered on their conversation's channel.
