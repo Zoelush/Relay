@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased: Settings › Inbox, laid out like Intercom's
+
+- **Settings › Inbox** now holds six pages, in Intercom's order: Team inboxes, Assignments,
+  Macros, Customizations, Tickets and SLAs.
+- **Team inboxes:** opening a team expands it in place.
+- **Assignments:** a new page with two tabs. One shows every team inbox's assignment method, limits
+  and away rules side by side. The other sets each teammate's own limits.
+- **Customizations:** a new page with the inbox's keyboard shortcuts, grouped into cards.
+- **Tickets:** ticket types are grouped into a card for each kind (customer, back-office and tracker).
+- **Elsewhere in Settings:** Office hours moved to Workspace; Tags, Attributes and Custom objects to
+  a new Data group; Workflows to Knowledge & AI; and Saved views to Personal.
+
 ## Unreleased: Help from Relay, inside the app
 
 - **Help** in the account menu opens Relay's own messenger beside the inbox, already signed in. Ask

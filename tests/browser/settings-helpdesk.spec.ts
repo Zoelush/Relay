@@ -27,7 +27,7 @@ const notice = (page: Page) => page.locator(".pg-settings-notice");
 test("teams and limits, office hours and who uses them, SLAs created, ordered and archived; the Workload panel leads here", async ({
   page,
 }) => {
-  // Teams & assignment: a new team with a member, a method and a limit.
+  // Team inboxes: a new team with a member, a method and a limit.
   await open(page, "teams");
   await page.getByRole("button", { name: "New team" }).click();
   const editor = page.getByRole("form", { name: "New team" });
@@ -51,7 +51,11 @@ test("teams and limits, office hours and who uses them, SLAs created, ordered an
       team.id,
     ]),
   ).toEqual([{ teammate_id: "grace" }]);
-  // A teammate's own limit.
+  // Assignments: the team's workload shows on its first tab; a teammate's own limit on the second.
+  await (await settingsMenu(page)).getByRole("button", { name: "Assignments" }).click();
+  await expect(page.locator("#settings-title")).toHaveText("Assignments");
+  await expect(page.getByRole("table", { name: "Team workload" })).toContainText(/Escalations\s*Balanced\s*5/);
+  await page.getByRole("tab", { name: "Teammate assignment" }).click();
   await page.getByLabel("Grace: conversation limit").fill("2");
   await page.getByRole("button", { name: "Save Grace's limits" }).click();
   await expect(notice(page)).toContainText("Saved Grace's limits.");
@@ -125,7 +129,7 @@ test("teams and limits, office hours and who uses them, SLAs created, ordered an
   await page.getByRole("button", { name: "Archive Priority" }).click();
   await expect(policies).not.toContainText("Priority");
 
-  // The Workload panel's "Edit team settings" opens Settings › Teams & assignment.
+  // The Workload panel's "Edit team settings" opens Settings › Inbox › Team inboxes.
   await page
     .getByTestId("rail")
     .getByRole("button", { name: /^Inbox/ })
@@ -137,9 +141,7 @@ test("teams and limits, office hours and who uses them, SLAs created, ordered an
     .first()
     .click();
   await expect(page).toHaveURL(/#settings\/teams$/);
-  await expect(page.locator("#settings-title")).toHaveText(
-    "Teams & assignment",
-  );
+  await expect(page.locator("#settings-title")).toHaveText("Team inboxes");
 });
 
 test("a calendar with an impossible time isn't published, and a team changed elsewhere isn't overwritten", async ({

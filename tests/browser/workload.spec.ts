@@ -8,7 +8,7 @@ let relay: Awaited<ReturnType<typeof startLocalRelay>>;
 test.use({ viewport: { width: 1440, height: 900 } });
 test.beforeAll(async () => {
   // Team settings edited in the Workload panel (without Settings); settings-helpdesk.spec.ts
-  // covers Settings › Teams & assignment.
+  // covers Settings › Inbox › Team inboxes and Assignments.
   relay = await startLocalRelay({
     apiPort: 8936,
     hostPort: 8937,

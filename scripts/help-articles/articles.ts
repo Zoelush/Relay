@@ -438,7 +438,7 @@ export const ARTICLES: HelpArticle[] = [
       ),
       h2("Ticket types"),
       p(
-        "Admins design the forms in **Settings › Helpdesk › Ticket types**. Each type has a name, a category (below), its states, and the fields teammates fill in, including which are required and which the customer can see.",
+        "Admins design the forms in **Settings › Inbox › Tickets**. Each type has a name, a category (below), its states, and the fields teammates fill in, including which are required and which the customer can see.",
       ),
       image("ticket-types", "The Ticket types page in Settings with the workspace's ticket types."),
       table(
@@ -471,7 +471,7 @@ export const ARTICLES: HelpArticle[] = [
       ),
       h2("Create or edit a team"),
       steps(
-        "Open **Settings › Helpdesk › Teams & assignment**.",
+        "Open **Settings › Inbox › Team inboxes**.",
         "Select **New team**, or **Edit** beside an existing one.",
         "Name the team and tick its **Members**.",
         "Choose an **Assignment method** (below).",
@@ -496,6 +496,9 @@ export const ARTICLES: HelpArticle[] = [
       ),
       p(
         "Each teammate sees their load in **Your workload** above the conversation list, for example *3 of 5*.",
+      ),
+      p(
+        "**Settings › Inbox › Assignments** shows every team inbox's method, limits and away rules side by side, and on its **Teammate assignment** tab sets each teammate's own limits.",
       ),
       h2("Away"),
       p(
@@ -528,7 +531,7 @@ export const ARTICLES: HelpArticle[] = [
         "Office hours live in calendars, so different teams or brands can keep different hours, such as a weekday team and weekend cover.",
       ),
       steps(
-        "Open **Settings › Helpdesk › Office hours**.",
+        "Open **Settings › Workspace › Office hours**.",
         "Select **New calendar** (or **Edit** on an existing one).",
         "Name it and choose its **Timezone**.",
         "Tick each working day and set its opening and closing times. **Add hours** gives a day a second block, such as after lunch.",
@@ -543,7 +546,7 @@ export const ARTICLES: HelpArticle[] = [
       ),
       h2("Create an SLA policy"),
       steps(
-        "Open **Settings › Helpdesk › SLAs** and select **New SLA**.",
+        "Open **Settings › Inbox › SLAs** and select **New SLA**.",
         "Name the policy, such as *VIP customers*.",
         "Set the targets you want to measure. Leave a target blank to skip it; at least one is needed.",
         "Choose the **Time counted**: business hours (only time inside office hours counts) or all hours.",
