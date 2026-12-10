@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import {
   Bell,
   Building2,
@@ -60,6 +60,7 @@ import {
   Gauge,
   BrainCircuit,
   ChevronDown,
+  Search,
   Import,
 } from "lucide-react";
 import { api } from "./api";
@@ -113,7 +114,8 @@ import { CustomObjectsPage } from "./settings-objects";
 import { RolesPage, TeammatesPage } from "./settings-people";
 import { BrandsPage, MessengerPage, PortalPage } from "./settings-channels";
 import type { Directory } from "./timeline";
-import { LoadFailed } from "./empty";
+import { LoadFailed, NoMatches } from "./empty";
+import { searchPages } from "./settings-search";
 import type { ThemeChoice } from "./theme";
 import {
   askDesktopPermission,
@@ -700,6 +702,18 @@ export function Settings({
   }, [round]);
   const visible = PAGES.filter((p) => allowed?.includes(p.id));
   const current = visible.find((p) => p.id === page);
+  // The menu's search: while it has words, the groups give way to the pages that match, best first.
+  const [query, setQuery] = useState("");
+  const searching = query.trim() !== "";
+  const found = searching ? searchPages(visible, query) : [];
+  const results = useRef<HTMLUListElement>(null);
+  const searchField = useRef<HTMLInputElement>(null);
+  const focusResult = (to: number | "last") => {
+    const buttons = [...(results.current?.querySelectorAll("button") ?? [])];
+    const at = to === "last" ? buttons.length - 1 : to;
+    if (at < 0) searchField.current?.focus();
+    else buttons[Math.min(at, buttons.length - 1)]?.focus();
+  };
   // Which menu groups are open or closed by choice (kept in this browser); the rest follow the page shown.
   const [groupsOpen, setGroupsOpen] = useState<Record<string, boolean>>(() => {
     try {
@@ -719,8 +733,9 @@ export function Settings({
       return next;
     });
   const open = (p: Page) => {
-    // Opening a page (from Settings home too) opens its group in the menu.
+    // Opening a page (from Settings home too) opens its group in the menu; a search is done with.
     if (groupsOpen[p.group] === false) toggleGroup(p.group, true);
+    setQuery("");
     return p.link ? onLink(p.id as Link) : onPage(p.id);
   };
   // A link entry reached by its address (#settings/websites) opens where it's managed, as a click
@@ -737,6 +752,63 @@ export function Settings({
     <section className="pg-workspace pg-settings" aria-label="Settings">
       <div className="pg-area">
         <SideMenu state={menu} title="Settings" label="Settings menu">
+          {/* While the menu is hidden, the field is at the top of Settings home instead. */}
+          <SearchField
+            inputRef={searchField}
+            query={query}
+            onQuery={setQuery}
+            onEnter={found[0] ? () => open(found[0]) : null}
+            onDown={found.length ? () => focusResult(0) : null}
+          />
+          {searching ? (
+            <nav aria-label="Settings pages">
+              {found.length ? (
+                <ul
+                  ref={results}
+                  className="pg-menu-entries pg-settings-results"
+                  aria-label={`${found.length} matching ${found.length === 1 ? "page" : "pages"}`}
+                  onKeyDown={(e) => {
+                    const buttons = [...(results.current?.querySelectorAll("button") ?? [])];
+                    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      focusResult(at + 1);
+                    } else if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      focusResult(at - 1);
+                    } else if (e.key === "Home") {
+                      e.preventDefault();
+                      focusResult(0);
+                    } else if (e.key === "End") {
+                      e.preventDefault();
+                      focusResult("last");
+                    } else if (e.key === "Escape") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setQuery("");
+                      searchField.current?.focus();
+                    }
+                  }}
+                >
+                  {found.map((p) => (
+                    <li key={p.id} data-hue={hueFor(p)}>
+                      <button aria-current={current?.id === p.id ? "page" : undefined} onClick={() => open(p)}>
+                        <span className="pg-menu-entry-icon" aria-hidden="true">
+                          <p.icon size={16} />
+                        </span>
+                        <span className="pg-menu-entry-name">{p.label}</span>
+                        <small className="pg-settings-result-group">{p.group}</small>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <NoMatches what="settings" compact onClear={() => { setQuery(""); searchField.current?.focus(); }}>
+                  Try another word, such as “password”, “billing” or “dark mode”.
+                </NoMatches>
+              )}
+            </nav>
+          ) : (
           <nav aria-label="Settings pages">
             <ul className="pg-menu-entries pg-settings-home-entry">
               <li>
@@ -780,6 +852,7 @@ export function Settings({
               );
             })}
           </nav>
+          )}
         </SideMenu>
         <div className="pg-area-main">
           {!current ? (
@@ -788,6 +861,7 @@ export function Settings({
               pages={visible}
               ready={!!allowed}
               onOpen={open}
+              search={{ query, onQuery: setQuery, found }}
               failed={
                 error && !allowed
                   ? {
@@ -938,6 +1012,52 @@ export function Settings({
   );
 }
 
+/** The "Search settings" field: in the menu, or on Settings home while the menu is hidden. */
+function SearchField({
+  query,
+  onQuery,
+  onEnter,
+  onDown,
+  inputRef,
+}: {
+  query: string;
+  onQuery: (query: string) => void;
+  /** Opens the best match; null when nothing matches. */
+  onEnter: (() => void) | null;
+  /** Moves to the matches listed below the field. */
+  onDown?: (() => void) | null;
+  inputRef?: Ref<HTMLInputElement>;
+}) {
+  return (
+    <label className="pg-settings-search">
+      <Search size={15} aria-hidden="true" />
+      <input
+        ref={inputRef}
+        type="search"
+        aria-label="Search settings"
+        placeholder="Search settings"
+        autoComplete="off"
+        spellCheck={false}
+        value={query}
+        onChange={(e) => onQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && query) {
+            e.preventDefault();
+            e.stopPropagation();
+            onQuery("");
+          } else if (e.key === "Enter" && onEnter) {
+            e.preventDefault();
+            onEnter();
+          } else if (e.key === "ArrowDown" && onDown) {
+            e.preventDefault();
+            onDown();
+          }
+        }}
+      />
+    </label>
+  );
+}
+
 export type Profile = {
   name: string;
   role: string;
@@ -950,15 +1070,19 @@ function SettingsHome({
   pages,
   ready,
   onOpen,
+  search,
   failed,
 }: {
   menu: MenuState;
   pages: Page[];
   ready: boolean;
   onOpen: (p: Page) => void;
+  /** The menu's search: the tiles show only its matches, best first. */
+  search: { query: string; onQuery: (query: string) => void; found: Page[] };
   /** Which pages there are couldn't be loaded (L2b): the page you asked for can't be shown either. */
   failed: { error: string; retry: () => void } | null;
 }) {
+  const searching = search.query.trim() !== "";
   return (
     <div className="pg-settings-page">
       <header className="pg-top pg-settings-head">
@@ -969,15 +1093,27 @@ function SettingsHome({
             Everything you can set up in Relay, for yourself and your workspace.
           </p>
         </div>
+        {menu.hidden && (
+          <SearchField
+            query={search.query}
+            onQuery={search.onQuery}
+            onEnter={search.found[0] ? () => onOpen(search.found[0]) : null}
+          />
+        )}
       </header>
       <div className="pg-settings-body" aria-busy={!ready && !failed}>
         {failed && <LoadFailed what="Settings" error={failed.error} onRetry={failed.retry} />}
-        {GROUPS.map((g) => {
-          const items = pages.filter((p) => p.group === g);
+        {searching && ready && !search.found.length && (
+          <NoMatches what="settings" onClear={() => search.onQuery("")}>
+            Try another word, such as “password”, “billing” or “dark mode”.
+          </NoMatches>
+        )}
+        {(searching ? ["Results"] : GROUPS).map((g) => {
+          const items = searching ? search.found : pages.filter((p) => p.group === g);
           if (!items.length) return null;
           return (
-            <section key={g} className="pg-settings-home-group" aria-label={g}>
-              <h3>{g}</h3>
+            <section key={g} className="pg-settings-home-group" aria-label={searching ? "Matching settings" : g}>
+              <h3>{searching ? `${items.length} matching ${items.length === 1 ? "page" : "pages"}` : g}</h3>
               <div className="pg-settings-grid">
                 {items.map((p) => (
                   <button

@@ -2609,3 +2609,13 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 /* The conversation's header is compact, so its actions stay on one row in a narrow card. */
 .pg-inbox-panels > .pg-thread > .pg-thread-title { padding: 10px 14px; column-gap: 10px; }
 .pg-inbox-panels > .pg-thread > .pg-thread-title .pg-thread-actions { gap: 4px; }
+
+/* Settings' menu search (December 2026): a field above the groups; while it has words the groups give way to the matching pages. */
+.pg-settings-search { display: flex; align-items: center; gap: 7px; margin: 0 4px 10px; padding: 0 10px; height: 34px; border: 1px solid var(--pg-input-border); border-radius: 9px; background: var(--pg-surface); color: var(--pg-muted); }
+.pg-settings-search:focus-within { border-color: var(--pg-accent); box-shadow: 0 0 0 3px var(--pg-selected); }
+.pg-settings-search input { flex: 1; min-width: 0; border: 0; padding: 0; background: none; color: var(--pg-text); font: inherit; font-size: 13.5px; outline: none; }
+.pg-settings-search input::placeholder { color: var(--pg-muted); }
+.pg-settings-results .pg-menu-entry-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-settings-result-group { flex-shrink: 0; color: var(--pg-muted); font-size: 11.5px; }
+.pg-settings-head .pg-settings-search { margin: 0 0 0 auto; width: min(320px, 40%); flex-shrink: 0; }
+.pg-settings-search input:focus, .pg-settings-search input:focus-visible { box-shadow: none; outline: none; }
