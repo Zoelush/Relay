@@ -44,3 +44,17 @@ S3 was split on 3 October 2026 ("Yes, go ahead with all four"):
 - **Identity verification keys** are created and rotated by an operator until phase 16 security; S3b shows enforcement and key status.
 
 Handoffs: `docs/SETTINGS_STEP1.md` (S1), `docs/SETTINGS_STEP2.md` (S2a), `docs/SETTINGS_STEP3.md` (S2b), `docs/SETTINGS_STEP4.md` (S3a), `docs/SETTINGS_STEP5.md` (S3b). The plan is complete.
+
+## Searching Settings (December 2026)
+
+The menu starts with a **Search settings** field. While the menu is hidden, the same field is at the top of Settings home instead, so only one is ever shown.
+
+- **What it finds:** typing replaces the folded groups with the pages that match, best first, each named with its group. Settings home shows the same matches as tiles.
+- **How it matches:** every word typed must start a word in the page's name, its other words, its group or its description. The name counts most.
+  - The other words are `KEYWORDS` in `agent/settings-search.ts`, for words people use that a page doesn't, such as "password", "2fa", "dark mode" and "canned responses".
+  - A new page that people would look for by another word gets an entry there. A test fails on an entry for a page that doesn't exist.
+- **Keys:** Enter opens the best match. The arrows move through the matches, and Escape clears the search. Opening a page ends the search, and the groups come back with the page's group open.
+- **No matches:** said with `NoMatches`, with "Clear search".
+- **Permissions:** it searches only the pages `settingsOverview` lists for the teammate, so it never offers a page they can't open.
+
+Tests: `tests/settings-search.test.ts` (matching, run against every page in `agent/settings.tsx`) and `tests/browser/settings-search.spec.ts`.

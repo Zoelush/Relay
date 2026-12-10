@@ -10,6 +10,15 @@
   can let them, read-only, for 1, 7 or 14 days, or revoke it. It's the same grant as Settings.
 - **Details:** `docs/LAUNCH_STEP7.md`.
 
+## Unreleased: Search Settings
+
+- **A "Search settings" field** at the top of the Settings menu finds any of its pages as you type.
+  It understands the words people use as well as the pages' own names, so "password" finds Your
+  sign-in and "2fa" finds Access. Enter opens the best match, and the arrow keys and Escape work too.
+- **With the menu hidden,** the field sits at the top of the Settings overview instead, and the
+  overview's tiles narrow to the matches.
+- It only offers pages the teammate is allowed to open.
+
 ## Unreleased: A status page that stays up when Relay doesn't
 
 - **A public status page** shows whether the messenger, the inbox, live updates and Zoe are working,

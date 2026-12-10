@@ -548,7 +548,8 @@ every start. When a change alters a screen they show, re-record its scenes with 
   `brands.settings` and are edited through `server/channel-settings.ts`, which keeps keys it doesn't
   own; allowed websites must be exact origins (`websiteOrigin`). Roles change only within the acting manager's own permissions, never their own, and always
   leaving an owner (`server/people-settings.ts`). Page
-  building blocks are in `agent/settings-ui.tsx`. The menu's groups fold (closed but the shown page's,
+  building blocks are in `agent/settings-ui.tsx`. The menu's search (`agent/settings-search.ts`) matches names, descriptions,
+  groups and `KEYWORDS`; a page people would look for by another word gets an entry there. The menu's groups fold (closed but the shown page's,
   remembered in the browser); browser tests reach menu entries through `tests/browser/settings-menu.ts`
   (`settingsMenu`, which unfolds every group), so an absent entry means it isn't allowed, never folded. Tags and attributes are archived, never deleted
   (`server/workspace-data.ts`); pickers that add a tag use `activeTags` from `agent/timeline.tsx`.
