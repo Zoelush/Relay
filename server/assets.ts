@@ -7,6 +7,8 @@ export async function messengerAsset(
   connect: Connect,
   load: (request: Request) => Promise<Response>,
   storageOrigins: string[] = [],
+  /** Phase 17 L3b: Relay's own workspace, whose page the agent app frames for Help (`helpParent`). */
+  help?: { workspace: string; parent: (origin: string | null) => boolean },
 ) {
   const url = new URL(request.url);
   if (!["/messenger/theme.css", "/messenger/frame.html"].includes(url.pathname))
@@ -51,7 +53,9 @@ export async function messengerAsset(
     }
   });
   const parent = url.searchParams.get("parent");
-  if (!origins.includes(parent))
+  // Phase 17 L3b: Relay's own messenger, framed by the agent app at a workspace address (Help).
+  if (!origins.includes(parent ?? "") && help && w === help.workspace && help.parent(parent)) origins.push(parent!);
+  if (!origins.includes(parent ?? ""))
     return new Response("Host origin unavailable", { status: 403 });
   const response = await load(request);
   const result = new Response(response.body, response);

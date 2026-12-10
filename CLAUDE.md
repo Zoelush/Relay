@@ -189,6 +189,12 @@ which imports only `lib/status.ts` and never Relay's database. Relay tells it th
 Relay's). A snapshot carries states and verdicts only, never a figure or a workspace id. A part's state is decided
 only by `partStates` (`server/status.ts`) from the objectives; a new part goes in `PARTS` with its objectives. What
 `/ops` posts is copied to the operations tenant's audit log (`ops.status_posted`).
+Help (L3b, `docs/LAUNCH_STEP7.md`) opens Relay's own workspace's messenger (`RELAY_HELP_WORKSPACE`) only through `openHelp`
+(`server/help.ts`): the teammate is read in their workspace's transaction and Relay's identity key in Relay's, never one
+statement, and the API boots the messenger itself (`bootMessenger`, shared with the public boot, which alone checks the
+brand's websites). The token carries the teammate's name, sign-in email, workspace id and role, never conversation data
+(a test fixes its claims). Only Relay's workspace may be framed by workspace addresses (`helpParent` in `messengerAsset`);
+never widen another brand's framing for it. Support access in the panel uses Settings' route and checks.
 
 ## Build plan
 

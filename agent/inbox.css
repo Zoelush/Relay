@@ -2630,3 +2630,21 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-settings-shortcuts dt { margin: 0; color: var(--pg-text); font-weight: 400; }
 .pg-settings-shortcuts dd { margin: 0; }
 .pg-settings-body > .pg-messenger-tabs { flex-shrink: 0; overflow-y: hidden; }
+
+/* Phase 17 L3b: Help, Relay's own messenger in a panel beside the app (agent/help.tsx). */
+.pg-help { position:fixed; top:0; right:0; bottom:0; z-index:45; width:min(420px,100vw); display:flex; flex-direction:column; background:var(--pg-surface); border-left:1px solid var(--pg-border); box-shadow:-12px 0 40px var(--pg-shadow); outline:none; animation:pg-fade .15s ease; }
+.pg-help-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border-bottom:1px solid var(--pg-border); }
+.pg-help-head h2 { font-size:15px; margin:0; }
+.pg-help-close { display:inline-grid; place-items:center; width:30px; height:30px; border:0; border-radius:8px; background:transparent; color:var(--pg-muted); cursor:pointer; }
+.pg-help-close:hover { background:var(--pg-hover); color:var(--pg-text); }
+.pg-help-close:focus-visible { outline:2px solid var(--pg-focus); outline-offset:1px; }
+.pg-help-body { flex:1; min-height:0; display:flex; }
+.pg-help-frame { flex:1; width:100%; border:0; background:var(--pg-surface); }
+.pg-help-wait, .pg-help-failed { margin:auto; padding:24px; text-align:center; }
+.pg-help-failed p { margin:0 0 12px; }
+.pg-help-access { border-top:1px solid var(--pg-border); padding:12px 14px 14px; font-size:13px; }
+.pg-help-access h3 { font-size:13px; margin:0 0 6px; }
+.pg-help-access p { margin:0 0 8px; }
+.pg-help-access-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.pg-help-access-row p { flex-basis:100%; }
+.pg-help-access-row label { display:inline-flex; align-items:center; gap:6px; }
