@@ -19,6 +19,8 @@ export interface AgentBridgeConfig {
  */
 /** Phase 17 L1b: sign-up's steps through the auth bridge (`/auth/<action>`), each answered by `/v1/signup/<action>`. */
 export const SIGNUP_ACTIONS = ["signup-info", "signup-check", "signup-request", "signup-read", "signup-complete"];
+/** Sign-in's steps through `/auth/<action>`, besides sign-up's (every one refuses another site, L4a). */
+export const AUTH_ACTIONS = ["signin", "accept", "signout", "invitation", "two-factor", "two-factor-setup", "sso-info"];
 export function workspaceClaim(config: AgentBridgeConfig, url: URL): { address: string } | { workspace: string } | null {
   const domain = config.RELAY_APP_DOMAIN?.toLowerCase();
   if (domain && url.host.toLowerCase().endsWith("." + domain)) {
@@ -499,7 +501,7 @@ export async function bridgeAuthRequest(request: Request, config: AgentBridgeCon
     // Phase 17 L1b: sign-up's steps. The form's on Relay's own domain; its link opens at the new address.
     const signup = SIGNUP_ACTIONS.includes(action);
     const domain = config.RELAY_APP_DOMAIN?.toLowerCase();
-    assert(request.method === "POST" && (signup || ["signin", "accept", "signout", "invitation", "two-factor", "two-factor-setup", "sso-info"].includes(action)), "NOT_FOUND", "Endpoint unavailable.", 404);
+    assert(request.method === "POST" && (signup || AUTH_ACTIONS.includes(action)), "NOT_FOUND", "Endpoint unavailable.", 404);
     if (signup)
       assert(
         config.RELAY_SIGNUP === "on" && !!domain && (["signup-read", "signup-complete"].includes(action) ? url.host.toLowerCase().endsWith("." + domain) : url.host.toLowerCase() === domain),

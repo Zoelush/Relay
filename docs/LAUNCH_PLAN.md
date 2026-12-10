@@ -254,6 +254,29 @@ The survey found that:
     may manage security. It shows whether Relay support can see the workspace and grants 1, 7 or 14
     days, or revokes, with the same checks and audit as Settings.
 
+## L4 decisions (asked, 10 December 2026, after surveying headers, the dependency audit and the runbook)
+
+The survey found that:
+- `npm audit` reports 7 advisories in production dependencies: `next` critical; `zod`, `sharp`,
+  `postal-mime` and `source-map-js` high; two moderate;
+- no page sends `Strict-Transport-Security`, and other security headers are tested page by page;
+- the runbook covers degradations and alerts, but there's no incident process or on-call rota.
+
+34. **L4 is three PRs,** each merged before the next:
+    - **L4a:** the automated checks (security headers on every page, origin checks on writes, no
+      secrets in bundles, the dependency audit) and fixing the dependencies;
+    - **L4b:** the written review of each surface against the code, and its fixes;
+    - **L4c:** the penetration test scope, the incident process and on-call, documentation
+      completeness, and `docs/LAUNCH.md`.
+35. **The dependency audit fails on a high or critical advisory in production dependencies.** An
+    exception needs a dated entry with its reason. Advisories in dev dependencies are reported, not
+    failed.
+36. **On-call is one rota, 24/7 for S1 only.** An outage or data exposure is acknowledged within 15
+    minutes at any hour. Degraded service (S2) and minor issues (S3) are handled in business hours.
+37. **Documentation completeness is checked by a test.** Every area and Settings page maps to a help
+    article or is marked operator-only, and a test fails on a new page with neither. Missing articles
+    are written. The operator docs are checked for every environment variable the Workers read.
+
 ## Progress
 
 - **L1a**: done locally (`docs/LAUNCH_STEP1.md`, migration 0124). Workspace addresses are resolved by
@@ -268,7 +291,8 @@ The survey found that:
   - **L2a**: merged (#148; `docs/LAUNCH_STEP3.md`, no migration): the shared empty state (`agent/empty.tsx`), the sweep (`tests/browser/empty-states.spec.ts`) and the app's eight areas.
   - **L2b**: merged (#150; `docs/LAUNCH_STEP4.md`, no migration, decisions 19 to 21): every Settings page's load through `Frame`, its lists' empty states, and all 58 pages in the sweep.
   - **L2c**: merged (#151; `docs/LAUNCH_STEP5.md`, no migration, decisions 22 to 24). The messenger, the portal and the help center have the three states (`messenger/empty.tsx`). Help hides until the help center is live. The help center's failures get its own 503 page, and the sweep covers customers.
-- **L3**: done locally (decisions 25 to 33, as L3a and L3b).
+- **L3**: merged (decisions 25 to 33, as L3a and L3b).
   - **L3a**: merged (#152; `docs/LAUNCH_STEP6.md`, no migration). The status Worker (`workers/status.ts`) is pushed a snapshot each minute and keeps the incidents `/ops` and `npm run status:post` post.
-  - **L3b**: done locally (`docs/LAUNCH_STEP7.md`, no migration, decisions 30 to 33). Help in the account menu opens Relay's own messenger (`RELAY_HELP_WORKSPACE`), signed in by the API as the teammate with their workspace id and role, and offers support access beside it.
-- **L4**: not started.
+  - **L3b**: merged (#155; `docs/LAUNCH_STEP7.md`, no migration, decisions 30 to 33). Help in the account menu opens Relay's own messenger (`RELAY_HELP_WORKSPACE`), signed in by the API as the teammate with their workspace id and role, and offers support access beside it.
+- **L4**: in progress (decisions 34 to 37, as L4a, L4b and L4c).
+  - **L4a**: done locally (`docs/LAUNCH_STEP8.md`, no migration). Security headers on every response (`lib/security-headers.ts`), writes a cookie signs in tested against other sites, `npm run security:bundles` and `npm run security:audit` (counting `SHIPPED`, the dev dependencies the build bundles). React's server runtime, with a critical advisory in the deployed app, and seven production dependencies upgraded.
