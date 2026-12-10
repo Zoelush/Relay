@@ -88,7 +88,9 @@ test("a first-response countdown shows in the sidebar and a reply meets it", asy
 }) => {
   await conversation("Where is my parcel?", "chat");
   await open(page, "Where is my parcel?");
-  await expect(sla(page)).toContainText("Chat · all hours");
+  // The section appears once the details panel's own request answers; on a busy machine that has
+  // taken longer than the default 5 seconds. This test is about the clock, not how fast it loads.
+  await expect(sla(page)).toContainText("Chat · all hours", { timeout: 15_000 });
   await expect(sla(page).getByTestId("sla-first_response")).toContainText(
     /Due .* · in (1h 5\dm|2h 0m)/,
   );

@@ -10,6 +10,7 @@ import {
 import {
   createServer,
   type IncomingMessage,
+  type Server,
   type ServerResponse,
 } from "node:http";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
@@ -1992,11 +1993,49 @@ export async function startLocalRelay(
       },
     );
   });
-  await Promise.all([
-    new Promise<void>((r) => api.listen(apiPort, "127.0.0.1", r)),
-    new Promise<void>((r) => host.listen(hostPort, "127.0.0.1", r)),
+  let idp: Awaited<ReturnType<typeof startLocalIdp>> | null = null;
+  async function shutdown() {
+    for (const off of unregister) off();
+    stopped = true;
+    clearInterval(maintenanceTimer);
+    await maintenance;
+    for (const s of ws.clients) s.terminate();
+    ws.close();
+    await Promise.all([
+      new Promise<void>((r) => {
+        api.close(() => r());
+        api.closeAllConnections();
+      }),
+      new Promise<void>((r) => {
+        host.close(() => r());
+        host.closeAllConnections();
+      }),
+    ]);
+    await idp?.close();
+    await intercomStandIn?.close();
+    await ownStatus?.close();
+    while (requests.size || background.size)
+      await Promise.allSettled([...requests, ...background]);
+    await db.close();
+    await analyticsDb.close();
+  }
+  // A port someone else holds (another relay, another test run) fails here, by name, with
+  // everything started so far shut down, rather than crashing or hanging the caller. The socket
+  // server re-emits the API server's errors as its own, which throws with nobody listening, so
+  // while listening it has a listener that leaves the reporting to listenOnLoopback.
+  const reportedByListen = () => {};
+  ws.on("error", reportedByListen);
+  const listening = await Promise.allSettled([
+    listenOnLoopback(api, apiPort, "API"),
+    listenOnLoopback(host, hostPort, "host"),
   ]);
-  const idp = options.idpPort ? await startLocalIdp({ port: options.idpPort }) : null;
+  ws.off("error", reportedByListen);
+  const refused = listening.find((r): r is PromiseRejectedResult => r.status === "rejected");
+  if (refused) {
+    await shutdown();
+    throw refused.reason;
+  }
+  idp = options.idpPort ? await startLocalIdp({ port: options.idpPort }) : null;
   return {
     /** Phase 16 C4a: the stand-in identity provider, when started. */
     idp,
@@ -2025,32 +2064,27 @@ export async function startLocalRelay(
       for (const [socket, client] of sockets)
         if (client.subscriptions.has(conversationId)) socket.terminate();
     },
-    async close() {
-      for (const off of unregister) off();
-      stopped = true;
-      clearInterval(maintenanceTimer);
-      await maintenance;
-      for (const s of ws.clients) s.terminate();
-      ws.close();
-      await Promise.all([
-        new Promise<void>((r) => {
-          api.close(() => r());
-          api.closeAllConnections();
-        }),
-        new Promise<void>((r) => {
-          host.close(() => r());
-          host.closeAllConnections();
-        }),
-      ]);
-      await idp?.close();
-      await intercomStandIn?.close();
-      await ownStatus?.close();
-      while (requests.size || background.size)
-        await Promise.allSettled([...requests, ...background]);
-      await db.close();
-      await analyticsDb.close();
-    },
+    close: shutdown,
   };
+}
+/**
+ * Listens on loopback. Without an `error` listener a taken port throws out of Node's event loop
+ * (or, awaited, never settles); here it rejects naming the relay's port.
+ */
+function listenOnLoopback(server: Server, port: number, name: string) {
+  return new Promise<void>((done, fail) => {
+    const refused = (e: NodeJS.ErrnoException) =>
+      fail(
+        new Error(
+          `The local relay's ${name} port ${port} is unavailable (${e.code ?? "listen failed"}): another relay or test run may be using it.`,
+        ),
+      );
+    server.once("error", refused);
+    server.listen(port, "127.0.0.1", () => {
+      server.off("error", refused);
+      done();
+    });
+  });
 }
 /**
  * The Anthropic key in `.dev.vars`, if there is one (phase 08 Z2): with it, the local demo's Zoe
