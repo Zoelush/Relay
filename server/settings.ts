@@ -86,7 +86,7 @@ export async function settingsOverview(db: Sql, w: string, principal: string) {
   if (await has("teammates.manage")) pages.push("teammates", "roles");
   const manage = await has("workspace.manage");
   // Helpdesk (S2a): teams and routing, office hours and SLAs, each with its feature.
-  if (manage && (await flag(db, w, "routing_v1"))) pages.push("teams");
+  if (manage && (await flag(db, w, "routing_v1"))) pages.push("teams", "assignments");
   if (manage && (await flag(db, w, "sla_v1")))
     pages.push("office-hours", "slas");
   // Helpdesk data (S2b): tags and conversation attributes; ticket types with tickets.
@@ -118,6 +118,8 @@ export async function settingsOverview(db: Sql, w: string, principal: string) {
     }
   }
   if (await has("macros.use")) pages.push("macros");
+  // Customizations is about how the inbox works for you (its shortcuts, for now): every teammate.
+  pages.push("customizations");
   if (await flag(db, w, "agent_inbox_views_v1")) pages.push("views");
   // Workflows (phase 11 W2) have their own area; Settings links to it for those who manage them.
   if (manage && (await flag(db, w, "workflows_v1"))) pages.push("workflows");

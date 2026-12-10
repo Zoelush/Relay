@@ -58,3 +58,29 @@ The menu starts with a **Search settings** field. While the menu is hidden, the 
 - **Permissions:** it searches only the pages `settingsOverview` lists for the teammate, so it never offers a page they can't open.
 
 Tests: `tests/settings-search.test.ts` (matching, run against every page in `agent/settings.tsx`) and `tests/browser/settings-search.spec.ts`.
+
+## Settings › Inbox, after Intercom (December 2026)
+
+The Inbox group holds Intercom's six pages, in its order. Each one reuses what Relay already had:
+
+| Page | Address | What it is |
+|---|---|---|
+| Team inboxes | `#settings/teams` | The teams page. Opening a team expands it in place, as on Intercom. |
+| Assignments | `#settings/assignments` | Tabs over the same `teams` API: **Workload management** (each team inbox's method, limits and away rules; edited on the team) and **Teammate assignment** (each teammate's own limits). |
+| Macros | `#settings/macros` | Unchanged. |
+| Customizations | `#settings/customizations` | Every teammate's. The inbox's keyboard shortcuts, from `SHORTCUTS` in `agent/commands.tsx` (the same list as the `?` sheet), in cards. |
+| Tickets | `#settings/ticket-types` | The ticket types page, with a card for each kind (customer, back-office, tracker). |
+| SLAs | `#settings/slas` | Unchanged. |
+
+The Helpdesk group is gone:
+- Office hours moved to **Workspace**.
+- Tags, Attributes and Custom objects moved to **Data**.
+- Workflows moved to **Knowledge & AI**.
+- Saved views moved to **Personal**.
+
+Tabs on a Settings page use the messenger's underlined tab bar (`.pg-messenger-tabs`).
+
+Next steps, each its own change:
+- Assignments › **General** (default assignee, assigning to whoever replies, showing who else is viewing). These need new settings and server rules, so they ship behind a flag.
+- Customizations › **Composer** (team mentions, recipient check, emoji picker, blocking pasted text).
+- Macro folders and usage, if wanted.
