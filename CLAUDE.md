@@ -545,7 +545,10 @@ every start. When a change alters a screen they show, re-record its scenes with 
   `settings_v1`, with pages at `#settings/<page>`. A new configurable feature gets a page there (or a
   link card, if it's managed where the work happens), listed by `settingsOverview` with the
   permission it needs. The plan (S1–S3b) is complete. Its Inbox group follows Intercom's six pages (Team inboxes,
-  Assignments, Macros, Customizations, Tickets, SLAs; `docs/SETTINGS_PLAN.md`), and a page's tabs use `.pg-messenger-tabs`. A brand's messenger settings live in
+  Assignments, Macros, Customizations, Tickets, SLAs; `docs/SETTINGS_PLAN.md`), and a page's tabs use `.pg-messenger-tabs`.
+  Assignments › General (`docs/SETTINGS_STEP6.md`, `assignments_general_v1`) is read only through `assignmentSettings`
+  (today's behaviour while the flag is off); the default assignee is applied only by `applyDefaultAssignee`, after the
+  `assignment.default` job finds no workflow running and Zoe not answering (her handover applies it when she has no team). A brand's messenger settings live in
   `brands.settings` and are edited through `server/channel-settings.ts`, which keeps keys it doesn't
   own; allowed websites must be exact origins (`websiteOrigin`). Roles change only within the acting manager's own permissions, never their own, and always
   leaving an owner (`server/people-settings.ts`). Page

@@ -34,6 +34,7 @@ import { enqueueJob } from "./jobs";
 import { recordAudit } from "./audit";
 import { customerVisiblePart } from "./delivery-policy";
 import { confirmAiHelped, queueAiReply } from "./ai-agent";
+import { queueDefaultAssignment, selfAssignOnReply } from "./assignment-settings";
 import { inboundRules } from "./messenger-config";
 import { workspaceRedactor } from "./redaction";
 import { assertLinksAllowed, noteLinks } from "./link-policy";
@@ -769,6 +770,8 @@ export async function command(
       // (phase 11 W3) once no customer-facing workflow takes the first message.
       if (!(await workflowHolds(db, w, c.id, first.id)))
         await queueAiReply(db, w, c, first.id);
+      // Assignments › General: the default assignee, once nothing else takes it.
+      await queueDefaultAssignment(db, w, c.id);
       // For the teammate only: what the customer searched or read first (never delivered to them).
       if (help?.searched || help?.article)
         await append(
@@ -1102,6 +1105,9 @@ export async function command(
         // Zoe waits while a workflow is waiting for this answer, or may still take it (W3).
         if (!(await workflowHolds(db, w, c.id, part.id)))
           await queueAiReply(db, w, c, part.id);
+        // Assignments › General: a conversation's first customer message (one started another way,
+        // such as by a teammate, gets its first here) may go to the default assignee.
+        await queueDefaultAssignment(db, w, c.id, part.id);
       }
       // The customer is told of a workflow's message as of a reply (unread, notifications).
       if (kind === "workflow_message") await customerReply(db, w, c, part.seq);
@@ -1114,6 +1120,8 @@ export async function command(
           [w, c.id, part.created_at],
         );
         await customerReply(db, w, c, part.seq);
+        // Assignments › General: replying to a conversation nobody is assigned may make it yours.
+        if (actor.type === "teammate") await selfAssignOnReply(db, w, c, who);
         if (c.first_response_ms === null)
           metricsJobId = await enqueueJob(
             db,

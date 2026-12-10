@@ -229,6 +229,8 @@ export const NO_PERSONAL_DATA: Record<string, string> = {
       "test_baselines", "promotions",
       // P1b: whether the messenger may set companies.
       "people_settings",
+      // Assignments › General: a default team or teammate, and two switches.
+      "assignment_settings",
       // P3: custom object types and their reference fields.
       "object_types", "object_reference_fields",
     ].map((t) => [t, CONFIG]),

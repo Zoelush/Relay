@@ -31,6 +31,8 @@ export const TABLE_ACTIONS: Record<string, { noun: string; area: Area }> = {
   teammate: { noun: "Teammate", area: "People and roles" },
   team: { noun: "Team", area: "People and roles" },
   "team.member": { noun: "Team member", area: "People and roles" },
+  // Settings › Inbox › Assignments › General: the default assignee, self-assign and presence.
+  assignment_settings: { noun: "Assignment settings", area: "People and roles" },
   feature: { noun: "Feature", area: "Workspace" },
   brand: { noun: "Brand settings", area: "Workspace" },
   office_hours: { noun: "Office hours", area: "Workspace" },
