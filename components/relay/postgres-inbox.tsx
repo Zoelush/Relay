@@ -150,6 +150,8 @@ type Snapshot = Directory & {
     note: boolean;
     manage?: boolean;
     macros?: boolean;
+    /** Assignments › General: false when the workspace hides who else is viewing or replying. */
+    presence?: boolean;
     /** Phase 17 L2a: may set the workspace up (workspace.manage), for empty states' actions. */
     setup?: boolean;
     views?: boolean;
@@ -1079,8 +1081,9 @@ export default function PostgresInbox({
   }, [selected, sendFrame]);
   const { stop: stopWriting } = writing;
   useEffect(() => stopWriting, [mode, stopWriting]);
+  // Teammate presence (Assignments › General): when the workspace turns it off, nobody is shown.
   const here = describeActivity(
-    activity[selected] ?? {},
+    snapshot?.capabilities.presence === false ? {} : (activity[selected] ?? {}),
     (id) => snapshot?.teammates.find((t) => t.id === id)?.name ?? "A teammate",
   );
   const focusComposer = (next: "reply" | "note") => {

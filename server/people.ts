@@ -167,6 +167,8 @@ export async function seedFoundation(
     "security_v1",
     "ai_providers_v1",
     "billing_v1",
+    // Settings › Inbox › Assignments › General (docs/SETTINGS_STEP6.md).
+    "assignments_general_v1",
   ])
     await db.query(
       "INSERT INTO workspace_features(workspace_id,name,enabled) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",

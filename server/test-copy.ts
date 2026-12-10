@@ -39,6 +39,8 @@ export const COPIED: { table: string; why?: string; uploads?: true }[] = [
   // How work is organised.
   { table: "teams" },
   { table: "teammate_teams" },
+  // Assignments › General: its default names a team or teammate, both copied above.
+  { table: "assignment_settings" },
   // A calendar points at the version it publishes, so the versions go in first.
   { table: "business_calendars" },
   { table: "calendars" },
