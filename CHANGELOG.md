@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased: Security checks, and patched dependencies
+
+- **Patched dependencies.** React's server runtime, which the app's build bundles in, had a critical
+  remote code execution advisory, and seven production dependencies had advisories (`next` critical;
+  `zod`, `postal-mime`, `sharp` and `source-map-js` high). All are upgraded.
+- **Security headers on every response:** `Strict-Transport-Security`, `nosniff`, a referrer policy
+  and a permissions policy everywhere. Pages that don't say who may frame them can be framed only by
+  their own site. A page's own stricter header still wins.
+- **Checks that keep it that way:**
+  - `npm run security:audit` fails on a high or critical advisory in anything deployed, with dated
+    exceptions;
+  - `npm run security:bundles` fails on a secret in any file served to browsers;
+  - tests hold every write that a cookie signs in to refusing other sites.
+- **Details:** `docs/LAUNCH_STEP8.md`.
+
 ## Unreleased: Help from Relay, inside the app
 
 - **Help** in the account menu opens Relay's own messenger beside the inbox, already signed in. Ask

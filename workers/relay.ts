@@ -150,6 +150,7 @@ import { runBroadcast } from "../server/ticket-links";
 import { reevaluateJob, syncSla } from "../server/sla";
 import { drainAll } from "../server/routing";
 import { CoalescedPublisher } from "../server/publication";
+import { secured } from "../lib/security-headers";
 
 /** Phase 17 L1b: sign-up's settings, or undefined while it's off (or can't be on safely). */
 /** Phase 17 L3b: Relay's own workspace and brand, when the deployment names it. */
@@ -602,7 +603,8 @@ export class RelayHub extends DurableObject<Env> {
 // Phase 17 O1: each hop's span as a JSON line in the Worker's log (exported as OpenTelemetry hosted).
 setSpanSink(logSpan);
 const relayWorker = {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+  // Phase 17 L4a: every response carries the security headers it lacks (`lib/security-headers.ts`).
+  fetch: secured(async (request: Request, env: Env, ctx: ExecutionContext) => {
     const url = new URL(request.url);
     // The public API (phase 15 D1) and its reference are the API's too.
     if (url.pathname.startsWith("/v1/") || url.pathname === "/realtime" || /^\/(rest(\/|$)|developers$|oauth\/(token|revoke)$|ops(\/|$))/.test(url.pathname)) {
@@ -651,7 +653,7 @@ const relayWorker = {
           }
         : undefined,
     );
-  },
+  }),
   async queue(batch: MessageBatch<WorkMessage>, env: Env) {
     const runtime = environment(env);
     const handlers: Record<string, JobHandler> = {

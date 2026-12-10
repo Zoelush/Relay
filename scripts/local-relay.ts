@@ -20,6 +20,7 @@ import { parseEnv } from "node:util";
 import { WebSocketServer } from "ws";
 import { SignJWT, jwtVerify } from "jose";
 import { bodyLimit, bridgeAgentRequest, bridgeAuthRequest, bridgeSsoRequest, sessionCookie } from "../server/agent-bridge";
+import { secureResponse } from "../lib/security-headers";
 import { LOCAL_IDP_CLIENT, LOCAL_SUPPORT_STAFF, startLocalIdp } from "./local-idp";
 import { checkSsoDomainJob } from "../server/sso";
 import {
@@ -1677,8 +1678,11 @@ export async function startLocalRelay(
             headers: { ...given, "cf-connecting-ip": req.socket.remoteAddress ?? "" } as unknown as HeadersInit,
             ...(body.length ? { body } : {}),
           });
-          const r =
-            (await localFiles.handle(request)) ?? (await handler(request));
+          // Phase 17 L4a: secured as the hosted Workers secure every response.
+          const r = secureResponse(
+            (await localFiles.handle(request)) ?? (await handler(request)),
+            new URL(request.url).pathname,
+          );
           // Each Set-Cookie kept apart (signing in with two-factor sets one cookie and clears another).
           const cookies = r.headers.getSetCookie();
           res.writeHead(r.status, { ...Object.fromEntries(r.headers), ...(cookies.length ? { "set-cookie": cookies } : {}) });

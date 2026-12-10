@@ -195,6 +195,15 @@ statement, and the API boots the messenger itself (`bootMessenger`, shared with 
 brand's websites). The token carries the teammate's name, sign-in email, workspace id and role, never conversation data
 (a test fixes its claims). Only Relay's workspace may be framed by workspace addresses (`helpParent` in `messengerAsset`);
 never widen another brand's framing for it. Support access in the panel uses Settings' route and checks.
+Security headers (L4a, `docs/LAUNCH_STEP8.md`) are added once where each public host answers: `secured()` around a
+Worker's fetch, `appHeaders()` in `next.config.ts`, and `secureResponse` in the local relay (`lib/security-headers.ts`). A
+page sets only what's stricter or its own (`frame-ancestors`, `no-referrer`); never copy the baseline into a page. A new
+public Worker wraps its fetch, and a new top-level app path joins `APP_PATHS` or `FRAMED_ON_PURPOSE` (tests fail otherwise).
+A write that a cookie signs in checks its origin before anything else, and a new place that reads a cookie joins
+`COOKIE_READERS` in `tests/write-origins.test.ts`. `npm run security:audit` fails on high or critical in what's deployed: the
+production dependencies and `SHIPPED`, the dev dependencies the build bundles. Deployed code imports only production
+dependencies (a test reads them), and an exception is dated in `scripts/audit-exceptions.json` for at most 90 days.
+`npm run security:bundles` after a build; a secret it finds is rotated first.
 
 ## Build plan
 

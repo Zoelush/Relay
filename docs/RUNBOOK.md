@@ -404,3 +404,28 @@ Help in the agent app opens Relay's own messenger (`docs/LAUNCH_STEP7.md`).
   missing or misnamed.
 - **Rotating Relay's workspace's identity key** needs nothing else: Help signs with the key in its
   first slot.
+
+## Security checks (L4a)
+
+What `docs/LAUNCH_STEP8.md` added, and what to do with each.
+
+- **Before a merge and before a deploy,** run `npm run security:audit` with the other checks. It
+  fails on a high or critical advisory in what's deployed. Fix it by upgrading (an override in
+  `package.json` for a nested package).
+  - **If no fix exists yet and the vulnerable code isn't reached,** add an exception to
+    `scripts/audit-exceptions.json`: the advisory id, the package, why it's safe, the date added, and
+    an expiry at most 90 days later. It fails again when it expires.
+  - **If a build starts bundling another dev dependency into a Worker,** add it to `SHIPPED` in
+    `scripts/security-audit.ts`, so its advisories count.
+- **After a build,** run `npm run security:bundles`. It fails on a secret or a secret's value in any
+  file served to browsers, and names the file and what was found, never the value. If it finds one,
+  rotate that secret before anything else, then remove what put it in the bundle.
+- **`Strict-Transport-Security` covers every workspace address** (`includeSubDomains`, two years).
+  Before the first deploy that sends it, make sure every host under Relay's domain serves https
+  (wildcard certificate included): a browser that has seen it refuses http for two years. It isn't
+  submitted for preload. Leave that until the domain is settled.
+- **A page that must be framed by another site** sets its own `frame-ancestors`. In the app, a new
+  top-level path joins `APP_PATHS` or, framed on purpose, `FRAMED_ON_PURPOSE`
+  (`lib/security-headers.ts`). A test fails until it does.
+- **A new place that reads a cookie** joins `COOKIE_READERS` in `tests/write-origins.test.ts`, with
+  how its writes refuse another site.
