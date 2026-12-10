@@ -379,3 +379,28 @@ as `status.<Relay's domain>`, so it stays up when Relay doesn't.
   the incident channel what you posted: the command keeps no audit copy.
 - **To rotate the secret,** set the new one on the status Worker first, then on Relay's. Pushes fail
   for the minute between, and the page only says it can't see Relay's state after 3 minutes.
+
+## Relay supporting Relay (L3b)
+
+Help in the agent app opens Relay's own messenger (`docs/LAUNCH_STEP7.md`).
+
+- **To set it up:**
+  1. Make Relay's own workspace (`npm run workspace:create`) and invite Relay's support team to it.
+  2. In that workspace's Settings › Attributes, add two customer attributes, `relay_workspace` and
+     `relay_role`, as text. Allow the messenger to write both.
+  3. Turn its messenger on. Its brand needs no websites for Help.
+  4. Set `RELAY_HELP_WORKSPACE` (its id) on Relay's Worker. Set `RELAY_HELP_BRAND` too if its brand
+     isn't `default`.
+  5. If the agent app is served from a host that isn't a workspace address, list that origin in
+     `RELAY_HELP_PARENTS`.
+
+  Without `RELAY_HELP_WORKSPACE`, there's no Help item.
+- **What Relay's team sees:** the teammate's name and sign-in email, and the two attributes (their
+  workspace id and role). Never anything from their conversations. Teammates who sign in without an
+  email (the hosting sign-in) are told Help needs one.
+- **Support access** is offered beside it to teammates who may manage security, the same grant as
+  Settings › Support access. Ask in the conversation; they grant it there.
+- **If Help says Relay's help isn't available,** Relay's workspace's messenger is off, or its brand is
+  missing or misnamed.
+- **Rotating Relay's workspace's identity key** needs nothing else: Help signs with the key in its
+  first slot.

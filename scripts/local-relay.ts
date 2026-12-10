@@ -34,6 +34,9 @@ import {
   LOCAL_UPLOAD_LIMIT,
 } from "./local-storage";
 import { getIdentity, seedFoundation } from "../server/people";
+import { HELP_ATTRIBUTES, helpParent } from "../server/help";
+import { saveAttribute } from "../server/workspace-data";
+import { hashPassword } from "../server/passwords";
 import { tenant, digest, type Sql } from "../server/db";
 import { normalizeDoc, plainText, type RichDoc } from "../lib/rich-doc";
 import { seedHelpArticles } from "./help-articles/seed";
@@ -155,6 +158,9 @@ import { command, wakeConversation } from "../server/conversations";
 import { purgeDrafts } from "../server/drafts";
 import { purgeHelpSearches, reindexKnowledge } from "../server/help-search";
 
+/** Phase 17 L3b: Relay's own workspace locally. Its team is the fixture's own owner, so a demo (or a spec) can answer Help. */
+export const HELP_WORKSPACE = "relay";
+export const HELP_STAFF = "local-owner";
 export async function startLocalRelay(
   options: {
     /** Phase 17 S3b: the live customer cap (server/realtime.ts), lowered by the tests that reach it. */
@@ -240,6 +246,12 @@ export async function startLocalRelay(
      * server a test started (`startLocalStatus`) is used as it is, so it outlives the relay.
      */
     status?: { port: number; staleAfterMs?: number } | { origin: string; secret: string };
+    /**
+     * Phase 17 L3b: Relay's own workspace (`relay`, with every feature and the two attributes Help
+     * writes), so Help in the agent app opens its messenger. Off unless asked, so other specs' menus
+     * stay as they were.
+     */
+    help?: boolean;
     /** Phase 17 L1b: self-serve sign-up (on locally unless `false`), and its daily cap (tests lower it). */
     signup?: false | { enabled?: boolean; dailyCap?: number };
     /** Messenger drafts (messenger settings M1), likewise on locally unless turned off. */
@@ -501,6 +513,24 @@ export async function startLocalRelay(
     );
   // Phase 17 L1a: the demo workspace is also at its address, demo.relay.localhost.
   await assignAddress(db.connect, "demo", "demo", "local relay");
+  // Phase 17 L3b: Relay's own workspace, where Relay's team answers Help. Its two attributes are
+  // defined with the messenger allowed to write them, as a deployment's operator sets them up.
+  if (options.help) {
+    await tenant(db.connect, HELP_WORKSPACE, async (sql) => {
+      await seedFoundation(sql, HELP_WORKSPACE, HELP_STAFF, {
+        origins: [hostOrigin],
+        master: env.identityMaster,
+        identitySecret: new TextEncoder().encode(secret()),
+        allFeatures: true,
+      });
+      for (const name of Object.values(HELP_ATTRIBUTES)) {
+        const known = (await sql.query<{ id: string }>("SELECT id FROM attribute_definitions WHERE workspace_id=$1 AND owner_type='contact' AND name=$2", [HELP_WORKSPACE, name])).rows[0];
+        const { id } = known ?? (await saveAttribute(sql, HELP_WORKSPACE, HELP_STAFF, { owner: "contact", name, valueType: "string" }));
+        await saveAttribute(sql, HELP_WORKSPACE, HELP_STAFF, { id, action: "protect", messenger: true });
+      }
+    });
+    env.help = { workspace: HELP_WORKSPACE, brand: "default" };
+  }
   // Directory seed: a team and two tags per workspace, for assignment and tagging locally.
   for (const w of ["demo", "other"])
     await tenant(db.connect, w, async (sql) => {
@@ -1758,17 +1788,23 @@ export async function startLocalRelay(
       // The public API (phase 15 D1) and its reference go to the API too.
       /^\/(v1\/|rest(\/|$)|developers$|oauth\/(token|revoke)$|ops(\/|$))/.test(new URL(req.url).pathname)
         ? handleApi(req, env)
-        : messengerAsset(req, db.connect, (r) =>
-            portalAsset(r, db.connect, (x) =>
-              helpSite(
-                x,
-                db.connect,
-                apiOrigin,
-                staticResponse,
-                env.notify,
-                env.attachments,
+        : messengerAsset(
+            req,
+            db.connect,
+            (r) =>
+              portalAsset(r, db.connect, (x) =>
+                helpSite(
+                  x,
+                  db.connect,
+                  apiOrigin,
+                  staticResponse,
+                  env.notify,
+                  env.attachments,
+                ),
               ),
-            ),
+            [],
+            // Phase 17 L3b: the agent app (here, or at a workspace address) frames Relay's own messenger.
+            env.help ? { workspace: env.help.workspace, parent: (o) => helpParent(o, { appDomain, origins: [hostOrigin] }) } : undefined,
           ),
     );
     response.headers.append(
@@ -1908,7 +1944,8 @@ export async function startLocalRelay(
               "relay_local_agent=" +
               token +
               "; HttpOnly; SameSite=Strict; Path=/api/agent; Max-Age=3600",
-            "content-security-policy": `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ${apiOrigin.replace("http", "ws")}; img-src 'self' https:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'`,
+            // Phase 17 L3b: Help frames Relay's own messenger page from the API's origin.
+            "content-security-policy": `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ${apiOrigin.replace("http", "ws")}; img-src 'self' https:; frame-src 'self' ${apiOrigin}; object-src 'none'; base-uri 'none'; form-action 'self'`,
           },
         },
       );
@@ -2056,6 +2093,8 @@ if (
     idpPort: Number(process.env.RELAY_LOCAL_HOST_PORT ?? 8789) + 1,
     // Phase 17 L3a: the status page, two ports above the host (8791 by default).
     status: { port: Number(process.env.RELAY_LOCAL_HOST_PORT ?? 8789) + 2 },
+    // Phase 17 L3b: Relay's own workspace, so Help opens its messenger.
+    help: true,
     // Reranking stays offline: Workers AI isn't reachable from here.
     ai: key ? { model: claudeAnswerModel(key), classify: claudeClassifier(key) } : undefined,
   });
@@ -2066,6 +2105,14 @@ if (
       (process.env.RELAY_LOCAL_DIRECTORY ?? "work/local-relay") +
       ")." +
       (app.statusOrigin ? " Status page: " + app.statusOrigin + "." : ""),
+  );
+  // Phase 17 L3b: Help signs a teammate in by their sign-in email, which the fixture's owner hasn't
+  // got. Locally only, they're given one (with a password nobody knows), so Help works in the demo.
+  await tenant(app.db.connect, "demo", (sql) =>
+    sql.query(
+      "INSERT INTO teammate_credentials(workspace_id,teammate_id,email,password_hash) SELECT 'demo','owner',$1,$2 WHERE NOT EXISTS(SELECT 1 FROM teammate_credentials WHERE workspace_id='demo' AND teammate_id='owner')",
+      ["owner@demo.relay.localhost", hashPassword(crypto.randomUUID() + crypto.randomUUID())],
+    ),
   );
   console.log(
     key

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: Help from Relay, inside the app
+
+- **Help** in the account menu opens Relay's own messenger beside the inbox, already signed in. Ask
+  Relay's team anything and see the answers there, without leaving the app.
+- **Relay's team knows who's asking:** your name, sign-in email, workspace and role. Never anything
+  from your conversations.
+- **Support access from the same place:** if Relay's team asks to look, teammates who manage security
+  can let them, read-only, for 1, 7 or 14 days, or revoke it. It's the same grant as Settings.
+- **Details:** `docs/LAUNCH_STEP7.md`.
+
 ## Unreleased: Search Settings
 
 - **A "Search settings" field** at the top of the Settings menu finds any of its pages as you type.

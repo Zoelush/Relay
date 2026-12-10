@@ -39,6 +39,7 @@ import "../../agent/inbox.css";
 import { useAgentTheme } from "../../agent/theme";
 import { AccountMenu } from "../../agent/account-menu";
 import { FirstRun, GetSetUp, SetupBanner, useOnboarding, type Onboarding } from "../../agent/onboarding";
+import { HelpPanel } from "../../agent/help";
 import { api, InboxError } from "../../agent/api";
 import { InboxViews, type ViewCount } from "../../agent/views";
 import { EmptyState } from "../../agent/empty";
@@ -133,7 +134,16 @@ type Snapshot = Directory & {
   conversations: Conversation[];
   teammate: { id: string; name: string; role_id?: string };
   /** The account menu: the teammate's role and the workspace's name. */
-  account?: { role: string; relaySession?: boolean; workspace: { id: string; name: string }; readOnly?: boolean; limitedSeat?: boolean };
+  account?: {
+    role: string;
+    relaySession?: boolean;
+    workspace: { id: string; name: string };
+    readOnly?: boolean;
+    limitedSeat?: boolean;
+    /** Phase 17 L3b: Help (Relay's own messenger), and support access offered there. */
+    help?: boolean;
+    supportAccess?: boolean;
+  };
   storage: { engine: string; transport: string; workspaceId: string };
   capabilities: {
     reply: boolean;
@@ -309,6 +319,8 @@ export default function PostgresInbox({
   // Phase 17 L1b: the first run and "Get set up" (docs/LAUNCH_STEP2.md).
   const onboarding = useOnboarding(!!snapshot);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
   const reloadOnboarding = onboarding.reload;
   const openSetup = useCallback(() => {
     setSetupOpen(true);
@@ -1785,6 +1797,7 @@ export default function PostgresInbox({
                   : undefined
               }
               onSetup={onboarding.data?.steps.length ? openSetup : undefined}
+              onHelp={snapshot.account?.help ? () => setHelpOpen(true) : undefined}
             />
           ) : (
             <div className="pg-nav-foot" title="Authenticated inbox">
@@ -1809,6 +1822,8 @@ export default function PostgresInbox({
         <SetupBanner data={onboarding.data} onOpen={openSetup} onHide={() => void api<Onboarding>("checklist", { dismissed: true }).then(onboarding.setData)} />
       )}
       {setupOpen && onboarding.data && <GetSetUp data={onboarding.data} onClose={() => setSetupOpen(false)} onChange={onboarding.setData} />}
+      {/* Phase 17 L3b: Relay's own messenger, beside the app. */}
+      {helpOpen && snapshot?.account?.help && <HelpPanel supportAccess={!!snapshot.account.supportAccess} onClose={closeHelp} />}
       {/* Phase 16 C7b: Relay support's session is read-only, and says so. */}
       {snapshot?.account?.readOnly && (
         <p role="status" className="pg-support-banner">
