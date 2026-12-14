@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: The agent copilot: suggested replies, Ask copilot, summaries and catch-up
+## Unreleased: The agent copilot: suggested replies, Ask copilot, summaries, catch-up, writing help and translation
 
 - **Suggest reply** drafts a reply to the customer from your knowledge, written into a panel above the
   reply as it's generated, with its sources. **Insert into reply** adds it to your draft without the
@@ -26,6 +26,14 @@
 - Settings › Copilot has switches for **Summaries** and **Catch-up**.
 - Relay now records which sent replies started as a copilot suggestion, and whether they were edited,
   beside the reply and never in what the customer receives.
+- **Writing help** expands, shortens, makes friendlier or more formal, or fixes the grammar of the text you
+  select (or your whole draft), and replaces it in place when you choose.
+- **Translate this conversation** shows each of the customer's messages in your language, new ones
+  included, with a good or poor rating on each. It's off until you turn it on, per conversation.
+- **Translate to <language>** translates your reply into the customer's language as a draft you can edit.
+  The customer gets the translation; your original stays beside it for the team.
+- **Your language** is a new setting in your profile. Settings › Copilot sets the **tone** of translated
+  replies and a **glossary** of terms to keep or translate one way.
 - Behind the `copilot_v1` flag, off by default.
 
 ## Unreleased: Help articles on running a workspace

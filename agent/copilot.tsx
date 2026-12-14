@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import { BookOpen, History, ListCollapse, Lock, MessageCircleQuestion, Sparkles, Square, X } from "lucide-react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { BookOpen, History, Languages, ListCollapse, Lock, MessageCircleQuestion, Sparkles, Square, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { api, chosenWorkspace, InboxError, UNAVAILABLE, UNREACHABLE } from "./api";
 import type { CopilotAccess, CopilotCapability, CopilotEvent, CopilotSource } from "../lib/copilot";
-import { CATCH_UP_FROM, MAX_QUESTION, NOTE_PREFIX } from "../lib/copilot";
+import { CATCH_UP_FROM, COMPOSE_ACTIONS, MAX_COMPOSE, MAX_QUESTION, MAX_TRANSLATE_PARTS, NOTE_PREFIX, sameLanguage, type ComposeAction } from "../lib/copilot";
+import { languageName } from "../lib/zoe-voice";
 
 /**
  * The agent copilot in the inbox (phase 10 K1; docs/COPILOT_STEP1.md): a suggested reply and
@@ -83,12 +84,20 @@ export function CopilotButtons({
   onOpen,
   canReply,
   newSince,
+  onCompose,
+  translateTo,
+  onTranslate,
 }: {
   access: CopilotAccess | null;
   onOpen: (c: CopilotCapability) => void;
   canReply: boolean;
   /** How many messages and notes are new since the teammate last looked (catch-up's offer). */
   newSince: number;
+  /** K3: writing help on the selected text (or the whole draft). */
+  onCompose: (action: ComposeAction) => void;
+  /** K3: the customer's language, when it isn't the teammate's (the reply can be translated into it). */
+  translateTo: string | null;
+  onTranslate: () => void;
 }) {
   if (!access) return null;
   const show = (c: CopilotCapability) => !access.capabilities[c].why && (c !== "suggest" || canReply);
@@ -115,6 +124,32 @@ export function CopilotButtons({
           <History size={14} aria-hidden="true" /> Catch up ({newSince} new)
         </button>
       )}
+      {show("compose") && (
+        // A native list: keyboard and screen readers know it, and choosing runs it at once.
+        <select
+          className="pg-copilot-button pg-copilot-compose"
+          aria-label="Writing help"
+          title={title("compose", "Copilot rewrites the selected text, or the whole draft")}
+          disabled={!!access.paused}
+          value=""
+          onMouseDown={(e) => e.stopPropagation()}
+          onChange={(e) => {
+            if (e.target.value) onCompose(e.target.value as ComposeAction);
+          }}
+        >
+          <option value="">Writing help…</option>
+          {(Object.keys(COMPOSE_ACTIONS) as ComposeAction[]).map((a) => (
+            <option key={a} value={a}>
+              {COMPOSE_ACTIONS[a]}
+            </option>
+          ))}
+        </select>
+      )}
+      {show("translate") && canReply && translateTo && (
+        <button type="button" className="pg-copilot-button" disabled={!!access.paused} title={title("translate", "Copilot translates your reply into the customer's language")} onClick={onTranslate}>
+          <Languages size={14} aria-hidden="true" /> Translate to {languageName(translateTo) || translateTo}
+        </button>
+      )}
     </>
   );
 }
@@ -129,7 +164,14 @@ type Run = {
   cached: boolean;
 };
 const IDLE: Run = { status: "idle", text: "", sources: [], general: false, note: null, cached: false };
-const HEADING: Record<CopilotCapability, string> = { suggest: "Suggested reply", ask: "Ask copilot", summarize: "Summary", catchup: "Catch-up" };
+const HEADING: Record<CopilotCapability, string> = {
+  suggest: "Suggested reply",
+  ask: "Ask copilot",
+  summarize: "Summary",
+  catchup: "Catch-up",
+  compose: "Writing help",
+  translate: "Translation",
+};
 /** Everything but a question starts writing as soon as the panel opens. */
 const startsAtOnce = (c: CopilotCapability) => c !== "ask";
 
@@ -142,6 +184,9 @@ export function CopilotPanel({
   capability,
   since,
   canNote,
+  extra,
+  replaceLabel,
+  onReplace,
   onClose,
   onInsert,
 }: {
@@ -151,6 +196,11 @@ export function CopilotPanel({
   since?: number;
   /** Whether the teammate may add internal notes (a summary can be added as one). */
   canNote?: boolean;
+  /** K3: what writing help or a translation works on (sent with the request). */
+  extra?: Record<string, unknown>;
+  /** K3: puts the finished text in the composer (writing help replaces the selection; a translation, the draft). */
+  replaceLabel?: string;
+  onReplace?: (text: string) => void;
   onClose: () => void;
   onInsert: (text: string) => void;
 }) {
@@ -176,11 +226,13 @@ export function CopilotPanel({
               ? { ...r, status: "done", note: e.caution, cached: !!e.cached }
               : e.type === "withdrawn"
                 ? { ...r, status: "withdrawn", text: "", note: e.reason }
-                : { ...r, status: "failed", note: e.message },
+                : e.type === "error"
+                  ? { ...r, status: "failed", note: e.message }
+                  : r,
       );
     };
     return streamCopilot(
-      { capability, conversationId, ...(q === undefined ? {} : { question: q }), ...(capability === "catchup" ? { since } : {}) },
+      { capability, conversationId, ...(q === undefined ? {} : { question: q }), ...(capability === "catchup" ? { since } : {}), ...extra },
       onEvent,
       c.signal,
     )
@@ -212,7 +264,7 @@ export function CopilotPanel({
     setRun((r) => ({ ...r, status: "stopped", note: "Stopped." }));
   };
   const writing = run.status === "writing";
-  const heading = HEADING[capability];
+  const heading = capability === "compose" && typeof extra?.action === "string" ? `Writing help · ${COMPOSE_ACTIONS[extra.action as ComposeAction]}` : HEADING[capability];
   /** A summary or catch-up, kept in the conversation as the teammate's own internal note. */
   const addNote = () => {
     setNoted("adding");
@@ -284,6 +336,11 @@ export function CopilotPanel({
             Insert into reply
           </button>
         )}
+        {onReplace && run.status === "done" && run.text && (
+          <button type="button" className="pg-copilot-insert" onClick={() => onReplace(run.text)}>
+            {replaceLabel ?? "Replace"}
+          </button>
+        )}
         {summary && run.status === "done" && run.text && canNote && noted !== "added" && (
           <button type="button" className="pg-copilot-insert" disabled={noted === "adding"} onClick={addNote}>
             Add as internal note
@@ -305,11 +362,198 @@ export function CopilotPanel({
 export const withoutCitations = (text: string) => text.replace(/\s*\[\d+\]/g, "").trim();
 
 /** Marks the reply's text as copilot's until the teammate edits what was inserted. */
-export function CopilotProvenance({ inserted, draftText }: { inserted: string | null; draftText: string }) {
+export function CopilotProvenance({ inserted, draftText, label }: { inserted: string | null; draftText: string; label?: string }) {
   if (!inserted || !draftText.replace(/\s+/g, " ").includes(inserted.replace(/\s+/g, " "))) return null;
   return (
     <small className="pg-copilot-chip" data-copilot-provenance>
-      <Sparkles size={12} aria-hidden="true" /> Written by copilot · review before sending
+      <Sparkles size={12} aria-hidden="true" /> {label ?? "Written by copilot · review before sending"}
     </small>
   );
 }
+
+/** K3: translation in the open conversation (decision 15), as the server keeps it. */
+export type Translations = {
+  available: boolean;
+  why: string | null;
+  on: boolean;
+  language: string;
+  customerLanguage: string | null;
+  translations: { partId: string; text: string; from: string | null; same: boolean; rating: string | null }[];
+  originals: { partId: string; original: string; language: string }[];
+};
+type TranslationView = {
+  /** Each customer message's translation into the teammate's language, once it's there. */
+  messages: Map<string, { text: string; from: string | null; same: boolean; rating: string | null }>;
+  /** A reply sent as copilot's translation: the teammate's original. */
+  originals: Map<string, { original: string; language: string }>;
+  rate: (partId: string, rating: "good" | "bad") => void;
+};
+const NO_TRANSLATIONS: TranslationView = { messages: new Map(), originals: new Map(), rate: () => {} };
+export const CopilotTranslations = createContext<TranslationView>(NO_TRANSLATIONS);
+
+/**
+ * Translation for one conversation: what the server keeps, switched on and off, and (while it's
+ * on) the customer's messages not yet translated sent to copilot, a batch at a time, as they arrive.
+ */
+export function useCopilotTranslations(conversationId: string | null, customerParts: string[], enabled: boolean) {
+  const [info, setInfo] = useState<(Translations & { conversationId: string }) | null>(null);
+  const [error, setError] = useState("");
+  const asked = useRef(new Set<string>());
+  const busy = useRef(false);
+  const running = useRef<AbortController | null>(null);
+  const [round, setRound] = useState(0);
+  // A batch in flight stops only when the conversation changes or the inbox closes, never because a
+  // translation arrived (which changes what's missing).
+  useEffect(
+    () => () => {
+      running.current?.abort();
+      running.current = null;
+      busy.current = false;
+    },
+    [conversationId],
+  );
+  const [loads, setLoads] = useState(0);
+  useEffect(() => {
+    if (!conversationId || !enabled) return;
+    let live = true;
+    asked.current = new Set();
+    api<Translations>("copilot-translations?conversation=" + encodeURIComponent(conversationId))
+      .then((t) => {
+        if (!live) return;
+        setInfo({ ...t, conversationId });
+        setError("");
+      })
+      .catch(() => live && setInfo(null));
+    return () => {
+      live = false;
+    };
+  }, [conversationId, enabled, loads]);
+  const current = info && info.conversationId === conversationId ? info : null;
+  const missing = current?.on ? customerParts.filter((id) => !current.translations.some((t) => t.partId === id)) : [];
+  const key = missing.join(",");
+  useEffect(() => {
+    if (!current?.on || !key || busy.current || !conversationId) return;
+    // Each message is asked for once: one copilot withdrew or failed isn't asked again and again.
+    const batch = key
+      .split(",")
+      .filter((id) => !asked.current.has(id))
+      .slice(0, MAX_TRANSLATE_PARTS);
+    if (!batch.length) return;
+    batch.forEach((id) => asked.current.add(id));
+    busy.current = true;
+    const controller = new AbortController();
+    running.current = controller;
+    streamCopilot(
+      { capability: "translate", conversationId, partIds: batch },
+      (e) => {
+        if (e.type === "translation")
+          setInfo((i) =>
+            i && i.conversationId === conversationId
+              ? { ...i, translations: [...i.translations.filter((t) => t.partId !== e.partId), { partId: e.partId, text: e.text, from: e.from, same: e.same, rating: null }] }
+              : i,
+          );
+        else if (e.type === "error" || e.type === "withdrawn") setError(e.type === "error" ? e.message : e.reason);
+      },
+      controller.signal,
+    )
+      .catch((e: unknown) => {
+        if (!controller.signal.aborted) setError(e instanceof Error ? e.message : UNAVAILABLE);
+      })
+      .finally(() => {
+        if (running.current !== controller) return;
+        running.current = null;
+        busy.current = false;
+        // Anything that arrived meanwhile is asked for next.
+        setRound((n) => n + 1);
+      });
+  }, [key, current?.on, conversationId, round]);
+  const toggle = (on: boolean) => {
+    if (!conversationId) return;
+    setError("");
+    api<Translations>("copilot-translating", { conversationId, on })
+      .then((t) => setInfo({ ...t, conversationId }))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : UNAVAILABLE));
+  };
+  const view: TranslationView = current
+    ? {
+        messages: new Map(current.on ? current.translations.map((t) => [t.partId, t]) : []),
+        originals: new Map(current.originals.map((o) => [o.partId, o])),
+        rate: (partId, rating) => {
+          setInfo((i) => (i ? { ...i, translations: i.translations.map((t) => (t.partId === partId ? { ...t, rating } : t)) } : i));
+          api("copilot-translation-rating", { partId, rating }).catch((e: unknown) => setError(e instanceof Error ? e.message : UNAVAILABLE));
+        },
+      }
+    : NO_TRANSLATIONS;
+  return { info: current, view, toggle, error, refresh: () => setLoads((n) => n + 1) };
+}
+
+/** Offers, or says, translation of the conversation: shown when the customer writes in another language. */
+export function CopilotTranslateBar({ info, error, onToggle }: { info: Translations | null; error: string; onToggle: (on: boolean) => void }) {
+  if (!info || !info.customerLanguage || sameLanguage(info.customerLanguage, info.language) || (!info.available && !info.on)) return null;
+  const from = languageName(info.customerLanguage) || info.customerLanguage;
+  const to = languageName(info.language) || info.language;
+  return (
+    <div className="pg-copilot-translate-bar" role="group" aria-label="Translation">
+      <Languages size={14} aria-hidden="true" />
+      {info.on ? (
+        <>
+          <span>
+            Showing {from} messages in {to}.
+          </span>
+          <button type="button" onClick={() => onToggle(false)}>
+            Stop translating
+          </button>
+        </>
+      ) : (
+        <>
+          <span>This customer writes in {from}.</span>
+          <button type="button" onClick={() => onToggle(true)}>
+            Translate this conversation
+          </button>
+        </>
+      )}
+      {error && <small role="alert">{error}</small>}
+    </div>
+  );
+}
+
+/** Under a customer's message: copilot's translation, and the teammate's rating of it. */
+export function MessageTranslation({ partId }: { partId: string }) {
+  const view = useContext(CopilotTranslations);
+  const t = view.messages.get(partId);
+  if (!t || t.same) return null;
+  return (
+    <div className="pg-copilot-translation" data-translation>
+      <small>
+        <Languages size={12} aria-hidden="true" /> Translated by copilot{t.from ? ` from ${languageName(t.from) || t.from}` : ""}
+      </small>
+      <p>{t.text}</p>
+      <span className="pg-copilot-rate" role="group" aria-label="Rate this translation">
+        <button type="button" aria-label="Good translation" aria-pressed={t.rating === "good"} onClick={() => view.rate(partId, "good")}>
+          <ThumbsUp size={12} aria-hidden="true" />
+        </button>
+        <button type="button" aria-label="Poor translation" aria-pressed={t.rating === "bad"} onClick={() => view.rate(partId, "bad")}>
+          <ThumbsDown size={12} aria-hidden="true" />
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/** Under a reply sent as copilot's translation: the teammate's own words (internal only). */
+export function ReplyOriginal({ partId }: { partId: string }) {
+  const o = useContext(CopilotTranslations).originals.get(partId);
+  const [open, setOpen] = useState(false);
+  if (!o) return null;
+  return (
+    <div className="pg-copilot-translation" data-original>
+      <button type="button" className="pg-copilot-original-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Languages size={12} aria-hidden="true" /> Translated into {languageName(o.language) || o.language} by copilot · {open ? "Hide" : "Show"} your original
+      </button>
+      {open && <p>{o.original}</p>}
+    </div>
+  );
+}
+
+/** Writing help's limit, for the inbox to check before asking. */
+export const COMPOSE_LIMIT = MAX_COMPOSE;

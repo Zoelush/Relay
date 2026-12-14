@@ -147,7 +147,7 @@ export interface Command {
    * Phase 10 K2: a teammate's reply that started as copilot's suggestion, and whether they edited
    * it. Kept in `copilot_uses`, never in the part's data (decision 6).
    */
-  copilot?: { capability?: unknown; edited?: unknown };
+  copilot?: { capability?: unknown; edited?: unknown; original?: unknown; language?: unknown };
 }
 export type HelpContext = {
   searched?: string;
@@ -1142,6 +1142,24 @@ export async function command(
             "INSERT INTO copilot_uses(workspace_id,part_id,conversation_id,teammate_id,capability,edited) VALUES($1,$2,$3,$4,'suggest',$5)",
             [w, part.id, c.id, who.id, p.copilot.edited === true],
           );
+        // K3 (decision 3): sent as copilot's translation, the teammate's original is kept beside it,
+        // internal only, with the workspace's redaction rules applied as it's stored.
+        if (
+          actor.type === "teammate" &&
+          p.copilot?.capability === "translate" &&
+          typeof p.copilot.original === "string" &&
+          p.copilot.original.trim() &&
+          p.copilot.original.length <= 5000 &&
+          typeof p.copilot.language === "string" &&
+          /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(p.copilot.language)
+        ) {
+          const r = await workspaceRedactor(db, w);
+          const original = p.copilot.original.trim();
+          await db.query(
+            "INSERT INTO copilot_uses(workspace_id,part_id,conversation_id,teammate_id,capability,edited,original,language) VALUES($1,$2,$3,$4,'translate',$5,$6,$7)",
+            [w, part.id, c.id, who.id, p.copilot.edited === true, r.on ? r.text(original) : original, p.copilot.language],
+          );
+        }
       }
       await syncUnread(
         db,

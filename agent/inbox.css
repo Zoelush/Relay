@@ -556,6 +556,27 @@ kbd { font:11px ui-monospace, monospace; border:1px solid var(--pg-border-strong
 .pg-copilot-actions button { display:inline-flex; align-items:center; gap:4px; background:none; border:1px solid var(--pg-border-strong); border-radius:6px; padding:4px 10px; color:var(--pg-text); cursor:pointer; }
 .pg-copilot-actions .pg-copilot-insert { background:var(--pg-tint-violet); color:var(--pg-on-accent); border-color:var(--pg-tint-violet); }
 .pg-copilot-chip { justify-self:start; display:inline-flex; align-items:center; gap:4px; white-space:nowrap; color:var(--pg-tint-violet); background:var(--pg-tint-violet-bg); border-radius:10px; padding:1px 8px; font-size:11px; margin:6px 14px 0; }
+/* Phase 10 K3: writing help, the translation bar, translations under messages, and the glossary. */
+select.pg-copilot-compose { background:none; border:0; font:inherit; font-size:13px; cursor:pointer; padding:2px 0; }
+select.pg-copilot-compose:disabled { color:var(--pg-muted); cursor:default; }
+.pg-copilot-translate-bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 14px; padding:6px 10px; border-radius:8px; background:var(--pg-tint-violet-bg); color:var(--pg-text); font-size:12px; }
+.pg-copilot-translate-bar > svg { color:var(--pg-tint-violet); }
+.pg-copilot-translate-bar button { background:none; border:1px solid var(--pg-border-strong); border-radius:6px; padding:2px 8px; color:var(--pg-text); cursor:pointer; font-size:12px; }
+.pg-copilot-translate-bar small { color:var(--pg-danger-text); }
+.pg-copilot-translation { margin-top:6px; padding-top:6px; border-top:1px dashed var(--pg-border-strong); }
+.pg-copilot-translation small { display:inline-flex; align-items:center; gap:4px; color:var(--pg-tint-violet); font-size:11px; }
+.pg-copilot-translation p { margin:2px 0 0; white-space:pre-wrap; }
+.pg-copilot-rate { display:inline-flex; gap:2px; margin-top:2px; }
+.pg-copilot-rate button { background:none; border:1px solid transparent; border-radius:4px; padding:1px 4px; color:var(--pg-muted); cursor:pointer; }
+.pg-copilot-rate button[aria-pressed="true"] { color:var(--pg-tint-violet); border-color:var(--pg-tint-violet); }
+.pg-copilot-original-toggle { display:inline-flex; align-items:center; gap:4px; background:none; border:0; padding:0; color:var(--pg-tint-violet); font-size:11px; cursor:pointer; }
+.pg-copilot-tone { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+.pg-copilot-glossary-title { margin:4px 0 6px; font-size:13px; }
+.pg-copilot-term input, .pg-copilot-term select, .pg-copilot-tone select { border:1px solid var(--pg-input-border); border-radius:6px; padding:5px 8px; background:var(--pg-surface); color:var(--pg-text); }
+.pg-copilot-glossary { list-style:none; margin:0 0 8px; padding:0; display:grid; gap:4px; }
+.pg-copilot-glossary li { display:flex; align-items:center; gap:8px; }
+.pg-copilot-glossary button { margin-left:auto; }
+.pg-copilot-term { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
 /* Step D2: conversation details sidebar. */
 .pg-context { width:300px; flex-shrink:0; overflow:auto; border-left:1px solid var(--pg-border); background:var(--pg-surface); padding:16px; display:grid; align-content:start; gap:18px; font-size:13px; }
 .pg-context h3 { margin:0 0 8px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--pg-text-3); }

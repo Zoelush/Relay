@@ -136,6 +136,7 @@ test("settings: off by default; your profile and notifications for everyone; Gen
       role: "agent",
       timezone: null,
       signature: "",
+      language: "en",
       notifications: { desktop: false, sound: false },
     });
     const saved = await agent(

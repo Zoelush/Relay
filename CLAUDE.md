@@ -249,8 +249,8 @@ complete, with the Claude evaluation baseline waiting for a key. Monitors (`serv
 `zoe_monitors_v1`) are checked hourly by the sweep (`checkMonitors`); what trips one is
 `tripped()` in `lib/zoe-monitors.ts`, shared with the pages. A notification is either a mention
 (conversation, part, author) or a `zoe_incident` (incident only). Phase 10, the agent copilot
-(`docs/COPILOT_PLAN.md`, on `feature/copilot`, `copilot_v1`), has K1 and K2 done locally (`docs/COPILOT_STEP1.md`, `STEP2.md`,
-migrations 0127 and 0128). Copilot writes only to the teammate: its text reaches a customer only when the teammate inserts
+(`docs/COPILOT_PLAN.md`, on `feature/copilot`, `copilot_v1`), has K1 to K3 done locally (`docs/COPILOT_STEP1.md` to `STEP3.md`,
+migrations 0127 to 0129). Copilot writes only to the teammate: its text reaches a customer only when the teammate inserts
 it and sends their own reply, whose data never mentions copilot (a reply it helped with is recorded in `copilot_uses`
 beside the part). The one part copilot writes is its automatic summary, an internal note from `runCopilotSummary`
 (job `copilot.summary`, queued by `queueCopilotSummary` from reassignment and Zoe's handover), never twice for the same
@@ -264,7 +264,11 @@ tokens and `first_token_ms`), which is the `copilot_tokens` meter's source. That
 invoice or in the spend total. Its models are `CopilotModel` (`server/copilot-model.ts`; Claude streaming through the
 SDK, a workspace's own provider through `withWorkspaceModels`, the stand-in in tests); the fallback is used only
 before any text has streamed, and every finished text passes `guardText`. The response is newline-delimited JSON
-(`CopilotEvent`); the bridge gives only `copilot` its 60 seconds. Phase 12 (`docs/OMNICHANNEL_PLAN.md`):
+(`CopilotEvent`); the bridge gives only `copilot` its 60 seconds. Translation (K3) spends tokens only where a
+teammate switched it on for the conversation (`copilot_translating`, checked in `translateMessages`); a message's
+translation is kept once per message and language (`copilot_translations`), and a reply sent as copilot's
+translation keeps the teammate's original in `copilot_uses`, never in the part's data. Writing help's text and a
+reply to translate reach the model as a `<draft>` data block, and the glossary as data under the rules. Phase 12 (`docs/OMNICHANNEL_PLAN.md`):
 E1, the channel contract (`server/channels.ts`, `channels_v1`), E2, email in (`server/email-in.ts`, `channel_email_v1`), E3, email
 out (`server/email-out.ts`), and E4, email in the inbox, are done locally (`docs/OMNICHANNEL_STEP1.md` to `STEP4.md`): email is
 complete. E5, WhatsApp (`server/whatsapp.ts`, `channel_whatsapp_v1`), and E6, SMS (`server/sms.ts`, `channel_sms_v1`), and E7,

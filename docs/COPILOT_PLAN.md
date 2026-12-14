@@ -73,6 +73,17 @@ action sends anything.
 13. **Catch-up is a button**, offered on opening a conversation with at least three new messages or
     notes since the teammate last looked. It costs tokens only when pressed.
 
+## Decisions for K3 (asked, 14 December 2026)
+
+14. **A teammate's language is a profile setting**, English until they change it. Translation goes to and
+    from it.
+15. **Inbound translation is per conversation**: the inbox offers "Translate this conversation" when the
+    customer writes in another language. Once on (for that teammate), every customer message there is
+    shown translated with the original alongside, new ones included. Tokens are spent only where it's on.
+16. **Tone and glossary live on Settings › Copilot**: a Translation section with the tone (formal,
+    informal, or as the customer writes) and glossary terms kept as they are or always translated a
+    given way per language.
+
 ## Steps
 
 | Step | What it builds |
@@ -99,4 +110,5 @@ Each step ships the usual:
 
 - **K1:** done locally (`docs/COPILOT_STEP1.md`).
 - **K2:** done locally (`docs/COPILOT_STEP2.md`).
-- **K3:** next.
+- **K3:** done locally (`docs/COPILOT_STEP3.md`).
+- **K4:** next.

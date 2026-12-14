@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
+import { MessageTranslation, ReplyOriginal } from "./copilot";
 import { channelLabel, DELIVERY_LABELS, type DeliveryStatus } from "../lib/channels";
 import { EmailView } from "./email-view";
 import { SideReply } from "./side-conversations";
@@ -365,6 +366,9 @@ function Message({
           </p>
         )}
         {p.kind === "ai_reply" && <AiReplyDetails p={p} />}
+        {/* Phase 10 K3: copilot's translation of a customer's message, and a translated reply's original. */}
+        {p.kind === "customer_message" && !p.data.deleted && <MessageTranslation partId={p.id} />}
+        {p.kind === "teammate_reply" && <ReplyOriginal partId={p.id} />}
         {side?.automatic && <small className="pg-muted">An automatic reply ({side.automatic.replace("_", " ")}).</small>}
         {side && <SideReply sideId={side.sideId} />}
         {p.channel === "email" && (p.kind === "customer_message" || side?.direction === "in") && (

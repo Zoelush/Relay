@@ -26,11 +26,49 @@ export const COPILOT_CAPABILITIES = {
     label: "Catch-up",
     description: "What changed since a teammate last looked, offered when there are several new messages. Teammates only.",
   },
+  // Phase 10 K3 (docs/COPILOT_STEP3.md).
+  compose: {
+    label: "Writing help",
+    description: "Selected text in a reply or note expanded, shortened, made friendlier or more formal, or its grammar fixed.",
+  },
+  translate: {
+    label: "Translation",
+    description: "A customer's messages shown in the teammate's language, and replies translated into the customer's as an editable draft.",
+  },
 } as const satisfies Record<string, { label: string; description: string }>;
 export type CopilotCapability = keyof typeof COPILOT_CAPABILITIES;
 export const CAPABILITY_IDS = Object.keys(COPILOT_CAPABILITIES) as CopilotCapability[];
 export const isCapability = (v: unknown): v is CopilotCapability =>
   typeof v === "string" && Object.hasOwn(COPILOT_CAPABILITIES, v);
+
+/** What writing help can do to the selected text. */
+export const COMPOSE_ACTIONS = {
+  expand: "Expand",
+  shorter: "Make shorter",
+  friendlier: "Make friendlier",
+  formal: "Make more formal",
+  grammar: "Fix grammar",
+} as const;
+export type ComposeAction = keyof typeof COMPOSE_ACTIONS;
+export const isComposeAction = (v: unknown): v is ComposeAction => typeof v === "string" && Object.hasOwn(COMPOSE_ACTIONS, v);
+/** The longest text writing help or a reply's translation takes (a message's own limit). */
+export const MAX_COMPOSE = 5000;
+/** At most this many messages are translated in one request. */
+export const MAX_TRANSLATE_PARTS = 20;
+
+/** Decision 16: how translations address the customer. */
+export const TRANSLATION_TONES = {
+  match: "As the customer writes",
+  formal: "Formal",
+  informal: "Informal",
+} as const;
+export type TranslationTone = keyof typeof TRANSLATION_TONES;
+
+/** The languages a teammate may read and write in (decision 14); any tag `languageName` can name. */
+export const TEAMMATE_LANGUAGES = ["en", "fr", "es", "de", "it", "pt", "pt-BR", "nl", "sv", "da", "nb", "fi", "pl", "cs", "tr", "ru", "uk", "el", "ar", "he", "hi", "th", "ja", "ko", "zh"] as const;
+/** Two tags name the same language when their first part does ("pt" and "pt-BR"). */
+export const sameLanguage = (a: string | null | undefined, b: string | null | undefined) =>
+  !!a && !!b && a.split("-")[0].toLowerCase() === b.split("-")[0].toLowerCase();
 
 /** The brief's latency budget: time from request to the first streamed text. */
 export const FIRST_TEXT_BUDGET_MS = 800;
@@ -65,6 +103,8 @@ export type CopilotEvent =
   | { type: "text"; text: string }
   | { type: "done"; caution: string | null; cached?: boolean }
   | { type: "withdrawn"; reason: string }
+  /** A customer's message in the teammate's language (K3); `same` when it needed no translation. */
+  | { type: "translation"; partId: string; text: string; from: string | null; same: boolean; cached: boolean }
   | { type: "error"; code: string; message: string };
 
 /** Why copilot can't be used, in the teammate's words; null when it can. */

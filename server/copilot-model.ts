@@ -30,6 +30,10 @@ export type StandInHint = {
   passages: { n: number; title: string; text: string }[];
   /** Summaries and catch-up: the messages and notes read, oldest first. */
   turns?: { from: string; text: string }[];
+  /** Writing help and translation (K3): the text, what to do to it, and the language to translate into. */
+  text?: string;
+  action?: string;
+  to?: string;
 };
 export type CopilotWritten = { text: string; model: string; inputTokens: number; outputTokens: number };
 export type CopilotModel = {
@@ -116,7 +120,21 @@ export function standInCopilotModel(o: { pieceDelayMs?: number } = {}): CopilotM
       const said = (t?: { text: string }) => (t ? `"${first(t.text).slice(0, 120)}"` : "nothing yet");
       const turns = h.turns ?? [];
       const fromCustomer = turns.filter((t) => t.from === "customer");
-      if (h.capability === "summarize")
+      const draft = (h.text ?? "").trim();
+      if (h.capability === "compose")
+        text =
+          h.action === "shorter"
+            ? first(draft)
+            : h.action === "expand"
+              ? `${draft} I'm happy to help with anything else you need.`
+              : h.action === "friendlier"
+                ? `Hi there! ${draft} Thanks so much for your patience.`
+                : h.action === "formal"
+                  ? `Dear customer, ${draft} Kind regards.`
+                  : (draft.charAt(0).toUpperCase() + draft.slice(1)).replace(/\s+/g, " ").replace(/([^.!?])$/, "$1.");
+      // A recognisable stand-in "translation": the target language's tag before the text.
+      else if (h.capability === "translate") text = `(${h.to}) ${draft}`;
+      else if (h.capability === "summarize")
         text = `- The customer asked ${said(fromCustomer[0])}\n- ${turns.length} messages and notes so far; the latest from the customer: ${said(fromCustomer.at(-1))}\n- Still open: a reply to the customer's latest message.`;
       else if (h.capability === "catchup")
         text = `- ${turns.length} new since you last looked.\n- The latest: ${said(turns.at(-1))}${turns.some((t) => t.from === "note") ? "\n- An internal note was added." : ""}`;

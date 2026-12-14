@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type Ref } from "react";
+import { TEAMMATE_LANGUAGES } from "../lib/copilot";
 import {
   Bell,
   Building2,
@@ -602,7 +603,7 @@ const PAGES: Page[] = [
     // Phase 10 K1: the agent copilot (docs/COPILOT_STEP1.md).
     id: "copilot",
     label: "Copilot",
-    description: "Suggested replies and Ask copilot for teammates: what's on, for whom, and the month's budget.",
+    description: "What copilot does for teammates (suggested replies, answers, summaries, writing help and translation), for whom, the month's budget and how it translates.",
     icon: Sparkles,
     group: "Knowledge & AI",
   },
@@ -1094,6 +1095,8 @@ export type Profile = {
   role: string;
   timezone: string | null;
   signature: string;
+  /** Phase 10 K3: the language copilot translates to and from for you. */
+  language?: string;
   notifications: AlertPrefs;
 };
 function SettingsHome({
@@ -1185,6 +1188,7 @@ function ProfilePage({
     name: String(d.name ?? ""),
     timezone: (d.timezone as string | null) ?? "",
     signature: String(d.signature ?? ""),
+    language: String(d.language ?? "en"),
   }));
   const zones = timezones(f.form?.timezone);
   return (
@@ -1257,6 +1261,17 @@ function ProfilePage({
                   {zones.map((z) => (
                     <option key={z} value={z}>
                       {z.replaceAll("_", " ")}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            <Field label="Language" hint="The language you read and write in. Copilot translates customers' messages into it, and your replies from it.">
+              {(id, hint) => (
+                <select id={id} aria-describedby={hint} value={f.form!.language} onChange={(e) => f.setForm({ ...f.form!, language: e.target.value })}>
+                  {TEAMMATE_LANGUAGES.map((l) => (
+                    <option key={l} value={l}>
+                      {languageName(l) || l}
                     </option>
                   ))}
                 </select>

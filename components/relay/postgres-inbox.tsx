@@ -45,8 +45,9 @@ import { InboxViews, type ViewCount } from "../../agent/views";
 import { EmptyState } from "../../agent/empty";
 import { activeTags, Timeline, type Directory } from "../../agent/timeline";
 import type { ComposerHandle } from "../../agent/composer";
-import { CopilotButtons, CopilotPanel, CopilotProvenance, useCopilotAccess } from "../../agent/copilot";
-import type { CopilotCapability } from "../../lib/copilot";
+import { COMPOSE_LIMIT, CopilotButtons, CopilotPanel, CopilotProvenance, CopilotTranslateBar, CopilotTranslations, useCopilotAccess, useCopilotTranslations } from "../../agent/copilot";
+import { languageName } from "../../lib/zoe-voice";
+import { sameLanguage, type CopilotCapability } from "../../lib/copilot";
 import { useDrafts } from "../../agent/use-drafts";
 import { NotificationsPanel } from "../../agent/notifications";
 import { CreateInternal, requestConvert } from "../../agent/tickets";
@@ -307,7 +308,7 @@ type Pending = {
   /** Phase 12 E4: copies on an email reply. */
   email?: { cc: string[]; bcc: string[] };
   /** Phase 10 K2: the reply started as copilot's suggestion (recorded beside the part, never in it). */
-  copilot?: { capability: "suggest"; edited: boolean };
+  copilot?: { capability: "suggest"; edited: boolean } | { capability: "translate"; original: string; language: string; edited: boolean };
 };
 
 /**
@@ -560,14 +561,24 @@ export default function PostgresInbox({
   // Phase 10 K1: the copilot panel open beside the reply, and the text it last inserted (marked
   // as copilot's in the composer until the teammate edits it).
   // The panel belongs to the conversation it was opened in, so it's gone when another is opened.
-  const [copilotOpen, setCopilotOpen] = useState<{ conversationId: string; capability: CopilotCapability } | null>(null);
+  const [copilotOpen, setCopilotOpen] = useState<{ conversationId: string; capability: CopilotCapability; extra?: Record<string, unknown>; key: string } | null>(null);
   const copilot = copilotOpen && copilotOpen.conversationId === selected ? copilotOpen.capability : null;
-  const setCopilot = (capability: CopilotCapability | null) => setCopilotOpen(capability ? { conversationId: selected, capability } : null);
+  const setCopilot = (capability: CopilotCapability | null, extra?: Record<string, unknown>) =>
+    setCopilotOpen(capability ? { conversationId: selected, capability, extra, key: crypto.randomUUID() } : null);
+  // K3: where writing help's text was in the composer, and a reply put in as copilot's translation.
+  const composeRange = useRef<{ from: number; to: number; text: string } | null>(null);
+  const [copilotTranslated, setCopilotTranslated] = useState<{ conversationId: string; original: string; language: string; text: string } | null>(null);
   const [copilotText, setCopilotText] = useState<{ conversationId: string; text: string } | null>(null);
   const copilotAccess = useCopilotAccess(selected || null);
   // Phase 10 K2: where this teammate had read to when they opened it, and how much is new since
   // (catch-up is offered from it).
   const [catchUp, setCatchUp] = useState<{ conversationId: string; since: number; count: number } | null>(null);
+  // K3: the customer's messages, translated while the teammate has it on (decision 15).
+  const translation = useCopilotTranslations(
+    selected || null,
+    parts.filter((p) => p.kind === "customer_message" && p.audience === "public").map((p) => p.id),
+    !!copilotAccess,
+  );
   // Details sidebar: open by default on wide screens; the choice is remembered in this browser
   // (a UI preference only, never conversation data).
   const [sidebarOpen, setSidebarOpen] = useState(() => {
@@ -1605,9 +1616,11 @@ export default function PostgresInbox({
             ...(mode === "reply" && replyTarget?.copies && (copies.current.cc.trim() || copies.current.bcc.trim())
               ? { email: { cc: splitCopies(copies.current.cc), bcc: splitCopies(copies.current.bcc) } }
               : {}),
-            ...(mode === "reply" && copilotText?.conversationId === selected
-              ? { copilot: { capability: "suggest" as const, edited: !sameText(body, copilotText.text) } }
-              : {}),
+            ...(mode === "reply" && copilotTranslated?.conversationId === selected
+              ? { copilot: { capability: "translate" as const, original: copilotTranslated.original, language: copilotTranslated.language, edited: !sameText(body, copilotTranslated.text) } }
+              : mode === "reply" && copilotText?.conversationId === selected
+                ? { copilot: { capability: "suggest" as const, edited: !sameText(body, copilotText.text) } }
+                : {}),
           };
     const key = draftKey;
     failed.current.set(key, item);
@@ -1635,7 +1648,12 @@ export default function PostgresInbox({
         item.id,
       );
       failed.current.delete(key);
-      if (item.copilot) setCopilotText((t) => (t?.conversationId === item.conversationId ? null : t));
+      if (item.copilot) {
+        setCopilotText((t) => (t?.conversationId === item.conversationId ? null : t));
+        setCopilotTranslated((t) => (t?.conversationId === item.conversationId ? null : t));
+        // A reply sent as copilot's translation shows its original under it.
+        if (item.copilot.capability === "translate") translation.refresh();
+      }
       // Keep the pending row until its committed part arrives over replay.
       if (cache.current.get(item.conversationId)?.parts.has(result.partId))
         setPending((items) => items.filter((p) => p.id !== item.id));
@@ -2339,6 +2357,8 @@ export default function PostgresInbox({
                       )}
                     </div>
                   )}
+                  <CopilotTranslateBar info={translation.info} error={translation.error} onToggle={translation.toggle} />
+                  <CopilotTranslations.Provider value={translation.view}>
                   <Timeline
                     parts={parts}
                     customer={conversation?.name}
@@ -2349,6 +2369,7 @@ export default function PostgresInbox({
                       tags: snapshot?.tags ?? [],
                     }}
                   />
+                  </CopilotTranslations.Provider>
                   {pending
                     .filter(
                       (p) =>
@@ -2436,15 +2457,60 @@ export default function PostgresInbox({
                         access={copilotAccess}
                         canReply={!!snapshot?.capabilities.reply}
                         newSince={catchUp?.conversationId === selected ? catchUp.count : 0}
-                        onOpen={setCopilot}
+                        onOpen={(c) => setCopilot(c)}
+                        onCompose={(action) => {
+                          const range = composer.current?.selection?.() ?? null;
+                          if (!range) return setError("Write something first, or select the text copilot should help with.");
+                          if (range.text.length > COMPOSE_LIMIT) return setError(`Select up to ${COMPOSE_LIMIT.toLocaleString()} characters for writing help.`);
+                          composeRange.current = range;
+                          setCopilot("compose", { action, text: range.text });
+                        }}
+                        translateTo={
+                          translation.info?.customerLanguage && !sameLanguage(translation.info.customerLanguage, translation.info.language)
+                            ? translation.info.customerLanguage
+                            : null
+                        }
+                        onTranslate={() => {
+                          const text = draft?.doc ? plainText(draft.doc) : "";
+                          if (!text.trim() || mode !== "reply") return setError("Write your reply first, in your own language.");
+                          setCopilot("translate", { text, to: translation.info!.customerLanguage });
+                        }}
                       />
                     )}
                   </div>
                   {selected && copilot && (
                     <CopilotPanel
-                      key={selected + ":" + copilot}
+                      key={copilotOpen!.key}
                       conversationId={selected}
                       capability={copilot}
+                      extra={copilotOpen!.extra}
+                      replaceLabel={copilot === "translate" ? "Use translation" : copilot === "compose" ? "Replace" : undefined}
+                      onReplace={
+                        copilot === "compose"
+                          ? (text) => {
+                              if (composeRange.current && composer.current?.replaceRange?.(composeRange.current, text)) setCopilot(null);
+                              else setError("Your text has changed since you asked. Select it and ask again.");
+                            }
+                          : copilot === "translate"
+                            ? (text) => {
+                                const original = String(copilotOpen!.extra?.text ?? "");
+                                const language = String(copilotOpen!.extra?.to ?? "");
+                                const doc: RichDoc = {
+                                  type: "doc",
+                                  content: text
+                                    .split(/\n{2,}/)
+                                    .map((t) => t.trim())
+                                    .filter(Boolean)
+                                    .map((t) => ({ type: "paragraph" as const, content: [{ type: "text" as const, text: t }] })),
+                                };
+                                // Decision 3: the translation replaces the draft as an editable draft.
+                                drafts.edit(selected, "reply", doc);
+                                reseed(drafts.keyOf(selected, "reply"));
+                                setCopilotTranslated({ conversationId: selected, original, language, text });
+                                setCopilot(null);
+                              }
+                            : undefined
+                      }
                       since={catchUp?.conversationId === selected ? catchUp.since : undefined}
                       canNote={!!snapshot?.capabilities.note}
                       onClose={() => setCopilot(null)}
@@ -2468,11 +2534,19 @@ export default function PostgresInbox({
                       )}
                     </div>
                   )}
-                  {mode === "reply" && (
+                  {mode === "reply" && copilotTranslated?.conversationId === selected ? (
                     <CopilotProvenance
-                      inserted={copilotText?.conversationId === selected ? copilotText.text : null}
+                      inserted={copilotTranslated.text}
                       draftText={draft?.doc ? plainText(draft.doc) : ""}
+                      label={`Translated into ${languageName(copilotTranslated.language) || copilotTranslated.language} by copilot · review before sending`}
                     />
+                  ) : (
+                    mode === "reply" && (
+                      <CopilotProvenance
+                        inserted={copilotText?.conversationId === selected ? copilotText.text : null}
+                        draftText={draft?.doc ? plainText(draft.doc) : ""}
+                      />
+                    )
                   )}
                   <Suspense
                     fallback={
