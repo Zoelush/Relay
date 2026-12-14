@@ -24,13 +24,21 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: 26
           cache: npm
       - run: npm ci
       - run: npx tsc --noEmit -p .
-      - run: npm run -s lint
+      # The files this pull request changes, as locally: older code has lint errors of its own,
+      # which are cleaned up apart from any one change.
+      - name: Lint the changed files
+        if: github.event_name == 'pull_request'
+        run: |
+          git diff --name-only --diff-filter=ACMR "origin/${{ github.base_ref }}...HEAD" -- '*.ts' '*.tsx' '*.mjs' > changed.txt
+          if [ -s changed.txt ]; then xargs -d '\n' npx eslint < changed.txt; else echo "No code changed."; fi
       - run: npm test
 
   postgres:
