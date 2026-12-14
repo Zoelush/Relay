@@ -41,6 +41,9 @@ export const COPIED: { table: string; why?: string; uploads?: true }[] = [
   { table: "teammate_teams" },
   // Assignments › General: its default names a team or teammate, both copied above.
   { table: "assignment_settings" },
+  // Phase 10 K1: which copilot capabilities are off, for the workspace and each teammate (copied above).
+  { table: "copilot_settings" },
+  { table: "copilot_access" },
   // A calendar points at the version it publishes, so the versions go in first.
   { table: "business_calendars" },
   { table: "calendars" },

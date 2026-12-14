@@ -45,6 +45,8 @@ import { InboxViews, type ViewCount } from "../../agent/views";
 import { EmptyState } from "../../agent/empty";
 import { activeTags, Timeline, type Directory } from "../../agent/timeline";
 import type { ComposerHandle } from "../../agent/composer";
+import { CopilotButtons, CopilotPanel, CopilotProvenance, useCopilotAccess } from "../../agent/copilot";
+import type { CopilotCapability } from "../../lib/copilot";
 import { useDrafts } from "../../agent/use-drafts";
 import { NotificationsPanel } from "../../agent/notifications";
 import { CreateInternal, requestConvert } from "../../agent/tickets";
@@ -551,6 +553,14 @@ export default function PostgresInbox({
   const [notificationCount, setNotificationCount] = useState(0);
   const [macroList, setMacroList] = useState<MacroList | null>(null);
   const [macroNotice, setMacroNotice] = useState("");
+  // Phase 10 K1: the copilot panel open beside the reply, and the text it last inserted (marked
+  // as copilot's in the composer until the teammate edits it).
+  // The panel belongs to the conversation it was opened in, so it's gone when another is opened.
+  const [copilotOpen, setCopilotOpen] = useState<{ conversationId: string; capability: CopilotCapability } | null>(null);
+  const copilot = copilotOpen && copilotOpen.conversationId === selected ? copilotOpen.capability : null;
+  const setCopilot = (capability: CopilotCapability | null) => setCopilotOpen(capability ? { conversationId: selected, capability } : null);
+  const [copilotText, setCopilotText] = useState<{ conversationId: string; text: string } | null>(null);
+  const copilotAccess = useCopilotAccess(selected || null);
   // Details sidebar: open by default on wide screens; the choice is remembered in this browser
   // (a UI preference only, never conversation data).
   const [sidebarOpen, setSidebarOpen] = useState(() => {
@@ -1236,8 +1246,12 @@ export default function PostgresInbox({
   }
   /** Phase 15 D5: a Canvas app's text, added to the reply for the teammate to read and send. */
   function insertFromApp(appName: string, text: string) {
+    if (insertText(text)) setMacroNotice(`Added from ${appName} · review the text, then send`);
+  }
+  /** Adds plain text to the end of the reply's draft; false when no conversation is open. */
+  function insertText(text: string) {
     const conversationId = selectedRef.current;
-    if (!conversationId) return;
+    if (!conversationId) return false;
     const doc: RichDoc = {
       type: "doc",
       content: text
@@ -1251,7 +1265,7 @@ export default function PostgresInbox({
     const existing = drafts.drafts[key]?.doc;
     drafts.edit(conversationId, "reply", existing ? { type: "doc", content: [...existing.content, ...doc.content] } : doc);
     reseed(key);
-    setMacroNotice(`Added from ${appName} · review the text, then send`);
+    return true;
   }
   const commands: PaletteCommand[] = [
     ...(selected
@@ -2403,7 +2417,21 @@ export default function PostgresInbox({
                       </button>
                     )}
                     {selected && snapshot?.capabilities.reply && <ComposerApps conversationId={selected} onInsert={insertFromApp} />}
+                    {selected && <CopilotButtons access={copilotAccess} canReply={!!snapshot?.capabilities.reply} onOpen={setCopilot} />}
                   </div>
+                  {selected && copilot && (
+                    <CopilotPanel
+                      key={selected + ":" + copilot}
+                      conversationId={selected}
+                      capability={copilot}
+                      onClose={() => setCopilot(null)}
+                      onInsert={(text) => {
+                        insertText(text);
+                        setCopilotText({ conversationId: selected, text });
+                        setCopilot(null);
+                      }}
+                    />
+                  )}
                   {mode === "reply" && replyTarget && (
                     // Phase 12 E3/E4: where the reply goes, and (where the channel takes them) copies.
                     <div className="pg-reply-bar">
@@ -2416,6 +2444,12 @@ export default function PostgresInbox({
                         <TemplatePicker key={selected} conversationId={selected} templates={replyTarget.templates} onSent={() => {}} />
                       )}
                     </div>
+                  )}
+                  {mode === "reply" && (
+                    <CopilotProvenance
+                      inserted={copilotText?.conversationId === selected ? copilotText.text : null}
+                      draftText={draft?.doc ? plainText(draft.doc) : ""}
+                    />
                   )}
                   <Suspense
                     fallback={

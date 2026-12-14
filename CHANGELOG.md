@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased: The agent copilot: suggested replies and Ask copilot
+
+- **Suggest reply** drafts a reply to the customer from your knowledge, written into a panel above the
+  reply as it's generated, with its sources. **Insert into reply** adds it to your draft without the
+  citations, marked "Written by copilot" until you edit it. What you send is your own reply.
+- **Ask copilot** answers your questions about the conversation from everything teammates may read,
+  internal articles included. Only you see it.
+- **When your knowledge has nothing,** copilot says so and gives only general help. A text that fails
+  its safety checks is withdrawn, with the reason.
+- **Settings › Copilot:** each capability on or off for the workspace or for one teammate, and the
+  month's tokens. Copilot comes with full seats at no charge; limited seats don't have it.
+- **A monthly budget:** set a limit on the new "Copilot tokens" meter on Usage. At the limit (or the
+  spend cap, or with an invoice unpaid) copilot pauses and says why. Copilot's tokens are never invoiced.
+- Copilot uses your own AI provider when you've connected one. What it sends is redacted when your
+  workspace redacts what goes to model providers, and recorded with its tokens.
+- Behind the `copilot_v1` flag, off by default.
+
 ## Unreleased: Help articles on running a workspace
 
 - **Eight new illustrated articles** in Relay's help center, with 18 pictures recorded from Relay itself:

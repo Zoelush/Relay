@@ -108,6 +108,7 @@ import { UsagePage } from "./settings-usage";
 import { InvoicesPage } from "./settings-invoices";
 import { PromoteCard, TestWorkspaceCard } from "./settings-test-workspace";
 import { AiProvidersPage } from "./settings-ai-providers";
+import { CopilotPage } from "./settings-copilot";
 import { ImportPage } from "./settings-import";
 import { WebhooksPage } from "./settings-webhooks";
 import { AppsPage, DirectoryPage } from "./settings-apps";
@@ -598,6 +599,14 @@ const PAGES: Page[] = [
     group: "Knowledge & AI",
   },
   {
+    // Phase 10 K1: the agent copilot (docs/COPILOT_STEP1.md).
+    id: "copilot",
+    label: "Copilot",
+    description: "Suggested replies and Ask copilot for teammates: what's on, for whom, and the month's budget.",
+    icon: Sparkles,
+    group: "Knowledge & AI",
+  },
+  {
     // Zoe has her own area now (phase 08 Z1); Settings links to it.
     id: "ai-agent",
     label: "Zoe, AI agent",
@@ -985,6 +994,8 @@ export function Settings({
             <InvoicesPage menu={menu} page={current} />
           ) : current.id === "ai-providers" ? (
             <AiProvidersPage menu={menu} page={current} />
+          ) : current.id === "copilot" ? (
+            <CopilotPage menu={menu} page={current} />
           ) : current.id === "import" ? (
             <ImportPage menu={menu} page={current} />
           ) : current.id === "outbound" ? (

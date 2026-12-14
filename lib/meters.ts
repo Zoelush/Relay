@@ -19,9 +19,20 @@ export const METERS = {
   outbound_chats: { label: "Outbound chats", noun: "outbound chats", unit: "message", source: "Outbound chat messages sent" },
   outbound_banners: { label: "Outbound banners", noun: "outbound banners", unit: "banner", source: "Outbound banners shown" },
   connector_calls: { label: "Connector calls", noun: "connector calls", unit: "call", source: "Calls by Zoe or a workflow that succeeded (tests are free)" },
-} as const satisfies Record<string, { label: string; noun: string; unit: string; source: string }>;
+  // Phase 10 K1: copilot's tokens. Included in full seats, so never invoiced (`billed: false`): the
+  // meter exists for the workspace's monthly copilot budget, its limit.
+  copilot_tokens: {
+    label: "Copilot tokens",
+    noun: "copilot tokens",
+    unit: "token",
+    source: "Tokens sent to and written by the model for copilot (input and output)",
+    billed: false,
+  },
+} as const satisfies Record<string, { label: string; noun: string; unit: string; source: string; billed?: false }>;
 export type MeterId = keyof typeof METERS;
 export const METER_IDS = Object.keys(METERS) as MeterId[];
+/** Whether a meter's units are invoiced (every meter is, except those included in seats). */
+export const billed = (meter: MeterId) => !("billed" in METERS[meter] && METERS[meter].billed === false);
 
 /** One unit, traced to where it came from. */
 export type Unit = { id: string; at: string; quantity: number; conversationId: string | null; contactId: string | null; detail: string };

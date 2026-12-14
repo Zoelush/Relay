@@ -231,6 +231,8 @@ export const NO_PERSONAL_DATA: Record<string, string> = {
       "people_settings",
       // Assignments › General: a default team or teammate, and two switches.
       "assignment_settings",
+      // Phase 10 K1: which copilot capabilities are off, for the workspace and its teammates.
+      "copilot_settings", "copilot_access",
       // P3: custom object types and their reference fields.
       "object_types", "object_reference_fields",
     ].map((t) => [t, CONFIG]),

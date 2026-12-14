@@ -122,6 +122,9 @@ test("meters: each unit read from its source for a period, traced to its convers
     await ccall("test", "ok");
     await ccall("agent", "timeout");
 
+    // Phase 10 K1: copilot's tokens, in and out, from its calls' records (Zoe's calls aren't copilot's).
+    await q("a", "INSERT INTO ai_model_calls(workspace_id,id,conversation_id,kind,model,sent,redacted,redactions,capability,teammate_id,input_tokens,output_tokens,created_at) VALUES('a','cp1',$1,'copilot','m','x',false,'{}','suggest','t1',900,120,$2),('a','cp2',$1,'copilot','m','x',false,'{}','ask','t1',300,30,$2)", [c1.id, inPeriod]);
+
     // The Usage page: each meter's total this period.
     const now = await usage();
     const totals = Object.fromEntries(now.meters.map((m) => [m.id, m.quantity]));
@@ -135,6 +138,7 @@ test("meters: each unit read from its source for a period, traced to its convers
       outbound_chats: 1,
       outbound_banners: 1,
       connector_calls: 2,
+      copilot_tokens: 1350,
     });
     assert.equal(segmentsOf(longText).segments, 2);
     assert.deepEqual([now.pricesSet, now.totalCents, now.meters[0].amountCents], [false, null, null]);

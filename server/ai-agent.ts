@@ -1,4 +1,5 @@
 import { pausedFor } from "./limits";
+import type { CopilotModel } from "./copilot-model";
 import { claimModel, modelFailed, modelSucceeded } from "./ai-breaker";
 import { channels } from "./channels";
 
@@ -151,6 +152,11 @@ export type AiEnvironment = {
    * with its own instead (`withWorkspaceModels`).
    */
   providers?: ProviderEnvironment;
+  /**
+   * Phase 10 K1: copilot's model, Relay's AI (Claude streaming, or the stand-in locally). Without
+   * it, copilot uses the stand-in only where tests and the local relay say so; deployed, it's set.
+   */
+  copilot?: CopilotModel;
 };
 export const DEFAULT_AGENT = "default";
 /** At most this many earlier messages go to the model. */

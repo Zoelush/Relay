@@ -248,7 +248,19 @@ targeting), B2 (safety and privacy), C1 (the evaluation harness), C2a (the revie
 complete, with the Claude evaluation baseline waiting for a key. Monitors (`server/zoe-monitors.ts`,
 `zoe_monitors_v1`) are checked hourly by the sweep (`checkMonitors`); what trips one is
 `tripped()` in `lib/zoe-monitors.ts`, shared with the pages. A notification is either a mention
-(conversation, part, author) or a `zoe_incident` (incident only). Phase 10 (agent copilot) is skipped for now. Phase 12 (`docs/OMNICHANNEL_PLAN.md`):
+(conversation, part, author) or a `zoe_incident` (incident only). Phase 10, the agent copilot
+(`docs/COPILOT_PLAN.md`, on `feature/copilot`, `copilot_v1`), has K1 done locally (`docs/COPILOT_STEP1.md`, migration
+0127). Copilot writes only to the teammate: it never writes a conversation part, and its text reaches a customer only
+when the teammate inserts it and sends their own reply, whose data never mentions copilot. Who may use it is decided
+only by `accessOf` (`server/copilot.ts`: flag, full seat, the workspace's and the teammate's switches, then
+`pausedFor("copilot_tokens")`), before anything streams; a new capability goes in `lib/copilot.ts`'s
+`COPILOT_CAPABILITIES` and is checked there. It reads public messages only and knowledge through `retrieveKnowledge`
+with purpose `inbox`; what it sends goes through the redactor and is recorded in `ai_model_calls` (kind `copilot`, with
+tokens and `first_token_ms`), which is the `copilot_tokens` meter's source. That meter is `billed: false`: never on an
+invoice or in the spend total. Its models are `CopilotModel` (`server/copilot-model.ts`; Claude streaming through the
+SDK, a workspace's own provider through `withWorkspaceModels`, the stand-in in tests); the fallback is used only
+before any text has streamed, and every finished text passes `guardText`. The response is newline-delimited JSON
+(`CopilotEvent`); the bridge gives only `copilot` its 60 seconds. Phase 12 (`docs/OMNICHANNEL_PLAN.md`):
 E1, the channel contract (`server/channels.ts`, `channels_v1`), E2, email in (`server/email-in.ts`, `channel_email_v1`), E3, email
 out (`server/email-out.ts`), and E4, email in the inbox, are done locally (`docs/OMNICHANNEL_STEP1.md` to `STEP4.md`): email is
 complete. E5, WhatsApp (`server/whatsapp.ts`, `channel_whatsapp_v1`), and E6, SMS (`server/sms.ts`, `channel_sms_v1`), and E7,

@@ -531,6 +531,31 @@ kbd { font:11px ui-monospace, monospace; border:1px solid var(--pg-border-strong
 .pg-macro-group h3 { font-size:13px; margin:12px 0 6px; color:var(--pg-text-3); }
 .rich-variable, .pg-editor .rich-variable { display:inline-block; padding:0 4px; border-radius:4px; background:var(--pg-variable-bg); color:var(--pg-variable-text); font-size:.92em; }
 .pg-macro-notice { color:var(--pg-accent); font-size:11px; margin-left:auto; margin-right:8px; }
+/* Phase 10 K1: the copilot, in the violet tint (Zoe keeps her teal): its buttons beside the modes, its
+   panel above the reply, and the mark on text it wrote until the teammate edits it. */
+.pg-copilot-button { margin-left:6px; display:inline-flex; align-items:center; gap:4px; color:var(--pg-tint-violet); }
+.pg-copilot-button:disabled { color:var(--pg-muted); }
+.pg-copilot { border:1px solid var(--pg-border); border-left:3px solid var(--pg-tint-violet); background:var(--pg-surface); border-radius:8px; margin:8px 10px 0; padding:8px 10px; display:flex; flex-direction:column; gap:6px; max-height:280px; overflow:auto; }
+.pg-copilot-head { display:flex; align-items:center; gap:6px; color:var(--pg-tint-violet); }
+.pg-copilot-head h3 { margin:0; font-size:13px; color:var(--pg-text); }
+.pg-copilot-head small { color:var(--pg-muted); font-size:11px; }
+.pg-copilot-close { margin-left:auto; background:none; border:0; color:var(--pg-muted); cursor:pointer; padding:2px; }
+.pg-copilot-ask { display:flex; gap:6px; }
+.pg-copilot-ask button { background:var(--pg-tint-violet); color:var(--pg-on-accent); border:0; border-radius:6px; padding:4px 12px; cursor:pointer; }
+.pg-copilot-ask button:disabled { background:var(--pg-chip); color:var(--pg-muted); cursor:default; }
+.pg-copilot-ask input { flex:1; min-width:0; border:1px solid var(--pg-input-border); border-radius:6px; padding:5px 8px; background:var(--pg-surface); color:var(--pg-text); }
+.pg-copilot-body p { margin:0; font-size:13px; line-height:1.5; white-space:pre-wrap; color:var(--pg-text); }
+.pg-copilot-waiting { color:var(--pg-muted) !important; }
+.pg-copilot-general { color:var(--pg-text-2) !important; font-size:12px !important; }
+.pg-copilot-caution { color:var(--pg-warn-text) !important; font-size:12px !important; margin-top:4px !important; }
+.pg-copilot-note { color:var(--pg-danger-text) !important; font-size:12px !important; }
+.pg-copilot-sources { margin:6px 0 0; padding:0; list-style:none; display:flex; flex-wrap:wrap; gap:4px 10px; font-size:12px; color:var(--pg-text-2); }
+.pg-copilot-sources li { display:inline-flex; align-items:center; gap:3px; }
+.pg-copilot-actions { display:flex; gap:6px; justify-content:flex-start; }
+.pg-copilot-actions:empty { display:none; }
+.pg-copilot-actions button { display:inline-flex; align-items:center; gap:4px; background:none; border:1px solid var(--pg-border-strong); border-radius:6px; padding:4px 10px; color:var(--pg-text); cursor:pointer; }
+.pg-copilot-actions .pg-copilot-insert { background:var(--pg-tint-violet); color:var(--pg-on-accent); border-color:var(--pg-tint-violet); }
+.pg-copilot-chip { justify-self:start; display:inline-flex; align-items:center; gap:4px; white-space:nowrap; color:var(--pg-tint-violet); background:var(--pg-tint-violet-bg); border-radius:10px; padding:1px 8px; font-size:11px; margin:6px 14px 0; }
 /* Step D2: conversation details sidebar. */
 .pg-context { width:300px; flex-shrink:0; overflow:auto; border-left:1px solid var(--pg-border); background:var(--pg-surface); padding:16px; display:grid; align-content:start; gap:18px; font-size:13px; }
 .pg-context h3 { margin:0 0 8px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--pg-text-3); }

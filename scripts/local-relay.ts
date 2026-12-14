@@ -140,6 +140,7 @@ import {
   type ClassifierPort,
   type RerankPort,
 } from "../server/ai-model";
+import { claudeCopilotModel, standInCopilotModel, type CopilotModel } from "../server/copilot-model";
 import { localIndex } from "./local-vectors";
 import {
   runSync,
@@ -213,13 +214,15 @@ export async function startLocalRelay(
     /** Its model and vector store; by default the test embedder and a local store. */
     index?: IndexEnvironment;
     /** The AI agent's models (phase 08); stand-ins by default. */
-    ai?: { model?: AnswerModel; rerank?: RerankPort; classify?: ClassifierPort };
+    ai?: { model?: AnswerModel; rerank?: RerankPort; classify?: ClassifierPort; copilot?: CopilotModel };
     /**
      * Phase 16 C9d: how workspaces' own AI providers are reached (tests pass a stub `fetch`; by
      * default, the real providers, with the key a manager enters), and their page's flag (on).
      */
     aiProviders?: { policy?: FetchPolicy };
     aiProvidersFlag?: boolean;
+    /** Phase 10 K1: the agent copilot (on unless false). */
+    copilotFlag?: boolean;
     /**
      * Phase 17 I1: importing from Intercom (its page's flag, on). Tests pass their own stand-in;
      * otherwise the local relay starts one with made-up data (token `local-intercom-token-00000000`),
@@ -495,6 +498,8 @@ export async function startLocalRelay(
     model: options.ai?.model ?? standInAnswerModel(),
     rerank: options.ai?.rerank ?? standInReranker(),
     classify: options.ai?.classify ?? standInClassifier(),
+    // Phase 10 K1: copilot streams from the stand-in, unless given Claude (`npm run dev:relay` with a key).
+    copilot: options.ai?.copilot ?? standInCopilotModel(),
     index: env.knowledgeIndex!,
     // Procedures (phase 09 D2) call connectors from the reply job.
     connectors: env.connectors,
@@ -883,6 +888,11 @@ export async function startLocalRelay(
       await sql.query(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='import_v1'",
         [w, options.importFlag !== false],
+      );
+      // Phase 10 K1: the agent copilot.
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='copilot_v1'",
+        [w, options.copilotFlag !== false],
       );
       // Phase 16 C9d: the workspace's own AI providers.
       await sql.query(
@@ -2109,7 +2119,7 @@ if (
     // Phase 17 L3b: Relay's own workspace, so Help opens its messenger.
     help: true,
     // Reranking stays offline: Workers AI isn't reachable from here.
-    ai: key ? { model: claudeAnswerModel(key), classify: claudeClassifier(key) } : undefined,
+    ai: key ? { model: claudeAnswerModel(key), classify: claudeClassifier(key), copilot: claudeCopilotModel(key) } : undefined,
   });
   console.log(
     "Local Relay demo: " +

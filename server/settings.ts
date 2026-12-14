@@ -133,6 +133,8 @@ export async function settingsOverview(db: Sql, w: string, principal: string) {
   if (manage && (await flag(db, w, "ai_agent_v1"))) pages.push("ai-agent");
   // Phase 16 C9d: the workspace's own AI providers for Zoe.
   if (manage && (await flag(db, w, "ai_providers_v1"))) pages.push("ai-providers");
+  // Phase 10 K1: the agent copilot's switches and budget.
+  if (manage && (await flag(db, w, "copilot_v1"))) pages.push("copilot");
   // Phase 17 I1: importing from Intercom.
   if (manage && (await featureOn(db, w, "import_v1"))) pages.push("import");
   if (manageKnowledge) {

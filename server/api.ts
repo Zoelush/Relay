@@ -1,4 +1,5 @@
 import { workspaceFromProof } from "./workspaces";
+import { askCopilot, changeCopilotSettings, readCopilotAccess, readCopilotSettings } from "./copilot";
 import { checkAddress, completeSignup, readSignup, requestSignup, signupInfo, type HumanCheck } from "./signup";
 import { changeChecklist, finishFirstRun, readOnboarding } from "./onboarding";
 import { helpCapabilities, openHelp, type HelpEnvironment } from "./help";
@@ -1711,6 +1712,8 @@ async function routeApi(
             "/v1/agent/email-message",
             "/v1/agent/email-settings",
             "/v1/agent/ai-settings",
+            "/v1/agent/copilot-access",
+            "/v1/agent/copilot-settings",
             "/v1/agent/zoe",
             "/v1/agent/bulk",
             "/v1/agent/ticket-types",
@@ -1781,6 +1784,8 @@ async function routeApi(
               "/v1/agent/ai-settings",
               "/v1/agent/zoe-identity",
               "/v1/agent/zoe-playground",
+              "/v1/agent/copilot",
+              "/v1/agent/copilot-settings",
               "/v1/agent/zoe-guidance",
               "/v1/agent/zoe-specialist",
               "/v1/agent/zoe-review",
@@ -2509,6 +2514,12 @@ async function routeApi(
               ),
             ),
           );
+        if (url.pathname === "/v1/agent/copilot") {
+          // Phase 10 K1: copilot, streamed as it writes. Nothing in the conversation is written.
+          return await askCopilot(env.connect, env.ai, workspace, principal, p, req.signal);
+        }
+        if (url.pathname === "/v1/agent/copilot-settings")
+          return json(await tenant(env.connect, workspace, (db) => changeCopilotSettings(db, workspace, principal, p)));
         if (url.pathname === "/v1/agent/zoe-playground") {
           // Phase 08 Z1: what Zoe would reply, without a conversation. Nothing is written.
           assert(
@@ -3025,6 +3036,11 @@ async function routeApi(
           ),
         );
       }
+      // Phase 10 K1: what copilot the signed-in teammate may use, and its settings.
+      if (url.pathname === "/v1/agent/copilot-access")
+        return json(await tenant(env.connect, workspace, (db) => readCopilotAccess(db, workspace, principal)));
+      if (url.pathname === "/v1/agent/copilot-settings")
+        return json(await tenant(env.connect, workspace, (db) => readCopilotSettings(db, workspace, principal)));
       if (url.pathname === "/v1/agent/ai-settings")
         // Phase 08 A2a: the AI agent's handover choices.
         return json(

@@ -50,8 +50,9 @@ test("each planned article is new and covers something, and L4c2's list is what'
     assert.ok(planned.has(key as keyof typeof TO_WRITE), `${key} covers at least one page or area`);
   }
   // L4c2 writes these and empties the list; until then this records how many are owed. L4c2a wrote
-  // the eight about running a workspace; L4c2b writes the rest.
-  assert.equal(Object.keys(TO_WRITE).length, 8);
+  // the eight about running a workspace; L4c2b writes the rest. Phase 10 adds the copilot's, written
+  // with its last step.
+  assert.equal(Object.keys(TO_WRITE).length, 9);
 });
 
 test("what only operators use is explained in the operator docs", () => {

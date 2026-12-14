@@ -25,6 +25,8 @@ export const TO_WRITE = {
   "api-webhooks-and-apps": "The API, webhooks and apps",
   "outbound-messages": "Outbound messages, events and subscriptions",
   "people-and-their-data": "People, companies and their data",
+  // Phase 10: written with copilot's last step (docs/COPILOT_PLAN.md).
+  "the-agent-copilot": "The agent copilot",
 } as const;
 export type PlannedArticle = keyof typeof TO_WRITE;
 
@@ -83,6 +85,7 @@ export const SETTINGS_COVERAGE: Record<string, Coverage> = {
   // Knowledge and AI
   "ai-agent": a("zoe-your-ai-agent"),
   "ai-providers": a("your-own-ai-provider"),
+  copilot: w("the-agent-copilot"),
   workflows: a("building-a-workflow"),
   "help-centers": a("writing-articles-and-your-help-center"),
   websites: w("knowledge-sources"),
