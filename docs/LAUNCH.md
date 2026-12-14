@@ -13,7 +13,7 @@ items are tested. What's left is mostly hosted work: provisioning, secrets and p
 | An uptime page | L3a | `docs/LAUNCH_STEP6.md`, RUNBOOK › "The status page (L3a)" | Built. **To do:** deploy the status Worker on its host. |
 | The incident process and on-call | L4c1 | RUNBOOK › "Incidents and on-call", `docs/LAUNCH_STEP10.md` | Written; urgent alerts page. **To do:** fill in the rota, set up the paging service and `RELAY_PAGER_EMAIL`, test a page. |
 | Support for Relay's own support tool | L3b | `docs/LAUNCH_STEP7.md`, RUNBOOK › "Relay supporting Relay (L3b)" | Built. **To do:** make Relay's own workspace hosted and set `RELAY_HELP_WORKSPACE`. |
-| Documentation completeness | L4c1, L4c2 | `lib/help-coverage.ts`, `docs/CONFIGURATION.md`, `docs/HELP_ARTICLES.md` | Checked by `tests/launch-docs.test.ts`. L4c2a wrote 8 of the 16 owed; 8 are left (`TO_WRITE`), for L4c2b. |
+| Documentation completeness | L4c1, L4c2 | `lib/help-coverage.ts`, `docs/CONFIGURATION.md`, `docs/HELP_ARTICLES.md` | Checked by `tests/launch-docs.test.ts`. Done: L4c2a and L4c2b wrote the 16 owed, and every area and Settings page names a written article (`docs/LAUNCH_STEP11.md`, `STEP12.md`). |
 | Onboarding a brand-new workspace | L1a, L1b | `docs/LAUNCH_STEP1.md`, `docs/LAUNCH_STEP2.md` | Built: `npm run workspace:create`, self-serve sign-up (off unless turned on), the first run and "Get set up". |
 | Empty states for every screen | L2a, L2b, L2c | `docs/LAUNCH_STEP3.md` to `STEP5.md` | Done: swept in the browser suite, and a test fails on a screen missing from it. |
 
@@ -50,7 +50,7 @@ In order, where order matters. The people named in the rota sign off each.
     `RELAY_SUPPORT_STAFF`.
 11. **The penetration test** against staging (`docs/PENTEST_SCOPE.md`), with its fixes merged and
     retested.
-12. **The help articles** owed by L4c2, published in Relay's own help center.
+12. **The help articles** (written in L4c2), published in Relay's own help center. They are seeded in the local demo only until hosting.
 
 **Cutover** (`docs/CUTOVER.md`)
 13. **Move from D1.** Turn on `RELAY_ENABLED`, `RELAY_AGENT_INBOX_V1` and

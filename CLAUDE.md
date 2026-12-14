@@ -212,9 +212,9 @@ environment's `RateLimiter`, always awaited, with a key prefixed by its bucket (
 `workspace:`); hosted, `sharedRateLimiter` adds Cloudflare's binding for that prefix, so a new bucket gets its binding in
 `workers/relay.ts` and `scripts/worker-config.mjs` (a test compares them).
 The launch checklist is `docs/LAUNCH.md` (L4c1, `docs/LAUNCH_STEP10.md`). Every area in the strip and every page
-`settingsOverview` lists maps to a help article or one planned in `lib/help-coverage.ts` (`TO_WRITE`), and what only
-operators use is in `OPERATOR_ONLY` with the doc that explains it: a new area or Settings page gets its entry (a test fails
-otherwise; an article written for an entry in `TO_WRITE` leaves it, L4c2a, `docs/LAUNCH_STEP11.md`). Every name a Worker or host reads is in `docs/CONFIGURATION.md` with its kind, and secrets are marked: a new
+`settingsOverview` lists maps to a written help article in `lib/help-coverage.ts`, and what only
+operators use is in `OPERATOR_ONLY` with the doc that explains it: a new area or Settings page gets its entry and its article
+(a test fails otherwise; L4c2a and L4c2b wrote the articles L4c1 planned, `docs/LAUNCH_STEP11.md`, `STEP12.md`). Every name a Worker or host reads is in `docs/CONFIGURATION.md` with its kind, and secrets are marked: a new
 one is added there (the same test). Incidents and on-call are `docs/RUNBOOK.md` › "Incidents and on-call"; only an urgent
 operations alert's opening pages (`RELAY_PAGER_EMAIL`), never a warning or a resolving.
 
@@ -518,9 +518,12 @@ tests reach their local test site through `sync.policy.allowHosts`, never set wh
 Phases 01–03 are done locally but not hosted; see
 `docs/STATUS.md`. Locally, `/agent?as=grace` signs in as a second
 teammate.
-The local demo's help center carries twenty-one articles about Relay (`scripts/help-articles/`,
+The local demo's help center carries twenty-nine articles about Relay (`scripts/help-articles/`,
 `docs/HELP_ARTICLES.md`), seeded once with fixed ids, their pictures put back in memory storage
 every start. When a change alters a screen they show, re-record its scenes with `npm run help:capture -- <scene>`.
+Knowledge's own pages are laid out by `.pg-knowledge-page`, `.pg-knowledge-bar` and `.pg-knowledge-form`, and
+the Help panel is `.pg-help-panel`: never reuse a `.pg-help*` name outside the help center or that panel (L4c2b found
+Knowledge's pages drawn as the panel's drawer).
 
 ## Known state
 

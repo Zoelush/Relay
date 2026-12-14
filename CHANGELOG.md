@@ -9,6 +9,25 @@
   tooltip and for screen readers), and the "Visible to the customer" hint shortens before any button
   moves. A wider conversation shows the full labels as before.
 
+## Unreleased: Help articles on channels, people, reports and the API
+
+- **Eight new illustrated articles** in Relay's help center, with 18 pictures recorded from Relay itself:
+  - email: your inbound address, sending domain and suppressions;
+  - WhatsApp, SMS, Instagram, Facebook, Slack and Discord;
+  - phone calls;
+  - websites, the AI index and content health;
+  - people, companies and their data;
+  - outbound messages, events and subscriptions;
+  - reports and the live dashboard;
+  - the API, webhooks and apps.
+- **Three new collections:** "Channels", "People, outbound and reports" and "Developers". The
+  knowledge sources article joins "Knowledge and channels".
+- **Documentation is complete:** every area and Settings page now has a written article, and a new one
+  can't be added without its article.
+- **Fixed:** Knowledge's Websites, AI index and Content health pages showed as a narrow panel at the
+  right of an empty page. They fill the page again.
+- **Fixed:** Outbound's message list and some Settings tables spread their rows over the whole page.
+
 ## Unreleased: Help articles on running a workspace
 
 - **Eight new illustrated articles** in Relay's help center, with 18 pictures recorded from Relay itself:
