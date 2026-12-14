@@ -591,6 +591,9 @@ every start. When a change alters a screen they show, re-record its scenes with 
   concurrency, outbound's burst, phase 01's 50,000-contact acceptance run and O3's small restore rehearsal on a throwaway
   PostgreSQL 17; about a minute, its files side by side, so not part of `npm test`). A change to how segments compile
   reruns it: the brief's segment must stay under 500 ms.
+  `.github/workflows/ci.yml` runs all of them on every pull request to main (the browser suite in four shards), so
+  the full run before a merge happens there; locally, run the specs a change touches, at background priority
+  (`taskpolicy -b`), so a teammate's Mac stays usable.
 
 ## Rules
 
