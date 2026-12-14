@@ -1,4 +1,5 @@
 import { addressedSince } from "../server/workspaces";
+import { memoryRateLimiter, sharedRateLimiter, type RateLimitBinding } from "../server/rate-limit";
 import { pruneSignups, SIGNUP_LIMITS, SIGNUPS, turnstile } from "../server/signup";
 import { logSpan, setSpanSink } from "../server/trace";
 import {
@@ -192,6 +193,11 @@ interface Env extends Partial<StorageEnv> {
   /** Comma-separated staff emails. */
   RELAY_SUPPORT_STAFF?: string;
   BRIDGE_SECRET: string;
+  /** Phase 17 L4b (decision 43): Cloudflare's rate limiting, shared by every isolate in a location. */
+  RELAY_AUTH_LIMIT?: RateLimitBinding;
+  RELAY_SIGNUP_LIMIT?: RateLimitBinding;
+  RELAY_TOKEN_LIMIT?: RateLimitBinding;
+  RELAY_WORKSPACE_LIMIT?: RateLimitBinding;
   /** Phase 17 O2: where operations alerts are emailed (Relay's on-call address). */
   RELAY_ONCALL_EMAIL?: string;
   /** Phase 17 L3a: the status Worker's origin, and the secret both share (a secret). */
@@ -317,6 +323,9 @@ async function scheduleClock(env: Env, w: string, id: string) {
     row.sla_next_due_at ? new Date(row.sla_next_due_at).toISOString() : null,
   );
 }
+/** The isolate's own buckets, kept across requests; the bindings add the shared count (L4b). */
+const memoryLimits = memoryRateLimiter();
+
 function environment(env: Env, ctx?: ExecutionContext): ApiEnvironment {
   const connect = hyperdriveConnection(env.HYPERDRIVE),
     background = (promise: Promise<unknown>) => {
@@ -350,6 +359,10 @@ function environment(env: Env, ctx?: ExecutionContext): ApiEnvironment {
     analytics,
     connect,
     attachments,
+    rateLimiter: sharedRateLimiter(
+      { auth: env.RELAY_AUTH_LIMIT, signup: env.RELAY_SIGNUP_LIMIT, token: env.RELAY_TOKEN_LIMIT, workspace: env.RELAY_WORKSPACE_LIMIT },
+      memoryLimits,
+    ),
     knowledgeIndex: knowledgeIndex(env),
     linkReputation: env.RELAY_SAFE_BROWSING_KEY ? safeBrowsing(env.RELAY_SAFE_BROWSING_KEY) : undefined,
     // Phase 16 C10a: invoices are charged through Stripe when its keys are set; prices stay the

@@ -9,6 +9,7 @@ import { changeDeveloperTokens } from "../server/developer";
 import { handleRest } from "../server/rest";
 import { acceptInvitation, changeAccount, changeInvitations, completeTwoFactor, readAccount, resolveSession, signIn, signInAllowed, twoFactorSetup } from "../server/accounts";
 import { changeAccess, readAccess, twoFactorOf } from "../server/two-factor";
+import { unseal } from "../server/connectors";
 import { base32, hotp, matchStep, newRecoveryCode, otpauthUri, stepAt, totp, unbase32 } from "../server/totp";
 import { networkAllowed, normalIp, readAllowlist } from "../server/allowlists";
 import { bridgeAgentRequest, bridgeAuthRequest } from "../server/agent-bridge";
@@ -198,8 +199,10 @@ test("two-factor: setup, challenges, recovery codes, the lock, requiring it, res
     await assert.rejects(account({ action: "two-factor-off", code: await totp(graceSecret) }), /requires two-factor/);
 
     // A password reset doesn't skip it: the code comes after the new password.
-    const reset = (await tenant(db.connect, "a", (x) => changeInvitations(x, "a", "owner-a", env, client, { action: "reset", teammateId: grace.id }))) as unknown as { link: string };
-    const afterReset = await acceptInvitation(db.connect, "a", { token: reset.link.split("#")[1], password: "a renewed long passphrase" }, client);
+    const reset = (await tenant(db.connect, "a", (x) => changeInvitations(x, "a", "owner-a", env, client, { action: "reset", teammateId: grace.id }))) as unknown as { id: string };
+    const sealed = (await q<{ id: string; link_sealed: string }>("a", "SELECT id,link_sealed FROM email_alerts WHERE invitation_id=$1", [reset.id]))[0];
+    const resetLink = await unseal(KEY, "a", sealed.id, "invitation_link", sealed.link_sealed);
+    const afterReset = await acceptInvitation(db.connect, "a", { token: resetLink.split("#")[1], password: "a renewed long passphrase" }, client);
     assert.ok("challenge" in afterReset && afterReset.twoFactor === "verify");
     const resetIn = await completeTwoFactor(db.connect, "a", env, { challenge: afterReset.challenge, code: graceCodes[0] }, client);
     assert.deepEqual(await q("a", "SELECT method,two_factor FROM teammate_sessions WHERE id=$1", [resetIn.sessionId]), [{ method: "invitation", two_factor: "recovery" }]);

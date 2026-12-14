@@ -60,7 +60,6 @@ export function TeammatesPage({ menu, page }: { menu: MenuState; page: Page }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
-  const [resetLink, setResetLink] = useState<{ name: string; link: string; emailed: boolean } | null>(null);
   const load = useCallback(
     () =>
       api<NonNullable<typeof data>>("teammates")
@@ -116,15 +115,6 @@ export function TeammatesPage({ menu, page }: { menu: MenuState; page: Page }) {
           {notice}
         </p>
       )}
-      {resetLink && (
-        <div className="pg-invite-made" role="status">
-          <p>
-            Password reset for {resetLink.name}.{resetLink.emailed ? " We've emailed them the link; you can also send it yourself:" : " Send them this link:"}
-          </p>
-          <code aria-label="Password reset link">{resetLink.link}</code>
-          <small className="pg-muted">It works once, for a week, and isn&apos;t shown again. Their sessions end when they use it.</small>
-        </div>
-      )}
       <Card
         title="Teammates"
         description="Everyone in this workspace and their role. A role decides what a teammate can do; you can hand out only roles within your own permissions, and not change your own."
@@ -163,8 +153,9 @@ export function TeammatesPage({ menu, page }: { menu: MenuState; page: Page }) {
                         setError("");
                         setNotice("");
                         try {
-                          const r = await api<{ link: string; emailed: boolean }>("invitations", { action: "reset", teammateId: t.id });
-                          setResetLink({ name: t.name, link: r.link, emailed: r.emailed });
+                          // Phase 17 L4b (decision 41): the link goes only to their email, never to this page.
+                          await api("invitations", { action: "reset", teammateId: t.id });
+                          setNotice(`We've emailed ${t.name} a link to choose a new password. It works once, for a week, and their sessions end when they use it.`);
                         } catch (e) {
                           setError(message(e, "The reset couldn't be sent."));
                         }

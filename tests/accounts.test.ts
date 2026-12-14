@@ -8,6 +8,7 @@ import { saveRole } from "../server/people-settings";
 import { hashPassword, needsRehash, passwordProblem, verifyPassword } from "../server/passwords";
 import { acceptInvitation as acceptOrChallenge, changeAccount, changeInvitations, changeSessions, readAccount, readInvitation, readSessions, resolveSession, signIn as signInOrChallenge, signOut } from "../server/accounts";
 import { sendAlert } from "../server/email-out";
+import { unseal } from "../server/connectors";
 import { bridgeAgentRequest, bridgeAuthRequest } from "../server/agent-bridge";
 import { handleApi, type ApiEnvironment } from "../server/api";
 import { localEmailProvider } from "../scripts/local-email";
@@ -50,6 +51,11 @@ test("accounts: invitations, sign-in and lockout, sessions and their limits, dev
   const q = <T = Record<string, unknown>>(w: string, sql: string, values: unknown[] = []) => tenant(db.connect, w, async (x) => (await x.query<T>(sql, values)).rows);
   const client = { ip: "203.0.113.7", userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/130", origin: "https://relay.example" };
   const KEY = "k".repeat(64);
+  /** The link in an invitation's email, read from its sealed copy before the sweep sends it. */
+  const emailedLink = async (w: string, invitationId: string) => {
+    const a = (await q<{ id: string; link_sealed: string }>(w, "SELECT id,link_sealed FROM email_alerts WHERE invitation_id=$1", [invitationId]))[0];
+    return unseal(KEY, w, a.id, "invitation_link", a.link_sealed);
+  };
   try {
     for (const w of ["a", "b"]) {
       await tenant(db.connect, w, (x) => seedFoundation(x, w, "owner-" + w, { origins: [], master: "m".repeat(40), identitySecret: new TextEncoder().encode("i".repeat(32)), enable: true }));
@@ -168,8 +174,24 @@ test("accounts: invitations, sign-in and lockout, sessions and their limits, dev
     await assert.rejects(resolveSession(db.connect, "a", fourth.token), /signed out/);
     // A password reset, sent by a manager: Grace chooses a new password; her old sessions end; no new teammate.
     const before = await signIn(db.connect, "a", { email: "grace@example.test", password: "another long passphrase" }, client);
-    const reset = (await tenant(db.connect, "a", (x) => changeInvitations(x, "a", "owner-a", { key: KEY }, client, { action: "reset", teammateId: grace.id }))) as unknown as { link: string };
-    const resetToken = reset.link.split("#")[1];
+    const reset = (await tenant(db.connect, "a", (x) => changeInvitations(x, "a", "owner-a", { key: KEY }, client, { action: "reset", teammateId: grace.id }))) as unknown as { id: string; emailed: boolean };
+    // Phase 17 L4b (decision 41): the link goes only to her email, never back to the manager.
+    assert.ok(reset.emailed);
+    assert.ok(!("link" in reset) && !JSON.stringify(reset).includes("relay_inv_"), "a reset never returns its link");
+    const resetToken = (await emailedLink("a", reset.id)).split("#")[1];
+    // Where Relay can't send email, there's no reset at all.
+    await assert.rejects(
+      tenant(db.connect, "a", (x) => changeInvitations(x, "a", "owner-a", {}, client, { action: "reset", teammateId: grace.id })),
+      /can't send email/,
+    );
+    // An admin holds every permission an owner does, but resets an owner's password only as an owner.
+    await q("a", "INSERT INTO teammates(workspace_id,id,principal_id,name,role_id) VALUES('a','adm','adm-a','Ada Admin','admin')");
+    await q("a", "INSERT INTO teammate_credentials(workspace_id,teammate_id,email,password_hash) VALUES('a',$1,'owner@example.test',$2) ON CONFLICT DO NOTHING", [owner, await hashPassword("the owner's long passphrase")]);
+    await assert.rejects(
+      tenant(db.connect, "a", (x) => changeInvitations(x, "a", "adm-a", { key: KEY }, client, { action: "reset", teammateId: owner })),
+      /Only an owner can reset an owner's password/,
+    );
+    assert.equal((await q("a", "SELECT 1 FROM teammate_invitations WHERE teammate_id=$1", [owner])).length, 0, "nothing was sent for the owner");
     assert.equal((await readInvitation(db.connect, "a", resetToken)).reset, true);
     await assert.rejects(
       tenant(db.connect, "a", (x) => changeInvitations(x, "a", "lee-a", { key: KEY }, client, { action: "reset", teammateId: owner })),
