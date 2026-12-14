@@ -168,6 +168,8 @@ shows each objective's burn rate and what's left of its 30-day budget.
     secret) and `RELAY_SUPPORT_STAFF`: the same as support access. Register
     `https://<Relay's host>/ops/callback` as a redirect URI with the provider.
   - `RELAY_ONCALL_EMAIL`: where alerts go. Without it, alerts are only on the page.
+  - `RELAY_PAGER_EMAIL`: a paging service's email integration. An urgent alert's opening also goes
+    there and rings the on-call phone ("Incidents and on-call" below).
 - **The page:** `https://<Relay's host>/ops`. A session lasts 8 hours. Every view is in the
   `relay-ops` tenant's audit log.
 - **An urgent alert** is a fast burn (14× over both an hour and 5 minutes) or channel deliveries failing
@@ -451,3 +453,83 @@ What `docs/LAUNCH_STEP9.md` changed, and what to check hosted. The review is `do
 - **An owner can't sign in with SSO for the first time.** The sign-in page says "Owners sign in with
   their password, not single sign-on", and Security › Audit log shows `session.sso_refused` with
   `owner_not_linked`. That is intended: the owner signs in with their password and two-factor.
+
+## Incidents and on-call
+
+The incident process (L4c1, decisions 36, 45 and 46). S1, S2 and S3 here are incident severities.
+The "(S1)" and "(S2)" in headings above are the scale plan's steps.
+
+### Severities
+
+| Severity | What it is | Response |
+|---|---|---|
+| **S1** | Relay is down or losing data for many workspaces: the inbox or the messenger not answering, messages not stored or not delivered on a channel, a restore needed. Or a data exposure: one workspace's data seen by another, a leaked secret, a breach. | Acknowledged within **15 minutes, at any hour**. Worked until it's mitigated. |
+| **S2** | Degraded: a feature or channel down, the objectives' burn rate high, one workspace unable to work, Zoe handing everything over. | Business hours: acknowledged within 2 hours, fixed or mitigated the same or next working day. |
+| **S3** | Minor: a bug with a workaround, a cosmetic problem, a slow page within the objectives. | Business hours, planned like other work. |
+
+Business hours are Monday to Friday, 09:00 to 18:00 in the on-call person's timezone, given in the
+rota below. When unsure, call it the higher severity. It can come down later.
+
+### The rota
+
+One person is on call at launch (decision 45), with a backup contact. **Fill these in before launch:**
+
+- **On call:** (name, phone, timezone)
+- **Backup:** (name, phone), called when on-call can't be reached
+- **Paging service:** (PagerDuty, Opsgenie or similar), with the account owner's name
+
+The on-call person keeps their phone on and in reach, and hands over before being unreachable
+(travel, leave) by changing the paging service's schedule to the backup.
+
+### How S1 reaches a phone
+
+- **Alerts:** operations alerts (`/ops`, "Operations and alerts (O2)" above) go to `RELAY_ONCALL_EMAIL`.
+- **Paging:** an **urgent** alert's opening also goes to `RELAY_PAGER_EMAIL`, the paging service's
+  email integration, which rings the on-call phone. Warnings, and an alert's resolving, never page.
+  A second email would open a second page.
+- **Setting it up:** create a service in the paging service with an email integration, and set its
+  address as `RELAY_PAGER_EMAIL`. Then set its escalation:
+  1. page on-call;
+  2. if not acknowledged in 15 minutes, page again and call the backup;
+  3. if neither acknowledges in 30 minutes, call both again every 15 minutes.
+- **Reports from people:** a customer, a teammate on Help, or someone on social media can report an
+  S1 too. Whoever hears of it triggers the paging service by hand (its app or its email address).
+- **Test paging** on the first working day of each month: send an email to `RELAY_PAGER_EMAIL` and
+  check it rings, then resolve it.
+
+### When something happens
+
+1. **Acknowledge** in the paging service, so the escalation stops.
+2. **Decide the severity** with the table above. Open an incident note (a shared doc) with the time,
+   what's seen and the severity. Everything you do goes in it, with times.
+3. **Tell customers** for S1, and for an S2 customers notice, within 30 minutes. Post on the status
+   page from `/ops` or `npm run status:post` (posts are copied to the operations audit log), and
+   update at least every 30 minutes for S1 and every 2 hours for S2 until it's resolved.
+4. **Mitigate first,** then find the cause, using this runbook:
+   - "When something is down";
+   - "The lanes";
+   - "Live updates";
+   - "Backups and restores".
+   A deploy that caused it is rolled back (`wrangler rollback`). Migrations are additive, so the
+   previous Worker runs on the new schema.
+5. **Resolve:** post "resolved" on the status page once the objectives are back and nothing is queued
+   or retrying beyond normal.
+6. **Review** every S1, and any S2 that lasted over 4 hours, within 5 working days. Write a blameless
+   review: what happened, the timeline, why, what went well, and the actions with owners and dates.
+   Keep it with the incident note.
+
+### A data exposure or breach
+
+On top of the steps above:
+- **Contain:**
+  - rotate any exposed secret first (`wrangler secret put`; `docs/CONFIGURATION.md` lists them);
+  - end sessions if sign-in is affected;
+  - turn off the affected feature if it can't be fixed at once.
+- **Preserve evidence.** Don't delete logs, audit rows or the affected records. The audit log is
+  append-only. Export what's needed before retention would prune it.
+- **Find who is affected:** which workspaces and which people, from the audit log, traces and records.
+- **Tell them.** Relay processes its customers' data for them, so each affected workspace's owners
+  are told without undue delay, with what's known, what's being done and what they may need to do.
+  They decide what they owe their own customers and regulators. Get legal advice early. Notification
+  deadlines (72 hours under GDPR for the controller) start when the exposure is known.
+- **Review** it as an S1, including how it was found and how to find the next one sooner.

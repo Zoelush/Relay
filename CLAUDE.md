@@ -211,6 +211,12 @@ for an owner). A first single sign-on never links an owner by email (`SSO_OWNER`
 environment's `RateLimiter`, always awaited, with a key prefixed by its bucket (`auth:`, `signup:`, `token:`,
 `workspace:`); hosted, `sharedRateLimiter` adds Cloudflare's binding for that prefix, so a new bucket gets its binding in
 `workers/relay.ts` and `scripts/worker-config.mjs` (a test compares them).
+The launch checklist is `docs/LAUNCH.md` (L4c1, `docs/LAUNCH_STEP10.md`). Every area in the strip and every page
+`settingsOverview` lists maps to a help article or one planned in `lib/help-coverage.ts` (`TO_WRITE`), and what only
+operators use is in `OPERATOR_ONLY` with the doc that explains it: a new area or Settings page gets its entry (a test fails
+otherwise). Every name a Worker or host reads is in `docs/CONFIGURATION.md` with its kind, and secrets are marked: a new
+one is added there (the same test). Incidents and on-call are `docs/RUNBOOK.md` › "Incidents and on-call"; only an urgent
+operations alert's opening pages (`RELAY_PAGER_EMAIL`), never a warning or a resolving.
 
 ## Build plan
 

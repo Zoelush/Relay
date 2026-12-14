@@ -200,6 +200,8 @@ interface Env extends Partial<StorageEnv> {
   RELAY_WORKSPACE_LIMIT?: RateLimitBinding;
   /** Phase 17 O2: where operations alerts are emailed (Relay's on-call address). */
   RELAY_ONCALL_EMAIL?: string;
+  /** Phase 17 L4c (decision 46): a paging service's email integration; urgent alerts ring a phone. */
+  RELAY_PAGER_EMAIL?: string;
   /** Phase 17 L3a: the status Worker's origin, and the secret both share (a secret). */
   RELAY_STATUS_ORIGIN?: string;
   RELAY_STATUS_SECRET?: string;
@@ -391,6 +393,7 @@ function environment(env: Env, ctx?: ExecutionContext): ApiEnvironment {
     // Phase 17 O2: operations alerts' on-call address; the request counters are written after the response.
     ops: {
       oncall: env.RELAY_ONCALL_EMAIL,
+      pager: env.RELAY_PAGER_EMAIL,
       signupCap: signupOf(env)?.dailyCap,
       // Phase 17 L3a: the status page, only with both its origin and a long enough secret.
       status: env.RELAY_STATUS_ORIGIN && (env.RELAY_STATUS_SECRET?.length ?? 0) >= 32 ? { origin: env.RELAY_STATUS_ORIGIN, secret: env.RELAY_STATUS_SECRET! } : undefined,

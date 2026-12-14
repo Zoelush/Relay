@@ -9,6 +9,23 @@
   tooltip and for screen readers), and the "Visible to the customer" hint shortens before any button
   moves. A wider conversation shows the full labels as before.
 
+## Unreleased: Ready to launch: incidents, on-call, and documentation that's checked
+
+- **An incident process,** in the runbook:
+  - S1 (an outage or a data exposure) acknowledged within 15 minutes at any hour; S2 and S3 in
+    business hours;
+  - a rota with a backup;
+  - the steps from acknowledging to a blameless review, status page updates, and what to do about a
+    data exposure.
+- **Urgent alerts ring a phone.** Set `RELAY_PAGER_EMAIL` to a paging service's email integration,
+  and an urgent operations alert pages the on-call person once. Warnings stay email only.
+- **The penetration test's scope,** `docs/PENTEST_SCOPE.md`, for an outside firm to test staging.
+- **Documentation that's checked:**
+  - every area and Settings page maps to a help article, or to one of 16 planned;
+  - every setting the Workers read is in `docs/CONFIGURATION.md`, with its secrets marked;
+  - a test fails when either falls behind.
+- **`docs/LAUNCH.md`:** the launch checklist, item by item, and what's left to do before launch.
+
 ## Unreleased: The security review, and what it fixed
 
 - **A written security review,** `docs/SECURITY_REVIEW.md`: sign-in, tenancy, inputs, secrets,

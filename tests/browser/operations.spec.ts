@@ -11,6 +11,7 @@ import { OPS_TENANT } from "../../server/ops";
  * signs in at /ops through the stand-in provider and sees the alert, the objectives with the requests
  * just made, and the signals; signing out ends the session. Failure path: someone off the staff list,
  * and someone who cancels at the provider, are refused in words and shown nothing.
+ * L4c1 (decision 46): an urgent alert also pages the stand-in pager, once; the warning never does.
  */
 let relay: Awaited<ReturnType<typeof startLocalRelay>>;
 let receiver: Server;
@@ -73,6 +74,8 @@ test("a failing webhook opens an alert that's emailed to on-call, and staff see 
   const email = (await mail()).find((m) => m.to === "oncall@relay-staff.test")!;
   expect(email.text).toContain("webhook attempts in workspace demo failed in the last 15 minutes");
   expect(email.text).not.toContain("Is my order on its way?");
+  // L4c1 (decision 46): a warning never pages.
+  expect((await mail()).some((m) => m.to === "pager@relay-staff.test")).toBe(false);
 
   // Rae signs in at /ops and sees it, with the objectives and the signals.
   const staff = await (await browser.newContext()).newPage();
@@ -119,4 +122,26 @@ test("someone off the staff list, or who cancels at the provider, is refused in 
 
   const refusals = await tenant(relay.db.connect, OPS_TENANT, async (db) => (await db.query<{ reason: string }>("SELECT details->>'reason' AS reason FROM audit_events WHERE action='ops.sign_in_refused' ORDER BY seq")).rows);
   expect(refusals.map((r) => r.reason)).toEqual(["not_staff", "provider_error"]);
+});
+
+test("an urgent alert also pages the on-call phone, once (L4c1)", async () => {
+  // Email deliveries failing across Relay: an urgent alert.
+  await tenant(relay.db.connect, "demo", async (db) => {
+    await db.query(
+      "INSERT INTO conversations(workspace_id,id,brand_id,token_hash,name,email,title,status,assigned,created_at,updated_at) VALUES('demo','paging-c1','default','','Customer','','Sent by email','open','',now(),now())",
+    );
+    await db.query(
+      `INSERT INTO channel_deliveries(workspace_id,id,part_id,conversation_id,channel,identity_id,address,status)
+       SELECT 'demo',gen_random_uuid()::text,gen_random_uuid()::text,'paging-c1','email','i','x@shop.test','failed' FROM generate_series(1,5)`,
+    );
+  });
+  type Sent = { to: string; subject: string };
+  const mail = async () => ((await (await fetch(relay.apiOrigin + "/dev/outbox")).json()) as { sent: Sent[] }).sent;
+  const paged = async () => (await mail()).filter((m) => m.to === "pager@relay-staff.test").map((m) => m.subject);
+  await expect.poll(paged, { timeout: 45000 }).toEqual([expect.stringMatching(/^Urgent: /)]);
+  // On-call's email says so too.
+  await expect.poll(async () => (await mail()).some((m) => m.to === "oncall@relay-staff.test" && /^Urgent: /.test(m.subject)), { timeout: 30000 }).toBe(true);
+  // The next checks see it still failing: the pager isn't rung again.
+  await new Promise((r) => setTimeout(r, 3000));
+  expect(await paged()).toHaveLength(1);
 });

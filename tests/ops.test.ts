@@ -130,7 +130,8 @@ test("ops alerts: opened once per rule and workspace, emailed on opening and res
   resetOpsMemory();
   const db = await testDatabase();
   await tenant(db.connect, "a", (q) => seedFoundation(q, "a", "owner-a", { origins: ["https://shop.test"], master: "m".repeat(32), identitySecret: new TextEncoder().encode("i".repeat(32)) }));
-  const env = { oncall: "oncall@relay.test", minimumVolume: 2 };
+  // L4c: a pager is set too, but a warning never pages (the outbox counts below hold that).
+  const env = { oncall: "oncall@relay.test", pager: "pager@relay.test", minimumVolume: 2 };
   let now = Date.parse("2026-12-08T12:30:30Z");
   const failing = async (n: number) =>
     tenant(db.connect, "a", (q) =>
@@ -193,6 +194,56 @@ test("ops alerts: opened once per rule and workspace, emailed on opening and res
   assert.deepEqual((await ops<{ status: string }>("SELECT status FROM email_alerts ORDER BY created_at DESC LIMIT 1"))[0].status, "suppressed");
   // Hours are rolled up from the minutes, for the usual-for-this-hour baselines.
   assert.ok(Number((await ops<{ n: string }>("SELECT sum(total) AS n FROM ops_hours WHERE signal='webhook'"))[0].n) >= 9);
+});
+
+test("ops paging: an urgent alert's opening also goes to the pager, once; its resolving doesn't (L4c, decision 46)", async () => {
+  resetOpsMemory();
+  const db = await testDatabase();
+  await tenant(db.connect, "a", (q) => seedFoundation(q, "a", "owner-a", { origins: ["https://shop.test"], master: "m".repeat(32), identitySecret: new TextEncoder().encode("i".repeat(32)) }));
+  const env = { oncall: "oncall@relay.test", pager: "Pager@Relay.test", minimumVolume: 2 };
+  let now = Date.parse("2026-12-08T12:30:30Z");
+  await tenant(db.connect, "a", (q) =>
+    q.query("INSERT INTO conversations(workspace_id,id,brand_id,token_hash,name,email,title,status,assigned,created_at,updated_at) VALUES('a','c1','default','','Customer','','Sent by email','open','',now(),now())"),
+  );
+  // Channel deliveries failing service-wide: an urgent alert.
+  const deliveries = async (status: string, n: number) =>
+    tenant(db.connect, "a", (q) =>
+      q.query(
+        `INSERT INTO channel_deliveries(workspace_id,id,part_id,conversation_id,channel,identity_id,address,status,created_at)
+         SELECT 'a',gen_random_uuid()::text,gen_random_uuid()::text,'c1','email','i','x@shop.test',$1,$2 FROM generate_series(1,$3)`,
+        [status, new Date(now - 10_000).toISOString(), n],
+      ),
+    );
+  const ops = <T = Record<string, unknown>>(text: string, values: unknown[] = []) => tenant(db.connect, OPS_TENANT, async (q) => (await q.query<T>(text, values)).rows);
+  await deliveries("failed", 4);
+  await rollupWorkspace(db.connect, "a", { now });
+  const first = await checkOperations(db.connect, env, { now });
+  assert.equal(first.opened.length, 1);
+  assert.deepEqual(first.firing.map((f) => [f.rule, f.severity]), [["delivery_failures", "urgent"]]);
+  const opened = await ops<{ address: string; ops_event: string }>("SELECT address,ops_event FROM email_alerts WHERE kind='ops' ORDER BY address");
+  assert.deepEqual(opened, [
+    { address: "oncall@relay.test", ops_event: "opened" },
+    { address: "pager@relay.test", ops_event: "opened" },
+  ]);
+  // Still failing next minute: nobody is paged again.
+  now += 60_000;
+  await rollupWorkspace(db.connect, "a", { now });
+  await checkOperations(db.connect, env, { now });
+  assert.equal((await ops("SELECT 1 FROM email_alerts WHERE address='pager@relay.test'")).length, 1);
+  // Resolved: the on-call email says so; the pager gets nothing (a second email would page again).
+  now += 20 * 60_000;
+  await deliveries("sent", 50);
+  for (let i = 0; i < 2; i++) {
+    now += 60_000;
+    await rollupWorkspace(db.connect, "a", { now });
+    await checkOperations(db.connect, env, { now });
+  }
+  const after = await ops<{ address: string; ops_event: string }>("SELECT address,ops_event FROM email_alerts WHERE kind='ops' ORDER BY address,ops_event");
+  assert.deepEqual(after, [
+    { address: "oncall@relay.test", ops_event: "opened" },
+    { address: "oncall@relay.test", ops_event: "resolved" },
+    { address: "pager@relay.test", ops_event: "opened" },
+  ]);
 });
 
 test("ops access: staff only, sessions hashed and ended on sign-out, every view audited, the page says nothing without a session", async () => {
