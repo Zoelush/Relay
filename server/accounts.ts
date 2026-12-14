@@ -516,7 +516,13 @@ export async function changeInvitations(db: Sql, w: string, principal: string, e
     assert(t, "NOT_FOUND", "That teammate doesn't sign in with a password.", 404);
     if (!within(await capsOf(db, w, t.role_id), await capsOf(db, w, me.role_id)))
       throw new DomainError("ROLE_ABOVE_YOURS", "That teammate has permissions you don't, so you can't reset their password.", 403);
-    return { ...(await sendLink(db, w, env, client, { email: t.email, name: t.name, roleId: t.role_id, invitedBy: me.id, teammateId: t.id })), ...(await readInvitations(db, w, principal)) };
+    // Phase 17 L4b (decision 41): an owner's password is reset only by an owner (an admin holds the
+    // same permissions), and the link goes only to the teammate's email, never back to whoever asked:
+    // it would let them choose the password for an account that isn't theirs.
+    if (t.role_id === "owner" && me.role_id !== "owner") throw new DomainError("OWNER_ONLY", "Only an owner can reset an owner's password.", 403);
+    assert(env.key, "EMAIL_UNAVAILABLE", "Relay can't send email here, so it can't send a password reset.", 503);
+    const sent = await sendLink(db, w, env, client, { email: t.email, name: t.name, roleId: t.role_id, invitedBy: me.id, teammateId: t.id });
+    return { id: sent.id, emailed: sent.emailed, ...(await readInvitations(db, w, principal)) };
   }
   if (p.action === "create") {
     // Phase 16 C4a: with single sign-on enforced, people join by signing in with it.

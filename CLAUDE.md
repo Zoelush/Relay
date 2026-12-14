@@ -204,6 +204,13 @@ A write that a cookie signs in checks its origin before anything else, and a new
 production dependencies and `SHIPPED`, the dev dependencies the build bundles. Deployed code imports only production
 dependencies (a test reads them), and an exception is dated in `scripts/audit-exceptions.json` for at most 90 days.
 `npm run security:bundles` after a build; a secret it finds is rotated first.
+The security review (L4b, `docs/LAUNCH_STEP9.md`) is `docs/SECURITY_REVIEW.md`, each claim pointing at code; a change to a
+surface it covers keeps it true. A password reset's link goes only to the teammate's email, never back to whoever asked,
+and only an owner resets an owner (owners and admins hold the same capabilities, so "within your permissions" isn't enough
+for an owner). A first single sign-on never links an owner by email (`SSO_OWNER`). A rate limit is a `take` on the
+environment's `RateLimiter`, always awaited, with a key prefixed by its bucket (`auth:`, `signup:`, `token:`,
+`workspace:`); hosted, `sharedRateLimiter` adds Cloudflare's binding for that prefix, so a new bucket gets its binding in
+`workers/relay.ts` and `scripts/worker-config.mjs` (a test compares them).
 
 ## Build plan
 

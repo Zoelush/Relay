@@ -18,7 +18,7 @@ import type { Job } from "../server/jobs";
  * verified by a TXT record, by one workspace at a time; a sign-in is the code flow with PKCE, a
  * nonce and a state bound to the browser; only verified emails at verified domains get in; the
  * first mapped group decides the role at every sign-in (owners never change); no match is refused
- * and recorded; a password teammate is linked by email the first time; enforced SSO leaves
+ * and recorded; a password teammate is linked by email the first time (never an owner); enforced SSO leaves
  * passwords, invitations, resets and platform sign-in to owners; the host keeps the login in its
  * own cookie; nothing crosses workspaces; the rollback turns it off.
  */
@@ -147,6 +147,15 @@ test("sso: the connection, domains, group roles, the code flow, enforcement, the
     const made = (await tenant(db.connect, "a", (x) => changeInvitations(x, "a", "owner-a", env, client, { action: "create", email: "lin@example.test", name: "Lin", roleId: "agent" }))) as unknown as { link: string };
     const linPassword = await acceptInvitation(db.connect, "a", { token: made.link.split("#")[1], name: "Lin", password: "a long, varied passphrase" }, client);
     const linId = (await q<{ id: string }>("a", "SELECT teammate_id AS id FROM teammate_credentials WHERE email='lin@example.test'"))[0].id;
+    // Phase 17 L4b (decision 42): an owner is never linked by email. Whoever manages security chooses
+    // the provider, so a link would let them sign in as the owner; owners keep their password.
+    await q("a", "UPDATE teammates SET role_id='owner' WHERE id=$1", [linId]);
+    await assert.rejects(signInAs("lin"), /Owners sign in with their password/);
+    assert.equal((await q("a", "SELECT 1 FROM sso_identities WHERE teammate_id=$1", [linId])).length, 0, "the owner wasn't linked");
+    assert.equal((await q("a", "SELECT 1 FROM teammate_sessions WHERE teammate_id=$1 AND method='sso'", [linId])).length, 0);
+    const ownerRefusal = await q<{ details: { reason: string } }>("a", "SELECT details FROM audit_events WHERE action='session.sso_refused' ORDER BY seq DESC LIMIT 1");
+    assert.equal(ownerRefusal[0].details.reason, "owner_not_linked");
+    await q("a", "UPDATE teammates SET role_id='agent' WHERE id=$1", [linId]);
     const lin = await signInAs("lin");
     assert.equal((await resolveSession(db.connect, "a", lin.token)).teammateId, linId);
     assert.deepEqual(await q("a", "SELECT role_id FROM teammates WHERE id=$1", [linId]), [{ role_id: "admin" }]);

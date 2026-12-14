@@ -277,6 +277,27 @@ The survey found that:
     article or is marked operator-only, and a test fails on a new page with neither. Missing articles
     are written. The operator docs are checked for every environment variable the Workers read.
 
+## L4b decisions (asked, 14 December 2026)
+
+38. **The review is read surface by surface, in one session,** against the areas of OWASP ASVS level 2
+    that apply: sign-in, tenancy, inputs, secrets, headers and dependencies. Each claim points at the
+    code that holds it, in `docs/SECURITY_REVIEW.md`.
+39. **Critical, high and medium findings are fixed in L4b, each with a test.** Low findings and
+    hardening ideas are listed in the review with a reason, and go to L4c's penetration test scope
+    where an outside firm should look.
+40. **If the fixes don't fit one PR, the review comes first:** L4b1 is the written review with
+    critical and high findings fixed, and L4b2 the medium fixes, each merged before the next.
+
+Asked once the review was read (14 December 2026): one high and two medium findings, fixed in one PR.
+
+41. **A password reset link is only emailed, never shown, and only an owner resets an owner.** A
+    reset is refused where Relay can't send email. An invitation for someone new still shows its link,
+    since nobody's account is behind it.
+42. **A first single sign-on never links an owner by email.** Owners keep their password, which is
+    already the break-glass way in; anyone else is linked as before.
+43. **Rate limits use Cloudflare's rate limiting binding when it's bound,** for sign-in, sign-up and
+    the API, and the in-memory limiter stays the local and test fallback. The RUNBOOK says how to bind it.
+
 ## Progress
 
 - **L1a**: done locally (`docs/LAUNCH_STEP1.md`, migration 0124). Workspace addresses are resolved by
@@ -295,4 +316,5 @@ The survey found that:
   - **L3a**: merged (#152; `docs/LAUNCH_STEP6.md`, no migration). The status Worker (`workers/status.ts`) is pushed a snapshot each minute and keeps the incidents `/ops` and `npm run status:post` post.
   - **L3b**: merged (#155; `docs/LAUNCH_STEP7.md`, no migration, decisions 30 to 33). Help in the account menu opens Relay's own messenger (`RELAY_HELP_WORKSPACE`), signed in by the API as the teammate with their workspace id and role, and offers support access beside it.
 - **L4**: in progress (decisions 34 to 37, as L4a, L4b and L4c).
-  - **L4a**: done locally (`docs/LAUNCH_STEP8.md`, no migration). Security headers on every response (`lib/security-headers.ts`), writes a cookie signs in tested against other sites, `npm run security:bundles` and `npm run security:audit` (counting `SHIPPED`, the dev dependencies the build bundles). React's server runtime, with a critical advisory in the deployed app, and seven production dependencies upgraded.
+  - **L4a**: merged (#159; `docs/LAUNCH_STEP8.md`, no migration). Security headers on every response (`lib/security-headers.ts`), writes a cookie signs in tested against other sites, `npm run security:bundles` and `npm run security:audit` (counting `SHIPPED`, the dev dependencies the build bundles). React's server runtime, with a critical advisory in the deployed app, and seven production dependencies upgraded.
+  - **L4b**: done locally (`docs/LAUNCH_STEP9.md`, `docs/SECURITY_REVIEW.md`, no migration; decisions 38 to 43). No critical findings; one high (a reset link shown to the manager) and two medium (SSO linking an owner by email; rate limits per isolate), fixed with tests in one PR. Low findings go to L4c's pen-test scope.

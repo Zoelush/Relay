@@ -25,8 +25,9 @@ import { readCertificate, SAML_ACS_PATH, SAML_METADATA_PATH, samlAuthorize, saml
  *   flow with PKCE, a nonce and a state bound to the browser that started it (`relay_sso` cookie).
  *   The ID token is checked with `jose` against the issuer's keys. Only an email the provider says is
  *   verified, at a verified domain, signs in. The identity is found by the provider's subject; the
- *   first time, a teammate with that email is linked or one is made just in time. The first mapped
- *   group decides the role at every sign-in (owners are never changed); no match is refused.
+ *   first time, a teammate with that email is linked (never an owner: L4b, decision 42) or one is
+ *   made just in time. The first mapped group decides the role at every sign-in (owners are never
+ *   changed); no match is refused.
  * - **Enforced SSO** (`ssoEnforced`, checked in `server/accounts.ts` and by the API): password
  *   sign-in, resets, invitations and platform sign-in stop for everyone but owners (break-glass).
  */
@@ -567,6 +568,9 @@ async function admit(connect: Connect, w: string, c: Connection, claims: Claims,
           [w, claims.email, c.id],
         )
       ).rows[0];
+      // Phase 17 L4b (decision 42): never an owner. Whoever manages security chooses the provider, so
+      // a link by email would let them sign in as the owner; owners keep their password (break-glass).
+      if (t?.role_id === "owner") return no("SSO_OWNER", "Owners sign in with their password, not single sign-on.", "owner_not_linked");
       if (!t && !mapping) return no("SSO_NO_ROLE", "Your groups don't give you access to this workspace. Ask someone who manages security.", "no_role");
       if (!t) {
         const id = crypto.randomUUID();

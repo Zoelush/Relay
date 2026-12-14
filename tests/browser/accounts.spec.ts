@@ -7,7 +7,8 @@ import { startLocalRelay } from "../../scripts/local-relay";
  * in the inbox; she sees this device in Settings › Your sign-in, signs out, and signs back in at
  * /signin. Failure path: a wrong password is refused without saying which part was wrong; the
  * used link can't be used again; and when a manager ends Ada's session in Security › Sessions,
- * her next step takes her back to sign-in, where a password reset the manager sends gets her back in.
+ * her next step takes her back to sign-in, where a password reset the manager sends (emailed to her,
+ * never shown to the manager) gets her back in.
  */
 let relay: Awaited<ReturnType<typeof startLocalRelay>>;
 test.use({ viewport: { width: 1440, height: 1000 } });
@@ -97,8 +98,14 @@ test("a wrong password is refused plainly; a used link can't be reused; a sessio
 
   // Locked out of her password? A manager sends a reset; she chooses a new one and is back in.
   await page.goto(relay.hostOrigin + "/agent#settings/teammates");
+  const before = relay.email.outbox.filter((m) => m.to === "ada@example.test").length;
   await page.getByRole("button", { name: "Send Ada Lovelace a password reset" }).click();
-  const reset = (await page.getByLabel("Password reset link").textContent())!.trim();
+  // Phase 17 L4b (decision 41): the link goes only to her email, never to the manager's page.
+  await expect(page.getByRole("status").filter({ hasText: "We've emailed Ada Lovelace a link" })).toBeVisible();
+  await expect(page.getByLabel("Password reset link")).toHaveCount(0);
+  await expect.poll(() => relay.email.outbox.filter((m) => m.to === "ada@example.test").length, { timeout: 20000 }).toBe(before + 1);
+  const sent = await relay.email.read(relay.email.outbox.filter((m) => m.to === "ada@example.test").at(-1)!);
+  const reset = /http:\/\/\S+\/invite#relay_inv_\S+/.exec(sent.text)![0];
   await ada.goto(reset);
   const choose = ada.getByRole("region", { name: "Join a workspace" });
   await expect(choose.getByRole("heading", { level: 1 })).toHaveText("Choose a new password");
