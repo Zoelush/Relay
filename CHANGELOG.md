@@ -9,6 +9,21 @@
   tooltip and for screen readers), and the "Visible to the customer" hint shortens before any button
   moves. A wider conversation shows the full labels as before.
 
+## Unreleased: Help articles on running a workspace
+
+- **Eight new illustrated articles** in Relay's help center, with 18 pictures recorded from Relay itself:
+  - signing in, two-factor and your devices;
+  - teammates, roles and permissions;
+  - your workspace and its brands;
+  - moving from Intercom;
+  - security: two-factor, single sign-on, sessions and the audit log;
+  - privacy: data requests, retention and redaction;
+  - your plan, seats, usage and invoices;
+  - using your own AI provider.
+- **A new collection,** "Your workspace and security". The AI provider article joins "Automation and AI".
+- **Documentation completeness:** 22 Settings pages that pointed at a planned article now point at a
+  written one. 8 articles are still owed, for L4c2b.
+
 ## Unreleased: Ready to launch: incidents, on-call, and documentation that's checked
 
 - **An incident process,** in the runbook:

@@ -1,6 +1,6 @@
 # Help articles about Relay, for demos
 
-Thirteen illustrated articles explaining how to use Relay, published in the local demo
+Twenty-one illustrated articles explaining how to use Relay, published in the local demo
 workspace's **Relay Help** center. They give a demo something real to show: a help center
 with collections, search and article pages, the same articles in Knowledge, and Zoe answering
 from them in the Playground and the messenger. Everything runs on your own computer, with no
@@ -30,11 +30,12 @@ Then open:
 | Getting started (the dev command's own collection) | A tour of Relay · Your profile, notifications and theme |
 | The inbox | Replying, internal notes and @mentions · Assign, snooze, close and prioritise · Views, team inboxes and bulk actions · Saving replies as macros |
 | Tickets and service levels | Tickets and ticket types · Teams, assignment and workload · Office hours and SLAs |
-| Automation and AI | Zoe, your AI agent · Building a workflow |
+| Automation and AI | Zoe, your AI agent · Building a workflow · Using your own AI provider |
 | Knowledge and channels | Writing articles and running your help center · Setting up the messenger |
+| Your workspace and security (L4c2a) | Signing in, two-factor and your devices · Teammates, roles and permissions · Your workspace and its brands · Moving from Intercom · Security: two-factor, single sign-on, sessions and the audit log · Privacy: data requests, retention and redaction · Your plan, seats, usage and invoices |
 
 Each has two to six illustrations: animated clips with a cursor, click ripples and captions, and
-annotated stills with numbered markers that the text refers to. 37 pictures, about 2.4 MB in all, saved
+annotated stills with numbered markers that the text refers to. 55 pictures, about 3.2 MB in all, saved
 as WebP at 960 pixels wide. Articles link to each other by record, so links survive renames.
 
 Nothing in them needs hosting. Custom domains, real email, WhatsApp and SMS providers, single
@@ -47,8 +48,10 @@ illustrations are animated images instead.
 | File | What it does |
 |---|---|
 | `scripts/help-articles/articles.ts` | The articles and collections, written with a small kit (`doc.ts`): blocks as calls, inline text with light Markdown, images by scene name, links by article key. |
+| `scripts/help-articles/articles-workspace.ts` | L4c2a's eight articles about running a workspace, appended to `ARTICLES` so the earlier ones keep their ids. |
 | `scripts/help-articles/seed.ts` | `seedHelpArticles`: resolves images to file ids and links to record ids, checks each document as publishing would (`normalizeDoc(…, { article: true })`), and seeds it. |
 | `scripts/help-articles/scenes.ts` | One scene per picture: what to click and type, in Playwright. |
+| `scripts/help-articles/scenes-workspace.ts` | Their scenes, appended to `SCENES`. A scene that needs earlier state (a password, the Intercom connection) makes it when it's missing, so each records alone. Nothing reaches a provider: the import reads the local Intercom stand-in, and the AI provider form is never saved. |
 | `scripts/help-articles/studio.ts` | Records a scene: cursor, ripples, captions, markers; frames into an animated WebP, or one still. |
 | `scripts/help-articles/capture.ts` | Runs scenes against a fresh in-memory relay and writes `media/<scene>.webp`. |
 | `scripts/help-articles/media/` | The pictures, committed. |
@@ -62,13 +65,16 @@ index is rebuilt:
 - **Picture bytes go back every start.** Local uploads are kept in memory, so the seed puts each
   picture back in storage under `demo/knowledge/help-articles/<scene>/clean`. Each use of a picture
   is its own `article_image` file row, and they share that storage key.
-- The four new collections come after the dev command's own; *Getting started* reuses the
-  existing collection.
+- The new collections come after the dev command's own, in the order of `COLLECTIONS` (L4c2a's
+  *Your workspace and security* last); *Getting started* reuses the existing collection.
 
 ## Changing them
 
 - **Text:** edit `articles.ts`. A workspace that already has an article keeps its copy, so
   delete `work/local-relay` (or use a fresh `RELAY_LOCAL_DIRECTORY`) to see the new text.
+- **A new article's pictures:** the capture's own relay seeds the articles, which needs every picture
+  to exist, so put a placeholder WebP at `media/<scene>.webp` for each new scene before its first
+  recording.
 - **Pictures:** `npm run help:capture` re-records every scene (it builds the bundles first);
   `npm run help:capture -- office-hours sla-policy` re-records only those. Each run starts its own
   relay on ports 8980 to 8982 with the dev command's examples and the articles, in a 1280×800

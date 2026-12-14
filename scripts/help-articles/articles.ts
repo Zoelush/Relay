@@ -4,6 +4,7 @@
  * `[words](#key)` links to another article here.
  */
 import { bullets, callout, h2, h3, image, note, p, steps, table, tip, warn, type Block } from "./doc";
+import { WORKSPACE_ARTICLES } from "./articles-workspace";
 
 export type HelpArticle = {
   key: string;
@@ -11,7 +12,7 @@ export type HelpArticle = {
   collection: CollectionKey;
   body: Block[];
 };
-export type CollectionKey = "start" | "inbox" | "tickets" | "automation" | "knowledge";
+export type CollectionKey = "start" | "inbox" | "tickets" | "automation" | "knowledge" | "workspace";
 export type HelpCollection = {
   key: CollectionKey;
   name: string;
@@ -48,6 +49,13 @@ export const COLLECTIONS: HelpCollection[] = [
     name: "Knowledge and channels",
     description: "Articles, your help center and the messenger on your site.",
     icon: "book-open",
+  },
+  // Phase 17 L4c2a (decision 49): appended, so the earlier collections keep their ids.
+  {
+    key: "workspace",
+    name: "Your workspace and security",
+    description: "Teammates, roles, signing in, security, privacy, billing and moving from Intercom.",
+    icon: "shield",
   },
 ];
 
@@ -881,4 +889,6 @@ export const ARTICLES: HelpArticle[] = [
       ),
     ],
   },
+  // Phase 17 L4c2a: appended, so the earlier articles keep their ids.
+  ...WORKSPACE_ARTICLES,
 ];

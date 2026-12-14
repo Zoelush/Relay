@@ -12,20 +12,15 @@
  */
 export type Coverage = { article: string } | { toWrite: PlannedArticle };
 
-/** L4c2's articles: key, then title. Each one covers the entries that name it. */
+/**
+ * L4c2's articles still to write: key, then title. Each one covers the entries that name it. L4c2a
+ * wrote the eight about running a workspace (`scripts/help-articles/articles-workspace.ts`).
+ */
 export const TO_WRITE = {
-  "signing-in-and-your-devices": "Signing in, two-factor and your devices",
-  "teammates-and-roles": "Teammates, roles and permissions",
-  "your-workspace-and-brands": "Your workspace and its brands",
-  "moving-from-intercom": "Moving from Intercom",
   "email-as-a-channel": "Email: your inbound address, sending domain and suppressions",
   "messaging-apps": "WhatsApp, SMS, Instagram, Facebook, Slack and Discord",
   "phone-calls": "Phone calls",
-  "security-settings": "Security: two-factor, single sign-on, sessions and the audit log",
-  "privacy-and-data-protection": "Privacy: data requests, retention and redaction",
   "knowledge-sources": "Websites, the AI index and content health",
-  "your-own-ai-provider": "Using your own AI provider",
-  "plan-and-billing": "Your plan, seats, usage and invoices",
   "reports": "Reports and the live dashboard",
   "api-webhooks-and-apps": "The API, webhooks and apps",
   "outbound-messages": "Outbound messages, events and subscriptions",
@@ -55,14 +50,14 @@ export const SETTINGS_COVERAGE: Record<string, Coverage> = {
   profile: a("your-profile-notifications-and-theme"),
   notifications: a("your-profile-notifications-and-theme"),
   appearance: a("your-profile-notifications-and-theme"),
-  "sign-in": w("signing-in-and-your-devices"),
+  "sign-in": a("signing-in-and-your-devices"),
   views: a("views-team-inboxes-and-bulk-actions"),
   // Workspace
-  general: w("your-workspace-and-brands"),
-  teammates: w("teammates-and-roles"),
-  roles: w("teammates-and-roles"),
+  general: a("your-workspace-and-brands"),
+  teammates: a("teammates-and-roles"),
+  roles: a("teammates-and-roles"),
   "office-hours": a("office-hours-and-slas"),
-  import: w("moving-from-intercom"),
+  import: a("moving-from-intercom"),
   // Inbox
   teams: a("teams-assignment-and-workload"),
   assignments: a("teams-assignment-and-workload"),
@@ -75,7 +70,7 @@ export const SETTINGS_COVERAGE: Record<string, Coverage> = {
   attributes: w("people-and-their-data"),
   "custom-objects": w("people-and-their-data"),
   // Channels
-  brands: w("your-workspace-and-brands"),
+  brands: a("your-workspace-and-brands"),
   messenger: a("setting-up-the-messenger"),
   portal: a("tickets-and-ticket-types"),
   email: w("email-as-a-channel"),
@@ -87,7 +82,7 @@ export const SETTINGS_COVERAGE: Record<string, Coverage> = {
   voice: w("phone-calls"),
   // Knowledge and AI
   "ai-agent": a("zoe-your-ai-agent"),
-  "ai-providers": w("your-own-ai-provider"),
+  "ai-providers": a("your-own-ai-provider"),
   workflows: a("building-a-workflow"),
   "help-centers": a("writing-articles-and-your-help-center"),
   websites: w("knowledge-sources"),
@@ -106,22 +101,22 @@ export const SETTINGS_COVERAGE: Record<string, Coverage> = {
   "app-directory": w("api-webhooks-and-apps"),
   traces: w("api-webhooks-and-apps"),
   // Security
-  access: w("security-settings"),
-  sso: w("security-settings"),
-  sessions: w("security-settings"),
-  audit: w("security-settings"),
-  "support-access": w("security-settings"),
-  "health-check": w("security-settings"),
-  links: w("security-settings"),
-  "data-requests": w("privacy-and-data-protection"),
-  retention: w("privacy-and-data-protection"),
-  "data-protection": w("privacy-and-data-protection"),
-  trust: w("privacy-and-data-protection"),
+  access: a("security-settings"),
+  sso: a("security-settings"),
+  sessions: a("security-settings"),
+  audit: a("security-settings"),
+  "support-access": a("security-settings"),
+  "health-check": a("security-settings"),
+  links: a("security-settings"),
+  "data-requests": a("privacy-and-data-protection"),
+  retention: a("privacy-and-data-protection"),
+  "data-protection": a("privacy-and-data-protection"),
+  trust: a("privacy-and-data-protection"),
   // Billing
-  plan: w("plan-and-billing"),
-  seats: w("plan-and-billing"),
-  usage: w("plan-and-billing"),
-  invoices: w("plan-and-billing"),
+  plan: a("plan-and-billing"),
+  seats: a("plan-and-billing"),
+  usage: a("plan-and-billing"),
+  invoices: a("plan-and-billing"),
 };
 
 /**

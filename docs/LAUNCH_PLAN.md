@@ -319,6 +319,37 @@ roughly 12 to 16 articles are missing.
 47. **New help articles have screenshots,** recorded with `help:capture` scenes like the existing
     thirteen.
 
+Asked before L4c2 (14 December 2026), once its size was measured: the 13 existing articles took about
+880 lines of text and 730 of scene scripts, and 16 more need about 50 pictures.
+
+48. **L4c2 is two PRs.**
+    - L4c2a, running a workspace:
+      - signing in and your devices;
+      - teammates and roles;
+      - your workspace and brands;
+      - moving from Intercom;
+      - security settings;
+      - privacy and data protection;
+      - plan and billing;
+      - your own AI provider.
+    - L4c2b, channels and data:
+      - email;
+      - messaging apps;
+      - phone calls;
+      - knowledge sources;
+      - people and their data;
+      - outbound messages;
+      - reports;
+      - the API, webhooks and apps.
+49. **Four new collections in Relay's help center:**
+    - "Your workspace and security";
+    - "Channels";
+    - "People, outbound and reports";
+    - "Developers".
+    Knowledge sources join "Knowledge and channels", and your own AI provider joins "Automation and AI".
+50. **Pictures are annotated stills** of each page as it looks locally with the stand-ins, with a clip
+    where a flow matters. No outside provider is contacted.
+
 ## Progress
 
 - **L1a**: done locally (`docs/LAUNCH_STEP1.md`, migration 0124). Workspace addresses are resolved by
@@ -339,5 +370,6 @@ roughly 12 to 16 articles are missing.
 - **L4**: in progress (decisions 34 to 37, as L4a, L4b and L4c).
   - **L4a**: merged (#159; `docs/LAUNCH_STEP8.md`, no migration). Security headers on every response (`lib/security-headers.ts`), writes a cookie signs in tested against other sites, `npm run security:bundles` and `npm run security:audit` (counting `SHIPPED`, the dev dependencies the build bundles). React's server runtime, with a critical advisory in the deployed app, and seven production dependencies upgraded.
   - **L4b**: merged (#160; `docs/LAUNCH_STEP9.md`, `docs/SECURITY_REVIEW.md`, no migration; decisions 38 to 43). No critical findings; one high (a reset link shown to the manager) and two medium (SSO linking an owner by email; rate limits per isolate), fixed with tests in one PR. Low findings go to L4c's pen-test scope.
-  - **L4c1**: done locally (`docs/LAUNCH_STEP10.md`, `docs/LAUNCH.md`, no migration; decisions 44 to 47). The incident process and on-call in the RUNBOOK, urgent alerts paging through `RELAY_PAGER_EMAIL`, `docs/PENTEST_SCOPE.md`, `lib/help-coverage.ts` and `docs/CONFIGURATION.md` checked by `tests/launch-docs.test.ts`.
-  - **L4c2** (the 16 help articles, decision 47): to come.
+  - **L4c1**: merged (#161; `docs/LAUNCH_STEP10.md`, `docs/LAUNCH.md`, no migration; decisions 44 to 47). The incident process and on-call in the RUNBOOK, urgent alerts paging through `RELAY_PAGER_EMAIL`, `docs/PENTEST_SCOPE.md`, `lib/help-coverage.ts` and `docs/CONFIGURATION.md` checked by `tests/launch-docs.test.ts`.
+  - **L4c2a**: done locally (`docs/LAUNCH_STEP11.md`, no migration; decisions 47 to 50). Eight articles on running a workspace, a new collection, 18 pictures; `TO_WRITE` is down to 8.
+  - **L4c2b** (eight articles on channels and data): to come.
