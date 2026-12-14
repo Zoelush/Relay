@@ -592,8 +592,9 @@ every start. When a change alters a screen they show, re-record its scenes with 
   PostgreSQL 17; about a minute, its files side by side, so not part of `npm test`). A change to how segments compile
   reruns it: the brief's segment must stay under 500 ms.
   `.github/workflows/ci.yml` runs all of them on every pull request to main (the browser suite in four shards), so
-  the full run before a merge happens there; locally, run the specs a change touches, at background priority
-  (`taskpolicy -b`), so a teammate's Mac stays usable.
+  the full run before a merge happens there; locally, run the specs a change touches, at lower priority
+  (`nice -n 10`), so a teammate's Mac stays usable; never `taskpolicy -b`, whose throttling makes timing-sensitive specs
+  time out.
 
 ## Rules
 
