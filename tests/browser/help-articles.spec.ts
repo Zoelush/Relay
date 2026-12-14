@@ -7,7 +7,7 @@ import { tenant } from "../../server/db";
 
 /**
  * The help articles about Relay (docs/HELP_ARTICLES.md), as a prospective client sees them in a
- * demo: the help center's collections, an illustrated article and its links, the same articles
+ * demo (with L4c2a's workspace collection): the help center's collections, an illustrated article and its links, the same articles
  * in Knowledge, and everything still there (pictures included) after the relay restarts.
  */
 test.use({ viewport: { width: 1280, height: 900 } });
@@ -34,6 +34,7 @@ test("a visitor browses the help center's collections, reads an illustrated arti
       "Tickets and service levels",
       "Automation and AI",
       "Knowledge and channels",
+      "Your workspace and security",
     ])
       await expect(reader.getByRole("link", { name: new RegExp(name) })).toBeVisible();
 
@@ -57,6 +58,22 @@ test("a visitor browses the help center's collections, reads an illustrated arti
     await reader.getByRole("searchbox").first().fill("office hours");
     await reader.getByRole("searchbox").first().press("Enter");
     await expect(reader.getByRole("link", { name: /Office hours and SLAs/ })).toBeVisible();
+
+    // L4c2a: the workspace articles, in their own collection, illustrated and linked to Zoe's.
+    await reader.goto(relay.apiOrigin + "/help/demo/relay-help/en");
+    await reader.getByRole("link", { name: /Your workspace and security/ }).click();
+    for (const title of ["Signing in, two-factor and your devices", "Moving from Intercom", "Your plan, seats, usage and invoices"])
+      await expect(reader.getByRole("link", { name: new RegExp(title.replace(/[(),]/g, ".")) })).toBeVisible();
+    await reader.getByRole("link", { name: /Moving from Intercom/ }).click();
+    await expect(reader.getByRole("heading", { level: 1 })).toHaveText("Moving from Intercom");
+    await expect(reader.getByRole("img", { name: /dry run's counts/ })).toBeVisible();
+    await expect.poll(() => imagesLoaded(reader)).toBe(true);
+    await reader.getByRole("searchbox").first().fill("recovery codes");
+    await reader.getByRole("searchbox").first().press("Enter");
+    await reader.getByRole("link", { name: /Signing in, two-factor and your devices/ }).click();
+    await reader.locator("a.rich-article-link", { hasText: "Security: two-factor, single sign-on, sessions and the audit log" }).click();
+    await expect(reader.getByRole("heading", { level: 1 })).toHaveText("Security: two-factor, single sign-on, sessions and the audit log");
+    await expect.poll(() => imagesLoaded(reader)).toBe(true);
 
     // Teammates see the same articles in Knowledge, published.
     await page.goto(relay.hostOrigin + "/agent");
