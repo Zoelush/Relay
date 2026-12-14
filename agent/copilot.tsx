@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, Lock, MessageCircleQuestion, Sparkles, Square, X } from "lucide-react";
+import { BookOpen, History, ListCollapse, Lock, MessageCircleQuestion, Sparkles, Square, X } from "lucide-react";
 import { api, chosenWorkspace, InboxError, UNAVAILABLE, UNREACHABLE } from "./api";
 import type { CopilotAccess, CopilotCapability, CopilotEvent, CopilotSource } from "../lib/copilot";
-import { MAX_QUESTION } from "../lib/copilot";
+import { CATCH_UP_FROM, MAX_QUESTION, NOTE_PREFIX } from "../lib/copilot";
 
 /**
  * The agent copilot in the inbox (phase 10 K1; docs/COPILOT_STEP1.md): a suggested reply and
- * Ask copilot, beside the conversation. Copilot writes only to the teammate: its text reaches a
- * customer only if the teammate inserts it into their reply and sends it, and the composer is
- * never blocked while it writes.
+ * Ask copilot, beside the conversation; and (K2, docs/COPILOT_STEP2.md) a summary and a catch-up
+ * on what's new. Copilot writes only to the teammate: its text reaches a customer only if the
+ * teammate inserts it into their reply and sends it, a summary reaches the conversation only as an
+ * internal note the teammate adds, and the composer is never blocked while it writes.
  */
 
 /** What the signed-in teammate may use; null while unknown or when copilot isn't switched on. */
@@ -77,7 +78,18 @@ export async function streamCopilot(body: Record<string, unknown>, onEvent: (e: 
 }
 
 /** The buttons beside Reply and Internal note: each shown only when the teammate may use it. */
-export function CopilotButtons({ access, onOpen, canReply }: { access: CopilotAccess | null; onOpen: (c: CopilotCapability) => void; canReply: boolean }) {
+export function CopilotButtons({
+  access,
+  onOpen,
+  canReply,
+  newSince,
+}: {
+  access: CopilotAccess | null;
+  onOpen: (c: CopilotCapability) => void;
+  canReply: boolean;
+  /** How many messages and notes are new since the teammate last looked (catch-up's offer). */
+  newSince: number;
+}) {
   if (!access) return null;
   const show = (c: CopilotCapability) => !access.capabilities[c].why && (c !== "suggest" || canReply);
   const title = (c: CopilotCapability, label: string) => (access.paused ? access.paused : label);
@@ -93,6 +105,16 @@ export function CopilotButtons({ access, onOpen, canReply }: { access: CopilotAc
           <MessageCircleQuestion size={14} aria-hidden="true" /> Ask copilot
         </button>
       )}
+      {show("summarize") && (
+        <button type="button" className="pg-copilot-button" disabled={!!access.paused} title={title("summarize", "Copilot summarizes this conversation")} onClick={() => onOpen("summarize")}>
+          <ListCollapse size={14} aria-hidden="true" /> Summarize
+        </button>
+      )}
+      {show("catchup") && newSince >= CATCH_UP_FROM && (
+        <button type="button" className="pg-copilot-button pg-copilot-catchup" disabled={!!access.paused} title={title("catchup", "What changed since you last looked")} onClick={() => onOpen("catchup")}>
+          <History size={14} aria-hidden="true" /> Catch up ({newSince} new)
+        </button>
+      )}
     </>
   );
 }
@@ -103,8 +125,13 @@ type Run = {
   sources: CopilotSource[];
   general: boolean;
   note: string | null;
+  /** A summary kept from before: nothing new since, and it cost nothing. */
+  cached: boolean;
 };
-const IDLE: Run = { status: "idle", text: "", sources: [], general: false, note: null };
+const IDLE: Run = { status: "idle", text: "", sources: [], general: false, note: null, cached: false };
+const HEADING: Record<CopilotCapability, string> = { suggest: "Suggested reply", ask: "Ask copilot", summarize: "Summary", catchup: "Catch-up" };
+/** Everything but a question starts writing as soon as the panel opens. */
+const startsAtOnce = (c: CopilotCapability) => c !== "ask";
 
 /**
  * The panel above the composer: what copilot writes, as it writes, with its sources. A suggested
@@ -113,17 +140,24 @@ const IDLE: Run = { status: "idle", text: "", sources: [], general: false, note:
 export function CopilotPanel({
   conversationId,
   capability,
+  since,
+  canNote,
   onClose,
   onInsert,
 }: {
   conversationId: string;
   capability: CopilotCapability;
+  /** Catch-up: the teammate's read position when they opened the conversation. */
+  since?: number;
+  /** Whether the teammate may add internal notes (a summary can be added as one). */
+  canNote?: boolean;
   onClose: () => void;
   onInsert: (text: string) => void;
 }) {
-  // A suggested reply starts writing as soon as the panel opens (it's opened afresh for each one).
-  const [run, setRun] = useState<Run>(() => (capability === "suggest" ? { ...IDLE, status: "writing" } : IDLE));
+  // It starts writing as soon as the panel opens (it's opened afresh for each one), but for a question.
+  const [run, setRun] = useState<Run>(() => (startsAtOnce(capability) ? { ...IDLE, status: "writing" } : IDLE));
   const [question, setQuestion] = useState("");
+  const [noted, setNoted] = useState<"" | "adding" | "added" | string>("");
   const controller = useRef<AbortController | null>(null);
 
   /** Streams an answer into the panel; its state changes only as events arrive. */
@@ -139,13 +173,17 @@ export function CopilotPanel({
           : e.type === "text"
             ? { ...r, text: r.text + e.text }
             : e.type === "done"
-              ? { ...r, status: "done", note: e.caution }
+              ? { ...r, status: "done", note: e.caution, cached: !!e.cached }
               : e.type === "withdrawn"
                 ? { ...r, status: "withdrawn", text: "", note: e.reason }
                 : { ...r, status: "failed", note: e.message },
       );
     };
-    return streamCopilot({ capability, conversationId, ...(q === undefined ? {} : { question: q }) }, onEvent, c.signal)
+    return streamCopilot(
+      { capability, conversationId, ...(q === undefined ? {} : { question: q }), ...(capability === "catchup" ? { since } : {}) },
+      onEvent,
+      c.signal,
+    )
       .then(() => {
         if (c.signal.aborted) return;
         // A stream that ended without saying so was cut off.
@@ -158,12 +196,13 @@ export function CopilotPanel({
   };
   const start = (q?: string) => {
     setRun({ ...IDLE, status: "writing" });
+    setNoted("");
     void stream(q);
   };
-  // A suggested reply starts at once. The inbox keys the panel by conversation and capability,
-  // so this runs once for each.
+  // It starts at once (but for a question). The inbox keys the panel by conversation and
+  // capability, so this runs once for each.
   useEffect(() => {
-    if (capability === "suggest") void stream();
+    if (startsAtOnce(capability)) void stream();
     return () => controller.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -173,7 +212,15 @@ export function CopilotPanel({
     setRun((r) => ({ ...r, status: "stopped", note: "Stopped." }));
   };
   const writing = run.status === "writing";
-  const heading = capability === "suggest" ? "Suggested reply" : "Ask copilot";
+  const heading = HEADING[capability];
+  /** A summary or catch-up, kept in the conversation as the teammate's own internal note. */
+  const addNote = () => {
+    setNoted("adding");
+    api("command", { action: "note", conversationId, text: `${NOTE_PREFIX[capability as keyof typeof NOTE_PREFIX]}\n${run.text}` })
+      .then(() => setNoted("added"))
+      .catch((e: unknown) => setNoted(e instanceof Error ? e.message : UNAVAILABLE));
+  };
+  const summary = capability === "summarize" || capability === "catchup";
   return (
     <section className="pg-copilot" aria-label={heading} data-status={run.status}>
       <div className="pg-copilot-head">
@@ -208,6 +255,7 @@ export function CopilotPanel({
         <div className="pg-copilot-body" aria-live="polite" aria-busy={writing}>
           {run.general && run.status !== "failed" && <p className="pg-copilot-general">Nothing in your knowledge matched, so this is general help.</p>}
           {run.text ? <p className="pg-copilot-text">{run.text}</p> : writing ? <p className="pg-copilot-text pg-copilot-waiting">Copilot is writing…</p> : null}
+          {run.cached && <p className="pg-copilot-general">Nothing has changed since this summary was written.</p>}
           {run.note && (
             <p className={run.status === "done" ? "pg-copilot-caution" : "pg-copilot-note"} role={run.status === "done" ? undefined : "alert"}>
               {run.note}
@@ -236,7 +284,14 @@ export function CopilotPanel({
             Insert into reply
           </button>
         )}
-        {capability === "suggest" && !writing && run.status !== "idle" && (
+        {summary && run.status === "done" && run.text && canNote && noted !== "added" && (
+          <button type="button" className="pg-copilot-insert" disabled={noted === "adding"} onClick={addNote}>
+            Add as internal note
+          </button>
+        )}
+        {noted === "added" && <small aria-live="polite">Added as an internal note.</small>}
+        {noted && noted !== "adding" && noted !== "added" && <small role="alert">{noted}</small>}
+        {capability !== "ask" && !writing && run.status !== "idle" && !run.cached && (
           <button type="button" onClick={() => start()}>
             Try again
           </button>

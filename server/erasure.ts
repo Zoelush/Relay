@@ -76,6 +76,9 @@ export const ERASURE: Step[] = [
   del("conversation_mentions", "conversation_id=ANY($4) OR part_id=ANY($7)"),
   del("conversation_participants", "conversation_id=ANY($4) OR identity_id=ANY($3)"),
   byConversation("conversation_reads"),
+  // Phase 10 K2: copilot's cached summary of a conversation, and which replies it helped with.
+  byConversation("copilot_summaries"),
+  byConversation("copilot_uses"),
   del("conversation_search_documents", "conversation_id=ANY($4) OR part_id=ANY($7)"),
   byConversation("conversation_tags"),
   byConversation("conversation_unread"),

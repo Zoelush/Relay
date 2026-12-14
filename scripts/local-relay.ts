@@ -130,6 +130,7 @@ import {
   scheduleDuplicateCheck,
 } from "../server/knowledge-health";
 import { runAiReply, runProcedureResume } from "../server/ai-agent";
+import { runCopilotSummary } from "../server/copilot";
 import {
   claudeAnswerModel,
   claudeClassifier,
@@ -1174,6 +1175,8 @@ export async function startLocalRelay(
   handlers["knowledge.duplicates"] = (job) =>
     runDuplicates(db.connect, env.knowledgeIndex!, job);
   handlers["ai.reply"] = (job) => runAiReply(db.connect, env.ai!, job);
+  // Phase 10 K2: copilot's summary when a conversation is reassigned or handed over.
+  handlers["copilot.summary"] = (job) => runCopilotSummary(db.connect, env.ai!, job);
   handlers["connector.test"] = (job) => runConnectorTest(db.connect, env.connectors!, job);
   // Phase 16 C9d: Save and test on Settings › AI providers.
   handlers["ai.provider.test"] = (job) => runProviderTest(db.connect, env.ai!.providers!, job);

@@ -62,6 +62,17 @@ action sends anything.
    key, as the evaluation baseline does.
 10. **Flag:** `copilot_v1`, off by default, and on in the local relay.
 
+## Decisions for K2 (asked, 14 December 2026)
+
+11. **Zoe's handover keeps her own note.** When copilot's summaries are on and the budget allows,
+    copilot adds its own written summary as a second internal note; Zoe's rule-built note never
+    changes.
+12. **Summaries and catch-up read internal notes** (through the same redactor), marked as internal
+    in the prompt, because they are shown only to teammates. Suggested replies and Ask copilot keep
+    reading public messages only.
+13. **Catch-up is a button**, offered on opening a conversation with at least three new messages or
+    notes since the teammate last looked. It costs tokens only when pressed.
+
 ## Steps
 
 | Step | What it builds |
@@ -87,4 +98,5 @@ Each step ships the usual:
 ## Progress
 
 - **K1:** done locally (`docs/COPILOT_STEP1.md`).
-- **K2:** next.
+- **K2:** done locally (`docs/COPILOT_STEP2.md`).
+- **K3:** next.

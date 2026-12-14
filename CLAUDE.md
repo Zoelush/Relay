@@ -249,13 +249,17 @@ complete, with the Claude evaluation baseline waiting for a key. Monitors (`serv
 `zoe_monitors_v1`) are checked hourly by the sweep (`checkMonitors`); what trips one is
 `tripped()` in `lib/zoe-monitors.ts`, shared with the pages. A notification is either a mention
 (conversation, part, author) or a `zoe_incident` (incident only). Phase 10, the agent copilot
-(`docs/COPILOT_PLAN.md`, on `feature/copilot`, `copilot_v1`), has K1 done locally (`docs/COPILOT_STEP1.md`, migration
-0127). Copilot writes only to the teammate: it never writes a conversation part, and its text reaches a customer only
-when the teammate inserts it and sends their own reply, whose data never mentions copilot. Who may use it is decided
+(`docs/COPILOT_PLAN.md`, on `feature/copilot`, `copilot_v1`), has K1 and K2 done locally (`docs/COPILOT_STEP1.md`, `STEP2.md`,
+migrations 0127 and 0128). Copilot writes only to the teammate: its text reaches a customer only when the teammate inserts
+it and sends their own reply, whose data never mentions copilot (a reply it helped with is recorded in `copilot_uses`
+beside the part). The one part copilot writes is its automatic summary, an internal note from `runCopilotSummary`
+(job `copilot.summary`, queued by `queueCopilotSummary` from reassignment and Zoe's handover), never twice for the same
+messages; a new trigger calls `queueCopilotSummary`. Summaries and catch-up read internal notes (never copilot's own
+or a teammate's copy, `NOTE_PREFIX`); suggestions and answers read public messages only. A summary is kept per
+conversation for the last part it read (`copilot_summaries`), so asking again costs nothing. Who may use it is decided
 only by `accessOf` (`server/copilot.ts`: flag, full seat, the workspace's and the teammate's switches, then
 `pausedFor("copilot_tokens")`), before anything streams; a new capability goes in `lib/copilot.ts`'s
-`COPILOT_CAPABILITIES` and is checked there. It reads public messages only and knowledge through `retrieveKnowledge`
-with purpose `inbox`; what it sends goes through the redactor and is recorded in `ai_model_calls` (kind `copilot`, with
+`COPILOT_CAPABILITIES` and is checked there. It reads knowledge only through `retrieveKnowledge` with purpose `inbox`; what it sends goes through the redactor and is recorded in `ai_model_calls` (kind `copilot`, with
 tokens and `first_token_ms`), which is the `copilot_tokens` meter's source. That meter is `billed: false`: never on an
 invoice or in the spend total. Its models are `CopilotModel` (`server/copilot-model.ts`; Claude streaming through the
 SDK, a workspace's own provider through `withWorkspaceModels`, the stand-in in tests); the fallback is used only

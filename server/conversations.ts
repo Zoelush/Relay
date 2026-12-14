@@ -143,6 +143,11 @@ export interface Command {
   email?: { cc?: unknown; bcc?: unknown };
   /** Phase 12 E5: a channel's template as the reply (WhatsApp's, the only thing outside its window). */
   template?: { id?: unknown; params?: unknown };
+  /**
+   * Phase 10 K2: a teammate's reply that started as copilot's suggestion, and whether they edited
+   * it. Kept in `copilot_uses`, never in the part's data (decision 6).
+   */
+  copilot?: { capability?: unknown; edited?: unknown };
 }
 export type HelpContext = {
   searched?: string;
@@ -1130,6 +1135,13 @@ export async function command(
             { conversationId: c.id },
             { teammateId: who.id },
           );
+        // Phase 10 K2 (decision 6): copilot helped with this reply. Kept beside the part, never in
+        // its data, which customers' channels carry.
+        if (actor.type === "teammate" && p.copilot?.capability === "suggest")
+          await db.query(
+            "INSERT INTO copilot_uses(workspace_id,part_id,conversation_id,teammate_id,capability,edited) VALUES($1,$2,$3,$4,'suggest',$5)",
+            [w, part.id, c.id, who.id, p.copilot.edited === true],
+          );
       }
       await syncUnread(
         db,
@@ -1164,12 +1176,34 @@ export async function command(
         "Use the customer session read endpoint.",
         403,
       );
+      // Phase 10 K2: where this teammate had read to, and how many messages and notes are new since
+      // (copilot's catch-up is offered from it). Null when they had never opened it.
+      const before = (
+        await db.query<{ read_seq: string }>(
+          "SELECT read_seq FROM conversation_reads WHERE workspace_id=$1 AND conversation_id=$2 AND teammate_id=$3",
+          [w, c.id, who.id],
+        )
+      ).rows[0];
+      const previousSeq = before ? Number(before.read_seq) : null;
+      const newSince =
+        previousSeq === null
+          ? 0
+          : Number(
+              (
+                await db.query<{ n: number }>(
+                  `SELECT count(*)::int AS n FROM conversation_parts WHERE workspace_id=$1 AND conversation_id=$2 AND seq>$3
+                     AND ((audience='public' AND kind IN ('customer_message','teammate_reply','ai_reply','workflow_message')) OR kind='internal_note')
+                     AND NOT (author_type='teammate' AND author_id=$4)`,
+                  [w, c.id, previousSeq, who.id],
+                )
+              ).rows[0].n,
+            );
       await db.query(
         "INSERT INTO conversation_reads(workspace_id,conversation_id,teammate_id,read_seq) VALUES($1,$2,$3,$4) ON CONFLICT(workspace_id,conversation_id,teammate_id) DO UPDATE SET read_seq=GREATEST(conversation_reads.read_seq,EXCLUDED.read_seq)",
         [w, c.id, who.id, c.next_seq],
       );
       await syncUnread(db, w, c, false, who.id);
-      return { ok: true };
+      return { ok: true, previousSeq, newSince };
     }
     assert(
       actor.type === "teammate" ||
@@ -1290,8 +1324,14 @@ export async function command(
         "UPDATE conversations SET assigned=$3,team_id=$4 WHERE workspace_id=$1 AND id=$2",
         [w, c.id, p.teammateId ?? "", p.teamId ?? null],
       );
+      const moved = c.assigned !== (p.teammateId ?? "") || c.team_id !== (p.teamId ?? null);
       c.assigned = p.teammateId ?? "";
       c.team_id = p.teamId ?? null;
+      // Phase 10 K2: copilot summarizes it for whoever takes it over (not for taking it yourself).
+      if (moved && (c.assigned || c.team_id) && !(actor.type === "teammate" && c.assigned === who.id)) {
+        const { queueCopilotSummary } = await import("./copilot");
+        await queueCopilotSummary(db, w, c.id, "reassigned", actor.type === "teammate" ? { teammateId: who.id } : {});
+      }
     } else if (
       p.action === "participant_add" ||
       p.action === "participant_remove"

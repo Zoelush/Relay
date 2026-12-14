@@ -296,6 +296,8 @@ function ordered(entry?: Entry) {
       Number(a.seq) - Number(b.seq),
   );
 }
+/** The same words, whatever the spacing: an inserted suggestion sent as it was. */
+const sameText = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
 type Pending = {
   id: string;
   conversationId: string;
@@ -304,6 +306,8 @@ type Pending = {
   doc: RichDoc;
   /** Phase 12 E4: copies on an email reply. */
   email?: { cc: string[]; bcc: string[] };
+  /** Phase 10 K2: the reply started as copilot's suggestion (recorded beside the part, never in it). */
+  copilot?: { capability: "suggest"; edited: boolean };
 };
 
 /**
@@ -561,6 +565,9 @@ export default function PostgresInbox({
   const setCopilot = (capability: CopilotCapability | null) => setCopilotOpen(capability ? { conversationId: selected, capability } : null);
   const [copilotText, setCopilotText] = useState<{ conversationId: string; text: string } | null>(null);
   const copilotAccess = useCopilotAccess(selected || null);
+  // Phase 10 K2: where this teammate had read to when they opened it, and how much is new since
+  // (catch-up is offered from it).
+  const [catchUp, setCatchUp] = useState<{ conversationId: string; since: number; count: number } | null>(null);
   // Details sidebar: open by default on wide screens; the choice is remembered in this browser
   // (a UI preference only, never conversation data).
   const [sidebarOpen, setSidebarOpen] = useState(() => {
@@ -1022,7 +1029,9 @@ export default function PostgresInbox({
           cursor: cache.current.get(id)?.cursor,
         }),
       );
-    void api("command", { action: "read", conversationId: id }).catch(report);
+    void api<{ previousSeq?: number | null; newSince?: number }>("command", { action: "read", conversationId: id })
+      .then((r) => setCatchUp(r.previousSeq != null ? { conversationId: id, since: r.previousSeq, count: r.newSince ?? 0 } : null))
+      .catch(report);
     // The teammate's own drafts for this conversation; failures leave the composer usable.
     void loadDrafts(id).catch(() => {});
   }
@@ -1596,6 +1605,9 @@ export default function PostgresInbox({
             ...(mode === "reply" && replyTarget?.copies && (copies.current.cc.trim() || copies.current.bcc.trim())
               ? { email: { cc: splitCopies(copies.current.cc), bcc: splitCopies(copies.current.bcc) } }
               : {}),
+            ...(mode === "reply" && copilotText?.conversationId === selected
+              ? { copilot: { capability: "suggest" as const, edited: !sameText(body, copilotText.text) } }
+              : {}),
           };
     const key = draftKey;
     failed.current.set(key, item);
@@ -1618,10 +1630,12 @@ export default function PostgresInbox({
               : item.doc,
           // E4: copies on an email reply.
           ...(item.email ? { email: item.email } : {}),
+          ...(item.copilot ? { copilot: item.copilot } : {}),
         },
         item.id,
       );
       failed.current.delete(key);
+      if (item.copilot) setCopilotText((t) => (t?.conversationId === item.conversationId ? null : t));
       // Keep the pending row until its committed part arrives over replay.
       if (cache.current.get(item.conversationId)?.parts.has(result.partId))
         setPending((items) => items.filter((p) => p.id !== item.id));
@@ -2417,13 +2431,22 @@ export default function PostgresInbox({
                       </button>
                     )}
                     {selected && snapshot?.capabilities.reply && <ComposerApps conversationId={selected} onInsert={insertFromApp} />}
-                    {selected && <CopilotButtons access={copilotAccess} canReply={!!snapshot?.capabilities.reply} onOpen={setCopilot} />}
+                    {selected && (
+                      <CopilotButtons
+                        access={copilotAccess}
+                        canReply={!!snapshot?.capabilities.reply}
+                        newSince={catchUp?.conversationId === selected ? catchUp.count : 0}
+                        onOpen={setCopilot}
+                      />
+                    )}
                   </div>
                   {selected && copilot && (
                     <CopilotPanel
                       key={selected + ":" + copilot}
                       conversationId={selected}
                       capability={copilot}
+                      since={catchUp?.conversationId === selected ? catchUp.since : undefined}
+                      canNote={!!snapshot?.capabilities.note}
                       onClose={() => setCopilot(null)}
                       onInsert={(text) => {
                         insertText(text);

@@ -1909,6 +1909,11 @@ async function handOver(
       { aiHandover: { trigger: h.trigger, teamId: team } },
       "internal",
     );
+    // Phase 10 K2 (decision 11): copilot adds its own written summary after Zoe's note.
+    {
+      const { queueCopilotSummary } = await import("./copilot");
+      await queueCopilotSummary(db, w, c.id, "handover", {});
+    }
     const before = { assigned: c.assigned, status: c.status, team_id: c.team_id };
     if (team && c.team_id !== team) {
       await append(

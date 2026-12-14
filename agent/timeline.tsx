@@ -295,7 +295,9 @@ function Message({
       ? agentName
       : side?.direction === "in"
         ? side.from?.name || side.from?.address || "Email"
-        : (workflow ?? p.data.authorName ?? "Teammate");
+        : p.data.copilotSummary
+          ? "Copilot"
+          : (workflow ?? p.data.authorName ?? "Teammate");
   return (
     <div className={"pg-bubble-row " + (fromCustomer ? "customer" : "team")}>
       {p.author_type === "ai" ? (
@@ -325,6 +327,8 @@ function Message({
                 : `Side conversation · ${p.data.authorName ?? "Teammate"} to ${(side.to ?? []).join(", ")} · Team only`
               : p.data.aiHandover
               ? `Handover summary from ${agentName} · Team only`
+              : p.data.copilotSummary
+              ? "Summary by copilot · Team only"
               : internal
                 ? "Internal note · Team only"
               : p.author_type === "contact"

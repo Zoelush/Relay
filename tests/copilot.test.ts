@@ -151,7 +151,8 @@ test("copilot: who may use it, streamed answers from the knowledge, redacted and
 
     // What the signed-in teammate may use.
     const mine = (await agent("copilot-access")).body;
-    assert.deepEqual(mine, { capabilities: { suggest: { on: true, why: null }, ask: { on: true, why: null } }, paused: null });
+    const on = { on: true, why: null };
+    assert.deepEqual(mine, { capabilities: { suggest: on, ask: on, summarize: on, catchup: on }, paused: null });
     assert.equal((await agent("copilot-access", undefined, "light-1-a")).body.capabilities.suggest.why, "Copilot comes with full seats.");
 
     const partsBefore = (await sql("a", "SELECT count(*)::int AS n FROM conversation_parts WHERE conversation_id=$1", [c.id]))[0].n;
@@ -252,7 +253,7 @@ test("copilot: who may use it, streamed answers from the knowledge, redacted and
     // Settings: managers only; a capability off for the workspace, then for one teammate.
     assert.equal((await agent("copilot-settings", undefined, "agent-1-a")).status, 403);
     const page = (await agent("copilot-settings")).body;
-    assert.deepEqual(page.capabilities.map((x: any) => x.id), ["suggest", "ask"]);
+    assert.deepEqual(page.capabilities.map((x: any) => x.id), ["suggest", "ask", "summarize", "catchup"]);
     assert.ok(page.used > 0 && page.budget === null && page.paused === null);
     assert.ok(page.teammates.some((t: any) => t.id === "light-1" && t.limited));
     assert.equal((await agent("copilot-settings", { off: ["nonsense"] })).status, 400);

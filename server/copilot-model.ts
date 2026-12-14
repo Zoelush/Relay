@@ -28,6 +28,8 @@ export type StandInHint = {
   question: string;
   customer: string;
   passages: { n: number; title: string; text: string }[];
+  /** Summaries and catch-up: the messages and notes read, oldest first. */
+  turns?: { from: string; text: string }[];
 };
 export type CopilotWritten = { text: string; model: string; inputTokens: number; outputTokens: number };
 export type CopilotModel = {
@@ -111,7 +113,14 @@ export function standInCopilotModel(o: { pieceDelayMs?: number } = {}): CopilotM
       const top = h.passages[0];
       const greeting = h.customer ? `Hi ${h.customer.split(" ")[0]}, ` : "Hi, ";
       let text: string;
-      if (h.capability === "suggest")
+      const said = (t?: { text: string }) => (t ? `"${first(t.text).slice(0, 120)}"` : "nothing yet");
+      const turns = h.turns ?? [];
+      const fromCustomer = turns.filter((t) => t.from === "customer");
+      if (h.capability === "summarize")
+        text = `- The customer asked ${said(fromCustomer[0])}\n- ${turns.length} messages and notes so far; the latest from the customer: ${said(fromCustomer.at(-1))}\n- Still open: a reply to the customer's latest message.`;
+      else if (h.capability === "catchup")
+        text = `- ${turns.length} new since you last looked.\n- The latest: ${said(turns.at(-1))}${turns.some((t) => t.from === "note") ? "\n- An internal note was added." : ""}`;
+      else if (h.capability === "suggest")
         text = top
           ? `${greeting}thanks for getting in touch. ${first(top.text)} [${top.n}] Let me know if there's anything else I can help with.`
           : `${greeting}thanks for getting in touch. I'm looking into this and will come back to you shortly.`;

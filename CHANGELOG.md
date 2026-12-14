@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: The agent copilot: suggested replies and Ask copilot
+## Unreleased: The agent copilot: suggested replies, Ask copilot, summaries and catch-up
 
 - **Suggest reply** drafts a reply to the customer from your knowledge, written into a panel above the
   reply as it's generated, with its sources. **Insert into reply** adds it to your draft without the
@@ -15,6 +15,17 @@
   spend cap, or with an invoice unpaid) copilot pauses and says why. Copilot's tokens are never invoiced.
 - Copilot uses your own AI provider when you've connected one. What it sends is redacted when your
   workspace redacts what goes to model providers, and recorded with its tokens.
+- **Summarize** writes a short summary of the conversation, internal notes included, for you only. Add it
+  as an internal note if the team should keep it. Asked again before anything new is said, you get the
+  same summary at once, at no cost.
+- **Catch up** appears when at least three messages or notes are new since you last looked, and says what
+  changed.
+- **When a conversation is reassigned** to someone else, or Zoe hands it over, copilot adds its summary as
+  an internal note (not for short conversations, and never twice for the same messages). Zoe's own
+  handover note is unchanged.
+- Settings › Copilot has switches for **Summaries** and **Catch-up**.
+- Relay now records which sent replies started as a copilot suggestion, and whether they were edited,
+  beside the reply and never in what the customer receives.
 - Behind the `copilot_v1` flag, off by default.
 
 ## Unreleased: Help articles on running a workspace
