@@ -242,7 +242,7 @@ export async function startLocalRelay(
      * Phase 17 O2: operations alerts' on-call address (the stand-in email keeps what's sent), the
      * rules' minimum volume, and how often rollups and the check run (a minute unless a test asks).
      */
-    ops?: { oncall?: string; minimumVolume?: number; everyMs?: number };
+    ops?: { oncall?: string; pager?: string; minimumVolume?: number; everyMs?: number };
     /**
      * Phase 17 L3a: the status page. A port starts a local status server for this relay; a status
      * server a test started (`startLocalStatus`) is used as it is, so it outlives the relay.
@@ -433,6 +433,8 @@ export async function startLocalRelay(
     // Phase 17 O2: operations alerts go to the stand-in email's on-call address.
     ops: {
       oncall: options.ops?.oncall ?? "oncall@relay-staff.test",
+      // Phase 17 L4c: a stand-in pager, so urgent alerts can be seen paging locally.
+      pager: options.ops?.pager ?? "pager@relay-staff.test",
       minimumVolume: options.ops?.minimumVolume,
       flushEveryMs: options.ops?.everyMs,
       signupCap: signupOn ? (signupCap ?? SIGNUP_LIMITS.dailyCap) : undefined,

@@ -298,6 +298,27 @@ Asked once the review was read (14 December 2026): one high and two medium findi
 43. **Rate limits use Cloudflare's rate limiting binding when it's bound,** for sign-in, sign-up and
     the API, and the in-memory limiter stays the local and test fallback. The RUNBOOK says how to bind it.
 
+## L4c decisions (asked, 14 December 2026)
+
+Asked once L4b's review was written. Today there are about 60 Settings pages and 13 help articles, so
+roughly 12 to 16 articles are missing.
+
+44. **L4c is two PRs.**
+    - L4c1:
+      - the penetration test scope;
+      - the incident process and on-call;
+      - the documentation coverage test, with today's gaps listed as "to write";
+      - the operator docs test for every environment variable the Workers read;
+      - `docs/LAUNCH.md`.
+    - L4c2: the missing help articles, emptying the "to write" list.
+45. **One person is on call at launch.** The process names a backup contact and what happens when the
+    on-call person can't be reached.
+46. **S1 alerts also go to a paging service** (PagerDuty, Opsgenie or similar), through its email
+    integration, so they ring a phone. S2 and S3 stay email. The runbook names it, and the operator
+    sets it up.
+47. **New help articles have screenshots,** recorded with `help:capture` scenes like the existing
+    thirteen.
+
 ## Progress
 
 - **L1a**: done locally (`docs/LAUNCH_STEP1.md`, migration 0124). Workspace addresses are resolved by
@@ -317,4 +338,6 @@ Asked once the review was read (14 December 2026): one high and two medium findi
   - **L3b**: merged (#155; `docs/LAUNCH_STEP7.md`, no migration, decisions 30 to 33). Help in the account menu opens Relay's own messenger (`RELAY_HELP_WORKSPACE`), signed in by the API as the teammate with their workspace id and role, and offers support access beside it.
 - **L4**: in progress (decisions 34 to 37, as L4a, L4b and L4c).
   - **L4a**: merged (#159; `docs/LAUNCH_STEP8.md`, no migration). Security headers on every response (`lib/security-headers.ts`), writes a cookie signs in tested against other sites, `npm run security:bundles` and `npm run security:audit` (counting `SHIPPED`, the dev dependencies the build bundles). React's server runtime, with a critical advisory in the deployed app, and seven production dependencies upgraded.
-  - **L4b**: done locally (`docs/LAUNCH_STEP9.md`, `docs/SECURITY_REVIEW.md`, no migration; decisions 38 to 43). No critical findings; one high (a reset link shown to the manager) and two medium (SSO linking an owner by email; rate limits per isolate), fixed with tests in one PR. Low findings go to L4c's pen-test scope.
+  - **L4b**: merged (#160; `docs/LAUNCH_STEP9.md`, `docs/SECURITY_REVIEW.md`, no migration; decisions 38 to 43). No critical findings; one high (a reset link shown to the manager) and two medium (SSO linking an owner by email; rate limits per isolate), fixed with tests in one PR. Low findings go to L4c's pen-test scope.
+  - **L4c1**: done locally (`docs/LAUNCH_STEP10.md`, `docs/LAUNCH.md`, no migration; decisions 44 to 47). The incident process and on-call in the RUNBOOK, urgent alerts paging through `RELAY_PAGER_EMAIL`, `docs/PENTEST_SCOPE.md`, `lib/help-coverage.ts` and `docs/CONFIGURATION.md` checked by `tests/launch-docs.test.ts`.
+  - **L4c2** (the 16 help articles, decision 47): to come.
