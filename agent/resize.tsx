@@ -77,6 +77,7 @@ export function useListWidth(): ListWidth {
   // Read after mounting, so the server's page and the first render agree.
   useEffect(() => {
     const saved = Number(read(LIST_WIDTH_KEY));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read from localStorage after mounting, so the server's page and the first render agree
     if (Number.isFinite(saved) && saved > 0) setChosen(clampListWidth(saved));
     if (read(LIST_FOLDED_KEY) === "1") setFolded(true);
   }, []);

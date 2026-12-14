@@ -1,11 +1,10 @@
 "use client";
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef} from 'react';
 export type Conversation={id:string;name:string;email:string;title:string;status:'open'|'closed';assigned:string;priority:number;unread:number;sample:number;tag:string;created_at:number;updated_at:number;preview?:string};
 export type Message={id:string;kind:'agent'|'visitor'|'note';body:string;sender:string;created_at:number};
 export type Settings={brand:string;greeting:string;color:string;availability:string};
 export const defaults:Settings={brand:'Relay',greeting:'Hi there. How can we help?',color:'#087a57',availability:'We usually reply in a few minutes'};
 export async function api<T=Record<string,unknown>>(url:string,data?:unknown,headers?:Record<string,string>):Promise<T>{const r=await fetch(url,{method:data?'POST':'GET',headers:{...(data?{'Content-Type':'application/json'}:{}),...headers},body:data?JSON.stringify(data):undefined,cache:'no-store'});const result=await r.json() as T & {error?:string};if(!r.ok)throw new Error(result.error||'Something went wrong. Please try again.');return result;}
-export function usePoll<T>(url:string,version=0,headers?:Record<string,string>){const[data,setData]=useState<T|null>(null);const[error,setError]=useState('');const ref=useRef(headers);ref.current=headers;useEffect(()=>{let active=true;let timer:ReturnType<typeof setTimeout>;setData(null);setError('');async function poll(){try{const next=await api<T>(url,undefined,ref.current);if(active){setData(next);setError('');}}catch(e){if(active)setError((e as Error).message);}finally{if(active)timer=setTimeout(poll,2000);}}if(url)void poll();return()=>{active=false;clearTimeout(timer)};},[url,version]);return{data,error};}
 export function initials(name:string){return name.split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase();}
 export function shade(name:string){return ['peach','green','violet',''][name.charCodeAt(0)%4];}
 export function Avatar({name,large=false}:{name:string;large?:boolean}){return <span className={`avatar ${shade(name)} ${large?'large':''}`}>{initials(name)}</span>}

@@ -13,16 +13,17 @@ import {
   projectInboxChanges,
   viewPage,
 } from "../server/inbox-views";
-import { runJob } from "../server/jobs";
+import { runJob, type Job } from "../server/jobs";
+import type { Teammate } from "../server/policy";
 const agents = Number(process.argv[2] ?? 200),
   convs = Number(process.argv[3] ?? 10000);
 const db = await testDatabase();
 const w = "demo";
 const handlers = {
-  "inbox.views.rebuild": (j: any) => rebuildViews(db.connect, j),
+  "inbox.views.rebuild": (j: Job) => rebuildViews(db.connect, j),
 };
 const all: number[] = [];
-const drain = async (jobId: string | null) => {
+const drain = async (jobId: string | null | undefined) => {
   let steps = 0,
     max = 0;
   if (!jobId) return { steps, max };
@@ -80,7 +81,7 @@ const principals = [
   ...Array.from({ length: agents }, (_, i) => "p-" + (i + 1)),
 ];
 for (const [i, principal] of principals.entries()) {
-  const r: any = await tenant(db.connect, w, (sql) =>
+  const r = await tenant(db.connect, w, (sql) =>
     mutateView(sql, w, principal, crypto.randomUUID(), {
       action: "initialize",
     }),
@@ -122,7 +123,7 @@ const counts = await tenant(
   w,
   async (sql) =>
     (
-      await sql.query<any>(
+      await sql.query(
         "SELECT (SELECT count(*) FROM inbox_views) views,(SELECT count(*) FROM inbox_filter_sets) sets,(SELECT count(*) FROM inbox_filter_members) members",
       )
     ).rows[0],
@@ -148,13 +149,13 @@ for (const run of [1, 2, 3]) {
     "ms",
   );
 }
-const owner = { id: "owner" } as any;
+const owner = { id: "owner" } as Teammate;
 const open = await tenant(
   db.connect,
   w,
   async (sql) =>
     (
-      await sql.query<any>(
+      await sql.query<{ id: string }>(
         "SELECT id FROM inbox_views WHERE owner_id='owner' AND builtin='all'",
       )
     ).rows[0],
@@ -193,7 +194,7 @@ const check = await tenant(
   w,
   async (sql) =>
     (
-      await sql.query<any>(
+      await sql.query(
         "SELECT s.open_count::int AS stored,(SELECT count(*)::int FROM inbox_filter_members m WHERE m.set_id=s.id AND m.status='open') AS actual,(SELECT count(*)::int FROM conversations c WHERE c.status='open') AS expected FROM inbox_filter_sets s JOIN inbox_views v ON v.set_id=s.id WHERE v.owner_id='owner' AND v.builtin='all'",
       )
     ).rows[0],
