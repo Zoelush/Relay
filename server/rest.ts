@@ -418,8 +418,8 @@ export async function handleRest(req: Request, env: RestEnvironment): Promise<Re
     const token = found.token;
     // Rate limits, per token and per workspace; each call is counted for the Developers page.
     const limiter = env.rateLimiter ?? defaultLimiter;
-    const mine = limiter.take("token:" + token.id, LIMITS.token);
-    const ours = mine.ok ? limiter.take("workspace:" + w, LIMITS.workspace) : mine;
+    const mine = await limiter.take("token:" + token.id, LIMITS.token);
+    const ours = mine.ok ? await limiter.take("workspace:" + w, LIMITS.workspace) : mine;
     const limited = !mine.ok || !ours.ok;
     headers["x-ratelimit-limit"] = String(LIMITS.token.perSecond * 60);
     headers["x-ratelimit-remaining"] = String(Math.min(mine.remaining, ours.remaining));

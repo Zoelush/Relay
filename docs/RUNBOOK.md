@@ -429,3 +429,25 @@ What `docs/LAUNCH_STEP8.md` added, and what to do with each.
   (`lib/security-headers.ts`). A test fails until it does.
 - **A new place that reads a cookie** joins `COOKIE_READERS` in `tests/write-origins.test.ts`, with
   how its writes refuse another site.
+
+## The security review's fixes (L4b)
+
+What `docs/LAUNCH_STEP9.md` changed, and what to check hosted. The review is `docs/SECURITY_REVIEW.md`.
+
+- **Rate limits.** The generated config declares four rate limiting bindings: `RELAY_AUTH_LIMIT` (20 a
+  minute per address), `RELAY_SIGNUP_LIMIT` (30), `RELAY_TOKEN_LIMIT` (600 per API token) and
+  `RELAY_WORKSPACE_LIMIT` (1,500 per workspace), as namespaces 4101 to 4104.
+  - After a deploy, check that the Worker lists them (`wrangler deployments status`, or the
+    dashboard's bindings).
+  - Without them Relay still runs, but each isolate counts alone, as before L4b.
+  - Cloudflare counts per location and allows a little over a limit while it catches up. The memory
+    buckets still limit each isolate exactly.
+  - Change a limit in both `scripts/worker-config.mjs` and the matching bucket in code.
+  - The namespace ids must be unique in the account. Change them there if another Worker already
+    uses 4101 to 4104.
+- **Password resets need email.** A reset is refused with "Relay can't send email here" unless
+  `RELAY_CONNECTOR_KEY` is set and email out works. A teammate locked out where email doesn't work
+  is removed and invited again by an owner. Only an owner can reset an owner's password.
+- **An owner can't sign in with SSO for the first time.** The sign-in page says "Owners sign in with
+  their password, not single sign-on", and Security › Audit log shows `session.sso_refused` with
+  `owner_not_linked`. That is intended: the owner signs in with their password and two-factor.

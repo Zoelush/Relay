@@ -130,6 +130,7 @@ const SSO_PROBLEMS: Record<string, string> = {
   SSO_EMAIL: "Your identity provider didn't share a verified email address.",
   SSO_DOMAIN: "Your email's domain isn't verified for this workspace's single sign-on.",
   SSO_NO_ROLE: "Your groups don't give you access to this workspace. Ask someone who manages security.",
+  SSO_OWNER: "Owners sign in with their password, not single sign-on.",
   SSO_FAILED: "Your identity provider didn't confirm the sign-in. Try again, or ask someone who manages security.",
   NETWORK_NOT_ALLOWED: "Relay isn't available from this network.",
   RATE_LIMITED: "Too many attempts from here. Wait a minute and try again.",

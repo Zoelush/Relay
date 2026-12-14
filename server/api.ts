@@ -510,7 +510,7 @@ async function handleAuth(req: Request, env: ApiEnvironment): Promise<Response> 
     if (action === "sso-info") return reply(await ssoInfo(env.connect, w));
     // Phase 16 C4b: Relay's SAML metadata, for the identity provider's administrator: public, not an attempt.
     if (action === "saml-metadata") return reply(await ssoMetadata(env.connect, w, client));
-    const taken = (env.rateLimiter ?? authLimiter).take("auth:" + (client.ip ?? "unknown"), { capacity: 20, perSecond: 1 / 3 });
+    const taken = await (env.rateLimiter ?? authLimiter).take("auth:" + (client.ip ?? "unknown"), { capacity: 20, perSecond: 1 / 3 });
     assert(taken.ok, "RATE_LIMITED", "Too many attempts from here. Wait a minute and try again.", 429);
     const keys = { key: env.connectors?.key ?? env.webhooks?.key };
     if (action !== "signout" && !(await signInAllowed(env.connect, w, client))) throw notAllowed(client.ip);
@@ -559,7 +559,7 @@ async function handleSignup(req: Request, env: ApiEnvironment): Promise<Response
     const address = typeof c.address === "string" ? c.address : null;
     const signup = { ...env.signup!, identityMaster: env.identityMaster, key: env.connectors?.key ?? env.webhooks?.key, dispatchJobs: env.dispatchJobs };
     if (action === "signup-info") return reply(signupInfo(signup));
-    const taken = (env.rateLimiter ?? authLimiter).take("signup:" + (client.ip ?? "unknown"), { capacity: 30, perSecond: 1 / 2 });
+    const taken = await (env.rateLimiter ?? authLimiter).take("signup:" + (client.ip ?? "unknown"), { capacity: 30, perSecond: 1 / 2 });
     assert(taken.ok, "RATE_LIMITED", "Too many attempts from here. Wait a minute and try again.", 429);
     if (action === "signup-check") return reply(await checkAddress(env.connect, signup, body));
     if (action === "signup-request") {

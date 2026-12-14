@@ -558,7 +558,7 @@ export async function bridgeAuthRequest(request: Request, config: AgentBridgeCon
 /** Phase 16 C4a: the browser's single sign-on login, between `/auth/sso` and the provider's return (on `/auth` only). */
 export const SSO_COOKIE = "relay_sso";
 /** Errors the sign-in page explains in its own words (never text from the address). */
-export const SSO_ERRORS = ["SSO_OFF", "SSO_EXPIRED", "SSO_DENIED", "SSO_EMAIL", "SSO_DOMAIN", "SSO_NO_ROLE", "SSO_FAILED", "NETWORK_NOT_ALLOWED", "RATE_LIMITED", "UNAVAILABLE",
+export const SSO_ERRORS = ["SSO_OFF", "SSO_EXPIRED", "SSO_DENIED", "SSO_EMAIL", "SSO_DOMAIN", "SSO_NO_ROLE", "SSO_OWNER", "SSO_FAILED", "NETWORK_NOT_ALLOWED", "RATE_LIMITED", "UNAVAILABLE",
   // Phase 16 C7b: Relay support's sign-in.
   "SUPPORT_UNAVAILABLE", "SUPPORT_NOT_GRANTED", "SUPPORT_NOT_STAFF", "SUPPORT_EXPIRED", "SUPPORT_DENIED", "SUPPORT_FAILED"];
 /** Phase 16 C7b: a staff sign-in in progress (OIDC), bound to the browser that started it. */

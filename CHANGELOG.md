@@ -9,6 +9,20 @@
   tooltip and for screen readers), and the "Visible to the customer" hint shortens before any button
   moves. A wider conversation shows the full labels as before.
 
+## Unreleased: The security review, and what it fixed
+
+- **A written security review,** `docs/SECURITY_REVIEW.md`: sign-in, tenancy, inputs, secrets,
+  headers and dependencies, read against OWASP ASVS level 2, each claim pointing at its code. It
+  found no critical findings, one high and two medium, all fixed. The low findings are listed with
+  their reasons for the penetration test.
+- **A password reset is only emailed.** The manager who sends it no longer sees the link, a reset is
+  refused where Relay can't send email, and only an owner resets an owner's password. Before, an admin
+  could choose the owner's password.
+- **A first single sign-on never links an owner.** Owners keep their password, so whoever sets up the
+  identity provider can't sign in as the owner through it.
+- **Rate limits every server shares.** Sign-in, sign-up and the public API also count with
+  Cloudflare's rate limiting, not only in each server's memory.
+
 ## Unreleased: Security checks, and patched dependencies
 
 - **Patched dependencies.** React's server runtime, which the app's build bundles in, had a critical
