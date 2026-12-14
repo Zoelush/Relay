@@ -5,6 +5,7 @@
  */
 import type { Page } from "@playwright/test";
 import type { Studio } from "./studio";
+import { WORKSPACE_SCENES } from "./scenes-workspace";
 
 export type Scene = {
   name: string;
@@ -730,4 +731,6 @@ export const SCENES: Scene[] = [
       return s.clip();
     },
   },
+  // Phase 17 L4c2a.
+  ...WORKSPACE_SCENES,
 ];
