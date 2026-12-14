@@ -6,6 +6,7 @@
 import type { Page } from "@playwright/test";
 import type { Studio } from "./studio";
 import { WORKSPACE_SCENES } from "./scenes-workspace";
+import { CHANNEL_SCENES } from "./scenes-channels";
 
 export type Scene = {
   name: string;
@@ -733,4 +734,6 @@ export const SCENES: Scene[] = [
   },
   // Phase 17 L4c2a.
   ...WORKSPACE_SCENES,
+  // Phase 17 L4c2b.
+  ...CHANNEL_SCENES,
 ];

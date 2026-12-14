@@ -101,7 +101,7 @@ export function AiIndex({ onOpen }: { onOpen: (recordId: string) => void }) {
   const a = status?.active,
     b = status?.building;
   return (
-    <div className="pg-help pg-ai-index">
+    <div className="pg-knowledge-page pg-ai-index">
       {error && !status && <LoadFailed what="the AI index" error={error} onRetry={() => setReload((n) => n + 1)} />}
       {error && status && (
         <p role="alert" className="pg-attr-error">
@@ -175,7 +175,7 @@ export function AiIndex({ onOpen }: { onOpen: (recordId: string) => void }) {
         </section>
       )}
       {status?.available && (
-        <div className="pg-help-bar">
+        <div className="pg-knowledge-bar">
           <button
             type="button"
             disabled={!!b || starting}
@@ -231,7 +231,7 @@ function TryQuestion({ onOpen }: { onOpen: (recordId: string) => void }) {
         internal content.
       </p>
       <form
-        className="pg-help-bar"
+        className="pg-knowledge-bar"
         onSubmit={(e) => {
           e.preventDefault();
           void ask();

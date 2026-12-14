@@ -141,7 +141,7 @@ export function ContentHealth({
   const d = report?.duplicates;
   const n = report?.notRetrieved;
   return (
-    <div className="pg-help pg-ai-index pg-health">
+    <div className="pg-knowledge-page pg-ai-index pg-health">
       {error && !report && <LoadFailed what="content health" error={error} onRetry={() => setReload((n) => n + 1)} />}
       {error && report && (
         <p role="alert" className="pg-attr-error">
@@ -289,7 +289,7 @@ export function ContentHealth({
                   Merge them, or link one from the other, so the AI agent and
                   customers get one answer. Checked nightly.
                 </p>
-                <div className="pg-help-bar">
+                <div className="pg-knowledge-bar">
                   <button
                     type="button"
                     disabled={!!d!.running || busy === "check"}
