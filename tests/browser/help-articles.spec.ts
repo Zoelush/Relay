@@ -7,7 +7,7 @@ import { tenant } from "../../server/db";
 
 /**
  * The help articles about Relay (docs/HELP_ARTICLES.md), as a prospective client sees them in a
- * demo (with L4c2a's workspace collection): the help center's collections, an illustrated article and its links, the same articles
+ * demo (with L4c2a's workspace collection and L4c2b's channels, people and developers ones): the help center's collections, an illustrated article and its links, the same articles
  * in Knowledge, and everything still there (pictures included) after the relay restarts.
  */
 test.use({ viewport: { width: 1280, height: 900 } });
@@ -35,6 +35,9 @@ test("a visitor browses the help center's collections, reads an illustrated arti
       "Automation and AI",
       "Knowledge and channels",
       "Your workspace and security",
+      "Channels",
+      "People, outbound and reports",
+      "Developers",
     ])
       await expect(reader.getByRole("link", { name: new RegExp(name) })).toBeVisible();
 
@@ -73,6 +76,31 @@ test("a visitor browses the help center's collections, reads an illustrated arti
     await reader.getByRole("link", { name: /Signing in, two-factor and your devices/ }).click();
     await reader.locator("a.rich-article-link", { hasText: "Security: two-factor, single sign-on, sessions and the audit log" }).click();
     await expect(reader.getByRole("heading", { level: 1 })).toHaveText("Security: two-factor, single sign-on, sessions and the audit log");
+    await expect.poll(() => imagesLoaded(reader)).toBe(true);
+
+    // L4c2b: channels, people and developers, each in its collection, illustrated and linked.
+    await reader.goto(relay.apiOrigin + "/help/demo/relay-help/en");
+    await reader.getByRole("link", { name: /^Channels/ }).click();
+    for (const title of ["Email: your inbound address, sending domain and suppressions", "WhatsApp, SMS, Instagram, Facebook, Slack and Discord", "Phone calls"])
+      await expect(reader.getByRole("link", { name: new RegExp(title.replace(/[(),]/g, ".")) })).toBeVisible();
+    await reader.getByRole("link", { name: /Phone calls/ }).click();
+    await expect(reader.getByRole("heading", { level: 1 })).toHaveText("Phone calls");
+    await expect(reader.getByRole("img", { name: /recording by the caller's country/ })).toBeVisible();
+    await expect.poll(() => imagesLoaded(reader)).toBe(true);
+    await reader.locator("a.rich-article-link", { hasText: "WhatsApp, SMS, Instagram, Facebook, Slack and Discord" }).click();
+    await expect(reader.getByRole("heading", { level: 1 })).toHaveText("WhatsApp, SMS, Instagram, Facebook, Slack and Discord");
+    await expect.poll(() => imagesLoaded(reader)).toBe(true);
+    await reader.goto(relay.apiOrigin + "/help/demo/relay-help/en");
+    await reader.getByRole("link", { name: /People, outbound and reports/ }).click();
+    await reader.getByRole("link", { name: /Outbound messages, events and subscriptions/ }).click();
+    await expect(reader.getByRole("img", { name: /A chat's audience/ })).toBeVisible();
+    await reader.locator("a.rich-article-link", { hasText: "Reports and the live dashboard" }).click();
+    await expect(reader.getByRole("heading", { level: 1 })).toHaveText("Reports and the live dashboard");
+    await expect.poll(() => imagesLoaded(reader)).toBe(true);
+    await reader.getByRole("searchbox").first().fill("webhook");
+    await reader.getByRole("searchbox").first().press("Enter");
+    await reader.getByRole("link", { name: /The API, webhooks and apps/ }).first().click();
+    await expect(reader.getByRole("img", { name: /A new webhook/ })).toBeVisible();
     await expect.poll(() => imagesLoaded(reader)).toBe(true);
 
     // Teammates see the same articles in Knowledge, published.
