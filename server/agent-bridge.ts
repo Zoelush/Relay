@@ -128,6 +128,8 @@ const routes = {
     "copilot-access",
     "copilot-settings",
     "copilot-translations",
+    "copilot-triage",
+    "copilot-similar",
     "import",
     "invoices",
     "invoice",

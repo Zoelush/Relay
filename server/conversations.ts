@@ -182,6 +182,8 @@ export function agentConversation(c: Conversation, personalData: boolean) {
     sla_breached,
   } = c;
   return {
+    // Phase 10 K4: who gave the title ("generated", "human", or "copilot", which the header marks).
+    title_source: (c.title_source as string | undefined) ?? "generated",
     // Phase 17 I2a: brought from Intercom (the header says so).
     imported_from: (c.imported_from as string | null | undefined) ?? null,
     // Where the AI agent stands with it (phase 08 A2a), or null; and the specialist who has it (Z3a).
@@ -777,6 +779,11 @@ export async function command(
         await queueAiReply(db, w, c, first.id);
       // Assignments › General: the default assignee, once nothing else takes it.
       await queueDefaultAssignment(db, w, c.id);
+      // Phase 10 K4: copilot's title and topic, once it reaches the team (the job waits for Zoe).
+      {
+        const { queueCopilotTriage } = await import("./copilot");
+        await queueCopilotTriage(db, w, c.id, "arrived");
+      }
       // For the teammate only: what the customer searched or read first (never delivered to them).
       if (help?.searched || help?.article)
         await append(
@@ -1113,6 +1120,11 @@ export async function command(
         // Assignments › General: a conversation's first customer message (one started another way,
         // such as by a teammate, gets its first here) may go to the default assignee.
         await queueDefaultAssignment(db, w, c.id, part.id);
+        // Phase 10 K4: copilot's title and topic, if it hasn't given them yet.
+        {
+          const { queueCopilotTriage } = await import("./copilot");
+          await queueCopilotTriage(db, w, c.id, "arrived");
+        }
       }
       // The customer is told of a workflow's message as of a reply (unread, notifications).
       if (kind === "workflow_message") await customerReply(db, w, c, part.seq);
@@ -1471,6 +1483,11 @@ export async function command(
         "INVALID_TITLE",
         "Enter a title of up to 200 characters.",
       );
+      // Phase 10 K4: changing a title copilot gave is recorded as a correction.
+      if (actor.type === "teammate") {
+        const { recordCopilotCorrection } = await import("./copilot");
+        await recordCopilotCorrection(db, w, c, who.id, { title: p.title });
+      }
       await append(
         db,
         w,
@@ -1533,6 +1550,11 @@ export async function command(
         "Choose up to 20 topic labels.",
       );
       const values = [...new Set(p.value)].sort();
+      // Phase 10 K4: taking off the topic copilot gave is recorded as a correction.
+      if (actor.type === "teammate") {
+        const { recordCopilotCorrection } = await import("./copilot");
+        await recordCopilotCorrection(db, w, c, who.id, { topics: values });
+      }
       await append(
         db,
         w,

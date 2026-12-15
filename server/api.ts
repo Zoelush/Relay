@@ -1,5 +1,5 @@
 import { workspaceFromProof } from "./workspaces";
-import { askCopilot, changeCopilotSettings, changeCopilotTranslating, rateCopilotTranslation, readCopilotAccess, readCopilotSettings, readCopilotTranslations } from "./copilot";
+import { askCopilot, changeCopilotSettings, changeCopilotTranslating, rateCopilotTranslation, readCopilotAccess, readCopilotSettings, readCopilotTranslations, readCopilotTriage, findSimilarConversations } from "./copilot";
 import { checkAddress, completeSignup, readSignup, requestSignup, signupInfo, type HumanCheck } from "./signup";
 import { changeChecklist, finishFirstRun, readOnboarding } from "./onboarding";
 import { helpCapabilities, openHelp, type HelpEnvironment } from "./help";
@@ -1715,6 +1715,8 @@ async function routeApi(
             "/v1/agent/copilot-access",
             "/v1/agent/copilot-settings",
             "/v1/agent/copilot-translations",
+            "/v1/agent/copilot-triage",
+            "/v1/agent/copilot-similar",
             "/v1/agent/zoe",
             "/v1/agent/bulk",
             "/v1/agent/ticket-types",
@@ -3052,6 +3054,11 @@ async function routeApi(
       // Phase 10 K3: translation in one conversation, for the signed-in teammate.
       if (url.pathname === "/v1/agent/copilot-translations")
         return json(await tenant(env.connect, workspace, (db) => readCopilotTranslations(db, workspace, principal, url.searchParams.get("conversation") ?? "")));
+      // Phase 10 K4: the conversation's title and topic as copilot set them, and similar resolved ones.
+      if (url.pathname === "/v1/agent/copilot-triage")
+        return json(await tenant(env.connect, workspace, (db) => readCopilotTriage(db, workspace, principal, url.searchParams.get("conversation") ?? "")));
+      if (url.pathname === "/v1/agent/copilot-similar")
+        return json(await findSimilarConversations(env.connect, env.ai, workspace, principal, url.searchParams.get("conversation") ?? ""));
       if (url.pathname === "/v1/agent/ai-settings")
         // Phase 08 A2a: the AI agent's handover choices.
         return json(

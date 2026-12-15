@@ -94,7 +94,7 @@ test("a suggested reply streams in with its sources, is inserted marked as copil
   expect((await sql("SELECT count(*)::int AS n FROM conversation_parts WHERE conversation_id=$1 AND kind='teammate_reply'", [id]))[0].n).toBe(1);
   // Each call was recorded as copilot's, with its tokens.
   const calls = await sql<{ capability: string; tokens: number }>(
-    "SELECT capability,input_tokens+output_tokens AS tokens FROM ai_model_calls WHERE kind='copilot' AND conversation_id=$1 ORDER BY created_at",
+    "SELECT capability,input_tokens+output_tokens AS tokens FROM ai_model_calls WHERE kind='copilot' AND capability<>'triage' AND conversation_id=$1 ORDER BY created_at",
     [id],
   );
   expect(calls.map((c) => c.capability)).toEqual(["suggest", "ask"]);

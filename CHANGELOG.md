@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: The agent copilot: suggested replies, Ask copilot, summaries, catch-up, writing help and translation
+## Unreleased: The agent copilot: suggested replies, Ask copilot, summaries, catch-up, writing help, translation, titles and topics, and similar conversations
 
 - **Suggest reply** drafts a reply to the customer from your knowledge, written into a panel above the
   reply as it's generated, with its sources. **Insert into reply** adds it to your draft without the
@@ -34,6 +34,14 @@
   The customer gets the translation; your original stays beside it for the team.
 - **Your language** is a new setting in your profile. Settings › Copilot sets the **tone** of translated
   replies and a **glossary** of terms to keep or translate one way.
+- **Titles and topics:** when a conversation reaches your team, copilot gives it a short title and, if one
+  fits, one of Zoe's topics, both marked "by copilot" in the header. Rename it or choose another topic and
+  your choice stays; copilot never replaces a title or topic a teammate chose. Your corrections are recorded.
+- **Similar conversations** lists resolved conversations like the one you have open, with what was asked
+  and the last reply, from those you're allowed to see. Select one to open it.
+- **Settings › Teammates** shows each teammate's copilot (all on, what's off, or not on a limited seat),
+  linked to Settings › Copilot, which has switches for **Titles and topics** and **Similar conversations**.
+- A new help article, **The agent copilot**, explains all of it.
 - Behind the `copilot_v1` flag, off by default.
 
 ## Unreleased: Help articles on channels, people, reports and the API

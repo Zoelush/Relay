@@ -249,8 +249,8 @@ complete, with the Claude evaluation baseline waiting for a key. Monitors (`serv
 `zoe_monitors_v1`) are checked hourly by the sweep (`checkMonitors`); what trips one is
 `tripped()` in `lib/zoe-monitors.ts`, shared with the pages. A notification is either a mention
 (conversation, part, author) or a `zoe_incident` (incident only). Phase 10, the agent copilot
-(`docs/COPILOT_PLAN.md`, on `feature/copilot`, `copilot_v1`), has K1 to K3 done locally (`docs/COPILOT_STEP1.md` to `STEP3.md`,
-migrations 0127 to 0129). Copilot writes only to the teammate: its text reaches a customer only when the teammate inserts
+(`docs/COPILOT_PLAN.md`, on `feature/copilot`, `copilot_v1`), has K1 to K4 done locally (`docs/COPILOT_STEP1.md` to `STEP4.md`,
+migrations 0127 to 0130): its plan is complete. Copilot writes only to the teammate: its text reaches a customer only when the teammate inserts
 it and sends their own reply, whose data never mentions copilot (a reply it helped with is recorded in `copilot_uses`
 beside the part). The one part copilot writes is its automatic summary, an internal note from `runCopilotSummary`
 (job `copilot.summary`, queued by `queueCopilotSummary` from reassignment and Zoe's handover), never twice for the same
@@ -268,7 +268,13 @@ before any text has streamed, and every finished text passes `guardText`. The re
 teammate switched it on for the conversation (`copilot_translating`, checked in `translateMessages`); a message's
 translation is kept once per message and language (`copilot_translations`), and a reply sent as copilot's
 translation keeps the teammate's original in `copilot_uses`, never in the part's data. Writing help's text and a
-reply to translate reach the model as a `<draft>` data block, and the glossary as data under the rules. Phase 12 (`docs/OMNICHANNEL_PLAN.md`):
+reply to translate reach the model as a `<draft>` data block, and the glossary as data under the rules. Titles and
+topics (K4) are set only by `runCopilotTriage` (job `copilot.triage`, queued once per conversation by
+`queueCopilotTriage` when it reaches the team, or at Zoe's handover), with `title_source='copilot'` and parts by the
+system author `copilot`; it never overwrites `title_source='human'` or topics a teammate chose, and a teammate's first
+change to either is recorded by `recordCopilotCorrection` from `command`. A topic is only one of Zoe's
+(`parseTriage`). Similar conversations are found by PostgreSQL full-text search over closed conversations within
+`scopeSql`, then `RerankPort`, on redacted text; never embed or write a conversation to the vector store for it. Phase 12 (`docs/OMNICHANNEL_PLAN.md`):
 E1, the channel contract (`server/channels.ts`, `channels_v1`), E2, email in (`server/email-in.ts`, `channel_email_v1`), E3, email
 out (`server/email-out.ts`), and E4, email in the inbox, are done locally (`docs/OMNICHANNEL_STEP1.md` to `STEP4.md`): email is
 complete. E5, WhatsApp (`server/whatsapp.ts`, `channel_whatsapp_v1`), and E6, SMS (`server/sms.ts`, `channel_sms_v1`), and E7,
@@ -538,7 +544,7 @@ tests reach their local test site through `sync.policy.allowHosts`, never set wh
 Phases 01–03 are done locally but not hosted; see
 `docs/STATUS.md`. Locally, `/agent?as=grace` signs in as a second
 teammate.
-The local demo's help center carries twenty-nine articles about Relay (`scripts/help-articles/`,
+The local demo's help center carries thirty articles about Relay (`scripts/help-articles/`,
 `docs/HELP_ARTICLES.md`), seeded once with fixed ids, their pictures put back in memory storage
 every start. When a change alters a screen they show, re-record its scenes with `npm run help:capture -- <scene>`.
 Knowledge's own pages are laid out by `.pg-knowledge-page`, `.pg-knowledge-bar` and `.pg-knowledge-form`, and

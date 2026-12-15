@@ -116,7 +116,10 @@ export function describePart(p: TimelinePart, dir: Directory): string {
       ? // Phase 11: a workflow's change names the workflow.
         typeof d.workflowName === "string"
         ? `Workflow “${d.workflowName}”`
-        : "Relay"
+        : // Phase 10 K4: copilot's title and topic.
+          p.author_id === "copilot"
+          ? "Copilot"
+          : "Relay"
       : p.author_type === "contact"
         ? "Customer"
         : pick(dir.teammates, p.author_id) || "A teammate";

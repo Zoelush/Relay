@@ -65,7 +65,7 @@ test("a summary is written on request and kept until something new is said; catc
   await expect(page.locator(".pg-note", { hasText: "Summary by copilot:" })).toBeVisible();
 
   // Asked again with nothing new said: the same summary, kept (no model call).
-  const calls = async () => (await sql("SELECT count(*)::int AS n FROM ai_model_calls WHERE kind='copilot' AND conversation_id=$1", [conversationId]))[0].n;
+  const calls = async () => (await sql("SELECT count(*)::int AS n FROM ai_model_calls WHERE kind='copilot' AND capability<>'triage' AND conversation_id=$1", [conversationId]))[0].n;
   expect(await calls()).toBe(1);
   await panel.getByRole("button", { name: "Close copilot" }).click();
   await page.getByRole("button", { name: "Summarize" }).click();
@@ -116,7 +116,7 @@ test("with summaries switched off in Settings, there's no Summarize and reassign
   expect((await sql("SELECT count(*)::int AS n FROM jobs WHERE kind='copilot.summary' AND payload->>'conversationId'=$1", [conversationId]))[0].n).toBe(0);
   await page.waitForTimeout(2000);
   await expect(page.locator(".pg-note", { hasText: "Summary by copilot" })).toHaveCount(0);
-  expect((await sql("SELECT count(*)::int AS n FROM ai_model_calls WHERE kind='copilot' AND conversation_id=$1", [conversationId]))[0].n).toBe(0);
+  expect((await sql("SELECT count(*)::int AS n FROM ai_model_calls WHERE kind='copilot' AND capability<>'triage' AND conversation_id=$1", [conversationId]))[0].n).toBe(0);
 
   await sql("DELETE FROM copilot_settings");
 });

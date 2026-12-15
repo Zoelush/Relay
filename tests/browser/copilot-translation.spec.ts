@@ -137,7 +137,7 @@ test("writing help needs some text; with translation switched off in Settings, n
   await expect(page.getByRole("group", { name: "Translation", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Translate to French" })).toHaveCount(0);
   // Nothing was translated or spent for this conversation.
-  expect((await sql("SELECT count(*)::int AS n FROM ai_model_calls WHERE kind='copilot' AND conversation_id=$1", [conversationId]))[0].n).toBe(0);
+  expect((await sql("SELECT count(*)::int AS n FROM ai_model_calls WHERE kind='copilot' AND capability<>'triage' AND conversation_id=$1", [conversationId]))[0].n).toBe(0);
 
   await sql("DELETE FROM copilot_settings");
   await sql("DELETE FROM copilot_glossary");

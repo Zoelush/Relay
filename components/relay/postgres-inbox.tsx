@@ -45,7 +45,7 @@ import { InboxViews, type ViewCount } from "../../agent/views";
 import { EmptyState } from "../../agent/empty";
 import { activeTags, Timeline, type Directory } from "../../agent/timeline";
 import type { ComposerHandle } from "../../agent/composer";
-import { COMPOSE_LIMIT, CopilotButtons, CopilotPanel, CopilotProvenance, CopilotTranslateBar, CopilotTranslations, useCopilotAccess, useCopilotTranslations } from "../../agent/copilot";
+import { COMPOSE_LIMIT, CopilotButtons, CopilotPanel, CopilotProvenance, CopilotSimilar, CopilotTitle, CopilotTranslateBar, CopilotTranslations, useCopilotAccess, useCopilotTranslations } from "../../agent/copilot";
 import { languageName } from "../../lib/zoe-voice";
 import { sameLanguage, type CopilotCapability } from "../../lib/copilot";
 import { useDrafts } from "../../agent/use-drafts";
@@ -101,6 +101,9 @@ type Conversation = {
   channel: string;
   /** Phase 17 I2a: brought from Intercom. */
   imported_from?: string | null;
+  /** Phase 10 K4: who gave the title, and the conversation's topics. */
+  title_source?: string;
+  topics?: string[];
   assigned: string;
   priority?: boolean;
   team_id?: string | null;
@@ -2137,9 +2140,21 @@ export default function PostgresInbox({
                           <span> · {conversation.email}</span>
                         )}
                       </p>
-                      <h2 title={conversation?.title ?? "Conversation"}>
-                        {conversation?.title ?? "Conversation"}
-                      </h2>
+                      {copilotAccess && conversation ? (
+                        // Phase 10 K4: title and topic, correctable, marked when copilot set them.
+                        <CopilotTitle
+                          conversationId={conversation.id}
+                          title={conversation.title}
+                          titleSource={conversation.title_source ?? "generated"}
+                          topics={conversation.topics ?? []}
+                          onRename={(title) => void act({ action: "title", title }, { title, title_source: "human" })}
+                          onTopic={(topics) => void act({ action: "topics", value: topics }, { topics })}
+                        />
+                      ) : (
+                        <h2 title={conversation?.title ?? "Conversation"}>
+                          {conversation?.title ?? "Conversation"}
+                        </h2>
+                      )}
                       {conversation?.imported_from === "intercom" && (
                         <span className="pg-imported">Imported from Intercom</span>
                       )}
@@ -2478,7 +2493,24 @@ export default function PostgresInbox({
                       />
                     )}
                   </div>
-                  {selected && copilot && (
+                  {selected && copilot === "similar" && (
+                    <CopilotSimilar
+                      key={copilotOpen!.key}
+                      conversationId={selected}
+                      onClose={() => setCopilot(null)}
+                      onOpen={(id) => {
+                        setCopilot(null);
+                        // Like a search result: the conversation may not be in this view.
+                        void api<{ conversation: Conversation }>("history?" + new URLSearchParams({ conversation: id }))
+                          .then((h) => {
+                            setPickedConversation(h.conversation);
+                            pick(id);
+                          })
+                          .catch(report);
+                      }}
+                    />
+                  )}
+                  {selected && copilot && copilot !== "similar" && (
                     <CopilotPanel
                       key={copilotOpen!.key}
                       conversationId={selected}

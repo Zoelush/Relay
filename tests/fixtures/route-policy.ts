@@ -109,6 +109,8 @@ export const ROUTE_POLICY: Record<string, RoutePolicy> = {
   "GET copilot-settings": { needs: "workspace.manage" },
   // Phase 10 K3: translation in one conversation (the conversation's own checks).
   "GET copilot-translations": { needs: "teammate" },
+  "GET copilot-triage": { needs: "teammate" },
+  "GET copilot-similar": { needs: "teammate" },
   "GET import": { needs: "workspace.manage" },
   // Phase 16 C10a: invoices and billing details.
   "GET invoices": { needs: "billing.manage" },

@@ -35,6 +35,15 @@ export const COPILOT_CAPABILITIES = {
     label: "Translation",
     description: "A customer's messages shown in the teammate's language, and replies translated into the customer's as an editable draft.",
   },
+  // Phase 10 K4 (docs/COPILOT_STEP4.md).
+  triage: {
+    label: "Titles and topics",
+    description: "A conversation's title, and one of Zoe's topics, set when it reaches the team. Teammates can correct either.",
+  },
+  similar: {
+    label: "Similar conversations",
+    description: "Resolved conversations like the open one, found by meaning, for the teammate.",
+  },
 } as const satisfies Record<string, { label: string; description: string }>;
 export type CopilotCapability = keyof typeof COPILOT_CAPABILITIES;
 export const CAPABILITY_IDS = Object.keys(COPILOT_CAPABILITIES) as CopilotCapability[];
@@ -69,6 +78,13 @@ export const TEAMMATE_LANGUAGES = ["en", "fr", "es", "de", "it", "pt", "pt-BR", 
 /** Two tags name the same language when their first part does ("pt" and "pt-BR"). */
 export const sameLanguage = (a: string | null | undefined, b: string | null | undefined) =>
   !!a && !!b && a.split("-")[0].toLowerCase() === b.split("-")[0].toLowerCase();
+
+/** K4: the longest title copilot gives a conversation, and how many similar conversations it shows. */
+export const TITLE_MAX = 80;
+export const SIMILAR_LIMIT = 5;
+/** A similar conversation is shown only when the reranker scores it at least this (0 to 1). */
+export const SIMILAR_MIN = 0.2;
+export type SimilarConversation = { id: string; title: string; resolvedAt: string | null; asked: string; answered: string; score: number };
 
 /** The brief's latency budget: time from request to the first streamed text. */
 export const FIRST_TEXT_BUDGET_MS = 800;

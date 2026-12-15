@@ -84,6 +84,23 @@ action sends anything.
     informal, or as the customer writes) and glossary terms kept as they are or always translated a
     given way per language.
 
+## Decisions for K4 (asked, 15 December 2026)
+
+17. **Title and topic are set automatically, and correctable.** A background job sets them once the
+    conversation reaches the team: when Zoe hands over, or at the first customer message when Zoe
+    isn't answering. Both are marked as copilot's. A teammate's change to either is recorded as a
+    correction. Copilot never overwrites a title a teammate set (`title_source='human'`) or topics a
+    teammate chose. It costs one small call per conversation.
+18. **Similar conversations are found by search, then reranked.** PostgreSQL full-text search finds
+    candidates among resolved conversations the teammate may see (`scopeSql`). The existing
+    `RerankPort` orders them by meaning. Nothing new is stored about customers outside PostgreSQL,
+    so the rule that the vector store holds no customer data stands.
+19. **Similar conversations are a copilot button.** "Similar conversations" beside the other buttons
+    opens a list in the panel, each with its title and when it was resolved. It's searched only when
+    asked.
+20. **Settings › Teammates shows each teammate's copilot status**: all on, some off (named), limited
+    seat, or off for the workspace. It links to Settings › Copilot, the one place the switches are.
+
 ## Steps
 
 | Step | What it builds |
@@ -111,4 +128,4 @@ Each step ships the usual:
 - **K1:** done locally (`docs/COPILOT_STEP1.md`).
 - **K2:** done locally (`docs/COPILOT_STEP2.md`).
 - **K3:** done locally (`docs/COPILOT_STEP3.md`).
-- **K4:** next.
+- **K4:** done locally (`docs/COPILOT_STEP4.md`). The plan is complete.

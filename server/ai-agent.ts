@@ -1911,8 +1911,10 @@ async function handOver(
     );
     // Phase 10 K2 (decision 11): copilot adds its own written summary after Zoe's note.
     {
-      const { queueCopilotSummary } = await import("./copilot");
+      const { queueCopilotSummary, queueCopilotTriage } = await import("./copilot");
       await queueCopilotSummary(db, w, c.id, "handover", {});
+      // K4: the conversation reaches the team now, so copilot gives it its title and topic.
+      await queueCopilotTriage(db, w, c.id, "handover");
     }
     const before = { assigned: c.assigned, status: c.status, team_id: c.team_id };
     if (team && c.team_id !== team) {

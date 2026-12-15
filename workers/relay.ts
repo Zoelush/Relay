@@ -96,7 +96,7 @@ import {
   scheduleDuplicateCheck,
 } from "../server/knowledge-health";
 import { runAiReply, runProcedureResume, type AiEnvironment } from "../server/ai-agent";
-import { runCopilotSummary } from "../server/copilot";
+import { runCopilotSummary, runCopilotTriage } from "../server/copilot";
 import { runProviderTest } from "../server/ai-providers";
 import { runImport } from "../server/importer";
 import { failingModels } from "../server/ai-adapters";
@@ -803,6 +803,10 @@ const relayWorker = {
     if (runtime.ai)
       handlers["copilot.summary"] = (job) =>
         runCopilotSummary(runtime.connect, runtime.ai!, job);
+    // Copilot's title and topic once a conversation reaches the team (phase 10 K4).
+    if (runtime.ai)
+      handlers["copilot.triage"] = (job) =>
+        runCopilotTriage(runtime.connect, runtime.ai!, job);
     // A procedure resumed after a teammate's decision on a write (phase 09 D3).
     if (runtime.ai)
       handlers["procedure.resume"] = (job) =>

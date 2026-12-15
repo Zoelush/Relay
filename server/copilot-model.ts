@@ -34,6 +34,8 @@ export type StandInHint = {
   text?: string;
   action?: string;
   to?: string;
+  /** Titles and topics (K4): the topics to choose from, with their keywords; none when the topic isn't wanted. */
+  topics?: { name: string; keywords: string[] }[];
 };
 export type CopilotWritten = { text: string; model: string; inputTokens: number; outputTokens: number };
 export type CopilotModel = {
@@ -134,8 +136,14 @@ export function standInCopilotModel(o: { pieceDelayMs?: number } = {}): CopilotM
                   : (draft.charAt(0).toUpperCase() + draft.slice(1)).replace(/\s+/g, " ").replace(/([^.!?])$/, "$1.");
       // A recognisable stand-in "translation": the target language's tag before the text.
       else if (h.capability === "translate") text = `(${h.to}) ${draft}`;
+      // The title is the customer's first sentence; the topic, the first whose name or a keyword they used.
+      else if (h.capability === "triage") {
+        const asked = fromCustomer.map((t) => t.text.toLowerCase()).join("\n");
+        const topic = (h.topics ?? []).find((t) => [t.name, ...t.keywords].some((k) => k && asked.includes(k.toLowerCase())));
+        text = `Title: ${first(fromCustomer[0]?.text ?? "").replace(/[.!?]+$/, "").slice(0, 60) || "A question"}\nTopic: ${topic?.name ?? "none"}`;
+      }
       else if (h.capability === "summarize")
-        text = `- The customer asked ${said(fromCustomer[0])}\n- ${turns.length} messages and notes so far; the latest from the customer: ${said(fromCustomer.at(-1))}\n- Still open: a reply to the customer's latest message.`;
+        text = `- The customer asked ${said(fromCustomer[0])}\n- ${turns.length === 1 ? "1 message" : `${turns.length} messages and notes`} so far; the latest from the customer: ${said(fromCustomer.at(-1))}\n- Still open: a reply to the customer's latest message.`;
       else if (h.capability === "catchup")
         text = `- ${turns.length} new since you last looked.\n- The latest: ${said(turns.at(-1))}${turns.some((t) => t.from === "note") ? "\n- An internal note was added." : ""}`;
       else if (h.capability === "suggest")

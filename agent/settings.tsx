@@ -603,7 +603,7 @@ const PAGES: Page[] = [
     // Phase 10 K1: the agent copilot (docs/COPILOT_STEP1.md).
     id: "copilot",
     label: "Copilot",
-    description: "What copilot does for teammates (suggested replies, answers, summaries, writing help and translation), for whom, the month's budget and how it translates.",
+    description: "What copilot does for teammates (suggested replies, answers, summaries, writing help, translation, titles and topics, and similar conversations), for whom, the month's budget and how it translates.",
     icon: Sparkles,
     group: "Knowledge & AI",
   },

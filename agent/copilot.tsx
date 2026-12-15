@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { BookOpen, History, Languages, ListCollapse, Lock, MessageCircleQuestion, Sparkles, Square, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { BookOpen, Check, History, Languages, ListCollapse, Lock, MessageCircleQuestion, Pencil, SearchCheck, Sparkles, Square, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { api, chosenWorkspace, InboxError, UNAVAILABLE, UNREACHABLE } from "./api";
 import type { CopilotAccess, CopilotCapability, CopilotEvent, CopilotSource } from "../lib/copilot";
-import { CATCH_UP_FROM, COMPOSE_ACTIONS, MAX_COMPOSE, MAX_QUESTION, MAX_TRANSLATE_PARTS, NOTE_PREFIX, sameLanguage, type ComposeAction } from "../lib/copilot";
+import { CATCH_UP_FROM, COMPOSE_ACTIONS, MAX_COMPOSE, MAX_QUESTION, MAX_TRANSLATE_PARTS, NOTE_PREFIX, sameLanguage, type ComposeAction, type SimilarConversation } from "../lib/copilot";
 import { languageName } from "../lib/zoe-voice";
 
 /**
@@ -124,6 +124,11 @@ export function CopilotButtons({
           <History size={14} aria-hidden="true" /> Catch up ({newSince} new)
         </button>
       )}
+      {show("similar") && (
+        <button type="button" className="pg-copilot-button" disabled={!!access.paused} title={title("similar", "Resolved conversations like this one")} onClick={() => onOpen("similar")}>
+          <SearchCheck size={14} aria-hidden="true" /> Similar conversations
+        </button>
+      )}
       {show("compose") && (
         // A native list: keyboard and screen readers know it, and choosing runs it at once.
         <select
@@ -171,6 +176,8 @@ const HEADING: Record<CopilotCapability, string> = {
   catchup: "Catch-up",
   compose: "Writing help",
   translate: "Translation",
+  triage: "Title and topic",
+  similar: "Similar conversations",
 };
 /** Everything but a question starts writing as soon as the panel opens. */
 const startsAtOnce = (c: CopilotCapability) => c !== "ask";
@@ -557,3 +564,157 @@ export function ReplyOriginal({ partId }: { partId: string }) {
 
 /** Writing help's limit, for the inbox to check before asking. */
 export const COMPOSE_LIMIT = MAX_COMPOSE;
+
+/**
+ * K4 (decision 19): resolved conversations like the open one, asked for when the teammate presses
+ * the button. Opening one leaves this conversation's draft where it is.
+ */
+export function CopilotSimilar({ conversationId, onClose, onOpen }: { conversationId: string; onClose: () => void; onOpen: (id: string) => void }) {
+  const [got, setGot] = useState<{ status: "loading" } | { status: "done"; items: SimilarConversation[]; degraded: boolean } | { status: "failed"; message: string }>({ status: "loading" });
+  useEffect(() => {
+    let live = true;
+    api<{ conversations: SimilarConversation[]; degraded: boolean }>("copilot-similar?conversation=" + encodeURIComponent(conversationId))
+      .then((r) => live && setGot({ status: "done", items: r.conversations, degraded: r.degraded }))
+      .catch((e: unknown) => live && setGot({ status: "failed", message: e instanceof Error ? e.message : UNAVAILABLE }));
+    return () => {
+      live = false;
+    };
+  }, [conversationId]);
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : null);
+  return (
+    <section className="pg-copilot" aria-label="Similar conversations" data-status={got.status}>
+      <div className="pg-copilot-head">
+        <Sparkles size={14} aria-hidden="true" />
+        <h3>Similar conversations</h3>
+        <small>Only you can see this</small>
+        <button type="button" className="pg-copilot-close" aria-label="Close copilot" onClick={onClose}>
+          <X size={14} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="pg-copilot-body" aria-live="polite">
+        {got.status === "loading" && <p className="pg-copilot-waiting">Looking for resolved conversations like this one…</p>}
+        {got.status === "failed" && <p className="pg-copilot-note">{got.message}</p>}
+        {got.status === "done" && !got.items.length && <p className="pg-copilot-general">No resolved conversation is like this one yet.</p>}
+        {got.status === "done" && got.items.length > 0 && (
+          <ol className="pg-copilot-similar" aria-label="Similar resolved conversations">
+            {got.items.map((c) => (
+              <li key={c.id}>
+                <button type="button" onClick={() => onOpen(c.id)}>
+                  {c.title || "Untitled conversation"}
+                </button>
+                {when(c.resolvedAt) && <small>Resolved {when(c.resolvedAt)}</small>}
+                {c.asked && <p>{c.asked}</p>}
+                {c.answered && (
+                  <p className="pg-copilot-similar-answer">
+                    <strong>Last reply:</strong> {c.answered}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+        {got.status === "done" && got.degraded && got.items.length > 0 && (
+          <p className="pg-copilot-caution">Ordered by matching words only: copilot couldn&apos;t compare their meaning just now.</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * K4 (decision 17): the conversation's title and topic in its header, each correctable. What copilot
+ * set is marked until a teammate changes it; the change is recorded as a correction on the server.
+ */
+export function CopilotTitle({
+  conversationId,
+  title,
+  titleSource,
+  topics,
+  onRename,
+  onTopic,
+}: {
+  conversationId: string;
+  title: string;
+  titleSource: string;
+  topics: string[];
+  onRename: (title: string) => void;
+  onTopic: (topics: string[]) => void;
+}) {
+  const [info, setInfo] = useState<{ conversationId: string; topic: string | null; topics: string[] } | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const shown = topics.join("|");
+  useEffect(() => {
+    let live = true;
+    api<{ topic: string | null; topics: string[] }>("copilot-triage?conversation=" + encodeURIComponent(conversationId))
+      .then((r) => live && setInfo({ conversationId, topic: r.topic, topics: r.topics }))
+      .catch(() => live && setInfo(null));
+    return () => {
+      live = false;
+    };
+    // Copilot's job sets them a little after the conversation arrives: read again when they change.
+  }, [conversationId, title, shown]);
+  const mine = info?.conversationId === conversationId ? info : null;
+  const choices = [...new Set([...(mine?.topics ?? []), ...topics])];
+  const topicByCopilot = !!mine?.topic && topics.includes(mine.topic);
+  const save = () => {
+    const next = (editing ?? "").replace(/\s+/g, " ").trim();
+    setEditing(null);
+    if (next && next !== title) onRename(next.slice(0, 200));
+  };
+  return (
+    <div className="pg-copilot-title">
+      {editing === null ? (
+        <span className="pg-copilot-title-row">
+          <h2 title={title}>{title}</h2>
+          {titleSource === "copilot" && (
+            <small className="pg-copilot-mark" data-copilot-title>
+              <Sparkles size={11} aria-hidden="true" /> by copilot
+            </small>
+          )}
+          <button type="button" className="pg-copilot-rename" aria-label="Rename conversation" onClick={() => setEditing(title)}>
+            <Pencil size={12} aria-hidden="true" />
+          </button>
+        </span>
+      ) : (
+        <span className="pg-copilot-title-row">
+          <input
+            aria-label="Conversation title"
+            autoFocus
+            value={editing}
+            maxLength={200}
+            onChange={(e) => setEditing(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                save();
+              } else if (e.key === "Escape") setEditing(null);
+            }}
+          />
+          <button type="button" className="pg-copilot-rename" aria-label="Save title" onClick={save}>
+            <Check size={12} aria-hidden="true" />
+          </button>
+          <button type="button" className="pg-copilot-rename" aria-label="Cancel renaming" onClick={() => setEditing(null)}>
+            <X size={12} aria-hidden="true" />
+          </button>
+        </span>
+      )}
+      {choices.length > 0 && (
+        <span className="pg-copilot-topic">
+          <select aria-label="Topic" value={topics[0] ?? ""} onChange={(e) => onTopic(e.target.value ? [e.target.value] : [])}>
+            <option value="">No topic</option>
+            {choices.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+          {topicByCopilot && (
+            <small className="pg-copilot-mark" data-copilot-topic>
+              <Sparkles size={11} aria-hidden="true" /> by copilot
+            </small>
+          )}
+        </span>
+      )}
+    </div>
+  );
+}

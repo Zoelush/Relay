@@ -577,6 +577,22 @@ select.pg-copilot-compose:disabled { color:var(--pg-muted); cursor:default; }
 .pg-copilot-glossary li { display:flex; align-items:center; gap:8px; }
 .pg-copilot-glossary button { margin-left:auto; }
 .pg-copilot-term { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+/* Phase 10 K4: the header's title and topic, and similar conversations. */
+.pg-copilot-title { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.pg-copilot-title-row { display:flex; align-items:center; gap:6px; min-width:0; }
+.pg-copilot-title-row h2 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pg-copilot-title-row input { min-width:0; flex:1; font:inherit; font-size:13px; border:1px solid var(--pg-input-border); border-radius:6px; padding:2px 6px; background:var(--pg-surface); color:var(--pg-text); }
+.pg-copilot-rename { background:none; border:0; padding:2px; color:var(--pg-muted); cursor:pointer; display:inline-flex; }
+.pg-copilot-rename:hover { color:var(--pg-text); }
+.pg-copilot-mark { display:inline-flex; align-items:center; gap:3px; white-space:nowrap; color:var(--pg-tint-violet); background:var(--pg-tint-violet-bg); border-radius:10px; padding:0 6px; font-size:11px; }
+.pg-copilot-topic { display:flex; align-items:center; gap:6px; }
+.pg-copilot-topic select { font:inherit; font-size:12px; border:1px solid var(--pg-border); border-radius:6px; padding:1px 4px; background:var(--pg-surface); color:var(--pg-text-2); max-width:220px; }
+.pg-copilot-similar { margin:0; padding:0; list-style:none; display:grid; gap:8px; }
+.pg-copilot-similar li { display:grid; gap:2px; padding-bottom:6px; border-bottom:1px dashed var(--pg-border); }
+.pg-copilot-similar li:last-child { border-bottom:0; }
+.pg-copilot-similar button { justify-self:start; background:none; border:0; padding:0; font:inherit; font-size:13px; font-weight:600; color:var(--pg-tint-violet); cursor:pointer; text-align:left; }
+.pg-copilot-similar small { color:var(--pg-muted); font-size:11px; }
+.pg-copilot-similar p { font-size:12px !important; color:var(--pg-text-2) !important; }
 /* Step D2: conversation details sidebar. */
 .pg-context { width:300px; flex-shrink:0; overflow:auto; border-left:1px solid var(--pg-border); background:var(--pg-surface); padding:16px; display:grid; align-content:start; gap:18px; font-size:13px; }
 .pg-context h3 { margin:0 0 8px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--pg-text-3); }

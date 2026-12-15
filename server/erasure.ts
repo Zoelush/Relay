@@ -82,6 +82,8 @@ export const ERASURE: Step[] = [
   // Phase 10 K3: customers' messages translated, and the conversations teammates read translated.
   byConversation("copilot_translations"),
   byConversation("copilot_translating"),
+  byConversation("copilot_triage"),
+  byConversation("copilot_corrections"),
   del("conversation_search_documents", "conversation_id=ANY($4) OR part_id=ANY($7)"),
   byConversation("conversation_tags"),
   byConversation("conversation_unread"),
