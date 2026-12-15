@@ -1098,6 +1098,9 @@ async function triageFor(connect: Connect, ai: AiEnvironment, job: { workspace_i
     if ((await db.query("SELECT 1 FROM copilot_triage WHERE workspace_id=$1 AND conversation_id=$2", [w, conversationId])).rows.length) return { skipped: "done" };
     const c = await conversation(db, w, conversationId);
     if (c.visibility === "internal" || c.filed_away_at || c.merged_into_id) return { skipped: "not for the team" };
+    // Closed before it ran: nothing waits for the team, and copilot's events would count as activity
+    // (retention keeps a conversation by it). No row is kept, so a customer's next message queues it again.
+    if (c.status === "closed") return { skipped: "closed" };
     // Still Zoe's: it reaches the team when she hands it over (her handover queues this again).
     if (!handover && (await zoeTakes(db, w, c))) return { skipped: "zoe" };
     const wantTitle = c.title_source === "generated";

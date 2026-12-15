@@ -167,6 +167,16 @@ test("copilot titles and topics once a conversation reaches the team, never over
     assert.deepEqual(await sql("a", "SELECT title_source,topics FROM conversations WHERE id=$1", [zoes]), [{ title_source: "copilot", topics: ["Shipping"] }]);
     await sql("a", "UPDATE ai_agents SET enabled=false WHERE workspace_id='a'");
 
+    // Closed before the job ran: nothing set and nothing kept, so the customer's next message queues it again.
+    const { conversationId: shut, contact: shutContact } = await start("a", "My parcel was damaged in delivery.");
+    await say("a", "owner-a", { action: "close", conversationId: shut });
+    await runQueued();
+    assert.deepEqual(await sql("a", "SELECT title_source,topics FROM conversations WHERE id=$1", [shut]), [{ title_source: "generated", topics: [] }]);
+    assert.equal((await sql("a", "SELECT count(*)::int AS n FROM copilot_triage WHERE conversation_id=$1", [shut]))[0].n, 0);
+    await tenant(db.connect, "a", (q) => command(q, "a", shutContact, "copilot-k4-reopened", { action: "reply", conversationId: shut, text: "It's still broken." }));
+    await runQueued();
+    assert.equal((await sql("a", "SELECT title_source FROM conversations WHERE id=$1", [shut]))[0].title_source, "copilot");
+
     // Switched off for the workspace: nothing queued, and a waiting job does nothing.
     await agent("copilot-settings", { off: ["triage"] });
     await start("a", "My parcel is damaged.");

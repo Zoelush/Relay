@@ -42,6 +42,8 @@
 - **Settings › Teammates** shows each teammate's copilot (all on, what's off, or not on a limited seat),
   linked to Settings › Copilot, which has switches for **Titles and topics** and **Similar conversations**.
 - A new help article, **The agent copilot**, explains all of it.
+- **Fixed:** something new in a conversation (a message, an event, copilot's title) no longer throws away a
+  company, tag or attribute you're in the middle of editing in the conversation's details.
 - Behind the `copilot_v1` flag, off by default.
 
 ## Unreleased: Help articles on channels, people, reports and the API

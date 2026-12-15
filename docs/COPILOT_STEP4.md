@@ -34,7 +34,9 @@ Plan: `docs/COPILOT_PLAN.md` (decisions 4 and 17 to 20, asked 15 December 2026).
   the conversation already has a triage row, or when a job is already waiting. While Zoe is answering
   (`zoeTakes`), an "arrived" job does nothing (`skipped: "zoe"`); her handover queues it again.
 - **What it sets.** `runCopilotTriage` checks the flag, the switch and `pausedFor("copilot_tokens")`,
-  and skips internal, filed-away and merged conversations. It asks for a title only while
+  and skips internal, filed-away, merged and closed conversations (a closed one keeps no row, so the
+  customer's next message queues it again; copilot's events would otherwise count as activity, which
+  retention reads). It asks for a title only while
   `title_source` is still `generated`, and for a topic only while the conversation has none. With
   nothing to ask, it records a row and makes no call. The model answers two lines, `Title:` and
   `Topic:`; `parseTriage` cuts the title to `TITLE_MAX` (80) and keeps only a topic that is one of
@@ -63,6 +65,18 @@ Plan: `docs/COPILOT_PLAN.md` (decisions 4 and 17 to 20, asked 15 December 2026).
   teammate routes in the route policy and are swept by the restricted-roles test.
 - **Per teammate (decision 20).** `copilotStatusOf` adds `copilot` to each teammate in
   `listTeammates`, from the same switches `accessOf` reads.
+
+## A fix it needed
+
+The conversation's details reload for every new part, and their Companies, Tags and attributes
+panels were keyed on that reload, so an edit in progress was thrown away whenever anything arrived.
+Copilot's title and topic arrive seconds after a conversation does, which made that routine (the
+full browser suite found it in `companies.spec.ts` under load). The panels are now keyed on the
+customer and take reloaded data in with `useSynced` (`agent/use-synced.ts`). `companies.spec.ts`
+checks that a reply arriving leaves the open company picker and its text alone.
+
+Triage also skips a conversation that's closed before its job runs. Copilot's events count as
+activity, and retention keeps a conversation by its last activity (`retention.spec.ts` found it).
 
 ## Migration 0130
 
