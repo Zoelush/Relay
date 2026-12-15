@@ -27,7 +27,9 @@ const row = (id: string) =>
 const state = (page: Page) => page.getByTestId("conversation-state");
 
 test.beforeAll(async () => {
-  relay = await startLocalRelay({ apiPort: 8908, hostPort: 8909 });
+  // Copilot off: its title and topic events (phase 10 K4) arrive whenever its job runs, and would fold
+  // into the runs of system events this test counts.
+  relay = await startLocalRelay({ apiPort: 8908, hostPort: 8909, copilotFlag: false });
 });
 test.afterAll(async () => {
   await relay?.close();

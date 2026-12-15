@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSynced } from "./use-synced";
 import { api } from "./api";
 
 /** A customer's or company's attribute, as the conversation context gives it (phase 01 P4b1). */
@@ -37,7 +38,7 @@ const shown = (f: AttributeField, v: AttributeField["value"]) =>
  * and a refusal is said beside it. Rows with nothing set are shown only where they can be filled in.
  */
 export function InlineAttributes({ target, fields }: { target: { contactId: string } | { companyId: string }; fields: AttributeField[] }) {
-  const [values, setValues] = useState<Record<string, AttributeField["value"]>>(() => Object.fromEntries(fields.map((f) => [f.name, f.value])));
+  const [values, setValues] = useSynced<Record<string, AttributeField["value"]>>(Object.fromEntries(fields.map((f) => [f.name, f.value])));
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<{ name: string; text: string } | null>(null);

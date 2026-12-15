@@ -50,6 +50,16 @@ export type ComposerHandle = {
   focus: () => void;
   /** Places an image (by attachment id) at the cursor. */
   insertImage: (attachmentId: string, alt: string) => void;
+  /**
+   * Phase 10 K3: the selected text as plain text (paragraphs separated by a blank line), with where
+   * it is; the whole text when nothing is selected. Null when there's no text.
+   */
+  selection?: () => { from: number; to: number; text: string } | null;
+  /**
+   * Replaces what `selection` returned with plain text (blank lines make paragraphs). False, and
+   * nothing changed, when the text there is no longer what was selected.
+   */
+  replaceRange?: (range: { from: number; to: number; text: string }, text: string) => boolean;
 };
 
 /**
@@ -185,8 +195,31 @@ export function Composer({
     });
   }, [editor, disabled, label, placeholder]);
   useEffect(() => {
+    const textOf = (from: number, to: number) => editor?.state.doc.textBetween(from, to, "\n\n", " ") ?? "";
     handleRef.current = {
       focus: () => editor?.commands.focus("end"),
+      selection: () => {
+        if (!editor) return null;
+        const { from, to } = editor.state.selection;
+        const range = from === to ? { from: 0, to: editor.state.doc.content.size } : { from, to };
+        const text = textOf(range.from, range.to).trim();
+        return text ? { ...range, text } : null;
+      },
+      replaceRange: (range, text) => {
+        if (!editor || range.to > editor.state.doc.content.size || textOf(range.from, range.to).trim() !== range.text) return false;
+        const paragraphs = text.split(/\n{2,}/).map((t) => t.trim()).filter(Boolean);
+        const whole = range.from === 0 && range.to === editor.state.doc.content.size;
+        return editor
+          .chain()
+          .focus()
+          .insertContentAt(
+            range,
+            whole || paragraphs.length > 1
+              ? paragraphs.map((t) => ({ type: "paragraph", content: [{ type: "text", text: t }] }))
+              : paragraphs.join(" "),
+          )
+          .run();
+      },
       insertVariable: (name, fallback) =>
         editor
           ?.chain()

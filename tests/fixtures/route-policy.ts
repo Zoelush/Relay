@@ -104,6 +104,13 @@ export const ROUTE_POLICY: Record<string, RoutePolicy> = {
   "GET usage-units": { needs: "billing.manage" },
   // Phase 16 C9d: the workspace's own AI providers for Zoe.
   "GET ai-providers": { needs: "workspace.manage" },
+  // Phase 10 K1: what copilot the teammate may use, and its settings.
+  "GET copilot-access": { needs: "teammate" },
+  "GET copilot-settings": { needs: "workspace.manage" },
+  // Phase 10 K3: translation in one conversation (the conversation's own checks).
+  "GET copilot-translations": { needs: "teammate" },
+  "GET copilot-triage": { needs: "teammate" },
+  "GET copilot-similar": { needs: "teammate" },
   "GET import": { needs: "workspace.manage" },
   // Phase 16 C10a: invoices and billing details.
   "GET invoices": { needs: "billing.manage" },
@@ -201,6 +208,11 @@ export const ROUTE_POLICY: Record<string, RoutePolicy> = {
   "POST seats": { needs: "billing.manage" },
   "POST usage": { needs: "billing.manage" },
   "POST ai-providers": { needs: "workspace.manage" },
+  // Phase 10 K1: suggesting a reply needs replying (asking, reading); the conversation is checked after.
+  "POST copilot": { needs: "conversations.reply", body: { capability: "suggest", conversationId: "none" } },
+  "POST copilot-settings": { needs: "workspace.manage", body: { off: [] } },
+  "POST copilot-translating": { needs: "teammate" },
+  "POST copilot-translation-rating": { needs: "teammate" },
   "POST import": { needs: "workspace.manage" },
   "POST invoices": { needs: "billing.manage" },
   "POST security-sessions": { needs: "security.manage" },

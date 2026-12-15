@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSynced } from "./use-synced";
 import { api } from "./api";
 import { PersonTags, type PersonTag } from "./sidebar-tags";
 import { InlineAttributes, type AttributeField } from "./sidebar-attributes";
@@ -82,7 +83,7 @@ export function CustomerCompanies({
   companies: CustomerCompany[];
   onError: (e: unknown) => void;
 }) {
-  const [companies, setCompanies] = useState(initial);
+  const [companies, setCompanies] = useSynced(initial);
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Found[]>([]);

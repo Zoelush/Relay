@@ -13,6 +13,9 @@ export const LANE_ORDER: readonly Lane[] = ["interactive", "background", "bulk"]
 export const LANES: Record<string, Lane> = {
   // A customer or a teammate is waiting on it.
   "ai.reply": "interactive",
+  // Phase 10 K2: copilot's summary when a conversation is reassigned or handed over (nobody waits on it).
+  "copilot.summary": "background",
+  "copilot.triage": "background",
   "channel.deliver": "interactive",
   "email.receive": "interactive",
   "sms.receive": "interactive",

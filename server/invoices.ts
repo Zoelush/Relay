@@ -4,7 +4,7 @@ import { featureOn, planLabel, planOf, priceBook, seatPrice } from "./plans";
 import { meterUnits } from "./meters";
 import { enqueueJob, type Job } from "./jobs";
 import { periodOf, seatBill, type Period, type SeatChange } from "../lib/seats";
-import { METER_IDS, type MeterId } from "../lib/meters";
+import { billed, METER_IDS, type MeterId } from "../lib/meters";
 import { invoiceNumber, lineAmount, usageDescription, type InvoiceStatus, type LineKind, type PriceBook } from "../lib/invoices";
 import type { PaymentPort } from "./payments";
 import { afterFailedCharge, afterPaidCharge, unpaidPause } from "./dunning";
@@ -128,6 +128,8 @@ export async function buildInvoice(db: Sql, w: string, period: Period, prices: P
     }
     // The last period's metered usage, every unit read from its source.
     for (const meter of METER_IDS) {
+      // Phase 10 K1: a meter included in seats (copilot's tokens) is never on an invoice.
+      if (!billed(meter)) continue;
       const units: UnitRow[] = [];
       let after: { at: string; id: string } | null = null;
       for (;;) {

@@ -4,7 +4,8 @@ import { featureOn } from "./plans";
 import { seal, unseal } from "./connectors";
 import { enqueueJob, type Job } from "./jobs";
 import { checkAddress } from "./safe-fetch";
-import { connectionModels, failingModels, routed, type Connection, type ProviderPolicy } from "./ai-adapters";
+import { connectionCopilotModel, connectionModels, failingModels, routed, type Connection, type ProviderPolicy } from "./ai-adapters";
+import { failingCopilotModel, routedCopilot, type CopilotModel } from "./copilot-model";
 import type { AnswerModel, AnswerRequest, ClassifierPort, Served } from "./ai-model";
 import { API_KEY, MODEL_NAME, PROVIDERS, PROVIDER_IDS, ANSWER_TIMEOUT_MS, type KeySource, type ProviderId } from "../lib/ai-providers";
 
@@ -199,7 +200,7 @@ async function connectionOf(env: ProviderEnvironment | undefined, w: string, r: 
  * when it has one, or the environment's own (Relay's AI) when it hasn't. A key that can't be read
  * fails like a provider that's down: it never switches to Relay's key.
  */
-export async function withWorkspaceModels<E extends { model: AnswerModel; classify?: ClassifierPort; providers?: ProviderEnvironment }>(connect: Connect, env: E, w: string): Promise<E> {
+export async function withWorkspaceModels<E extends { model: AnswerModel; classify?: ClassifierPort; copilot?: CopilotModel; providers?: ProviderEnvironment }>(connect: Connect, env: E, w: string): Promise<E> {
   const rows = await tenant(connect, w, async (db) =>
     (await featureOn(db, w, PROVIDERS_FLAG)) ? (await db.query<Row>("SELECT * FROM ai_providers WHERE workspace_id=$1 AND role IS NOT NULL", [w])).rows : [],
   );
@@ -208,11 +209,19 @@ export async function withWorkspaceModels<E extends { model: AnswerModel; classi
   const fallback = rows.find((r) => r.role === "fallback");
   const build = async (r: Row) => {
     const c = await connectionOf(env.providers, w, r);
-    return "unreadable" in c ? failingModels(c.unreadable, "workspace", r.provider) : connectionModels(c, env.providers?.policy);
+    return "unreadable" in c
+      ? { ...failingModels(c.unreadable, "workspace", r.provider), copilot: failingCopilotModel(c.unreadable, "workspace", r.provider) }
+      : { ...connectionModels(c, env.providers?.policy), copilot: connectionCopilotModel(c, env.providers?.policy) };
   };
   const first = await build(primary);
   const second = fallback ? await build(fallback) : null;
-  return { ...env, model: routed(first.model, second?.model ?? null), classify: routed(first.classify, second?.classify ?? null) };
+  return {
+    ...env,
+    model: routed(first.model, second?.model ?? null),
+    classify: routed(first.classify, second?.classify ?? null),
+    // Phase 10 K1: copilot answers with the workspace's provider too; Relay's key is never used for it.
+    copilot: routedCopilot(first.copilot, second?.copilot ?? null),
+  };
 }
 
 /** The test: one fixed question and passage, never customer data. */

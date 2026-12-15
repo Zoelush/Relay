@@ -63,6 +63,7 @@ export const KEYWORDS: Record<string, string[]> = {
   websites: ["sync", "crawl", "knowledge"],
   "ai-index": ["embeddings", "search", "knowledge"],
   "ai-providers": ["claude", "openai", "gemini", "deepseek", "own key", "model"],
+  copilot: ["assist", "suggest", "suggested reply", "ai help", "budget", "tokens"],
   "ai-agent": ["zoe", "bot", "chatbot", "ai", "automation"],
   "content-health": ["stale", "duplicates", "review content"],
 };

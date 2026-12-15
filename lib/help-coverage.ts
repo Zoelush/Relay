@@ -67,6 +67,7 @@ export const SETTINGS_COVERAGE: Record<string, Coverage> = {
   // Knowledge and AI
   "ai-agent": a("zoe-your-ai-agent"),
   "ai-providers": a("your-own-ai-provider"),
+  copilot: a("the-agent-copilot"),
   workflows: a("building-a-workflow"),
   "help-centers": a("writing-articles-and-your-help-center"),
   websites: a("knowledge-sources"),
