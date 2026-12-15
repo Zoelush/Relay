@@ -121,3 +121,28 @@ test("Help says why it can't open: no sign-in email (and no support access for a
   const frame = await messenger(page);
   await expect(frame.getByRole("button", { name: "Start a conversation" }).or(frame.getByRole("textbox", { name: "Write your message" })).first()).toBeVisible();
 });
+
+test("Help's panel is a drawer of its own, and Knowledge's Websites, AI index and Content health still fill the page", async ({ page }) => {
+  // L4c2b found L3b's panel style on a class Knowledge's pages already used (and whose layout the help
+  // center rebuild had removed): they drew as the drawer.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const [hash, selector] of [
+    ["#knowledge/websites", ".pg-websites"],
+    ["#knowledge/ai-index", ".pg-ai-index"],
+    ["#knowledge/health", ".pg-health"],
+  ] as const) {
+    await page.goto(relay.hostOrigin + "/agent" + hash);
+    const body = page.locator(selector).first();
+    await expect(body).toBeVisible();
+    const box = await body.evaluate((e) => ({ position: getComputedStyle(e).position, width: e.getBoundingClientRect().width, padding: getComputedStyle(e).paddingLeft, overflow: getComputedStyle(e).overflowY }));
+    expect(box.position, hash).not.toBe("fixed");
+    expect(box.width, hash).toBeGreaterThan(600);
+    // Their own layout: padded, and scrolling within the page.
+    expect(box.padding, hash).toBe("22px");
+    expect(box.overflow, hash).toBe("auto");
+    // And their bars are laid out in a row, not left to the browser.
+    expect(await page.locator(".pg-knowledge-bar").first().evaluate((e) => getComputedStyle(e).display), hash).toBe("flex");
+  }
+  const panel = await openHelp(page);
+  expect(await panel.evaluate((e) => getComputedStyle(e).position)).toBe("fixed");
+});

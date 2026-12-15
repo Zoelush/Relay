@@ -1,37 +1,19 @@
 /**
  * Phase 17 L4c1 (docs/LAUNCH_STEP10.md; decisions 37 and 44): which help article explains each
- * area of the agent app and each Settings page. Each entry is one of:
- * - an article in `scripts/help-articles/articles.ts`;
- * - an article planned for L4c2 (`TO_WRITE`).
+ * area of the agent app and each Settings page, by its key in `scripts/help-articles/articles.ts`.
+ * L4c1 listed the articles still owed; L4c2a and L4c2b (docs/LAUNCH_STEP11.md, LAUNCH_STEP12.md)
+ * wrote them, so every entry now names a written article.
  *
  * `tests/launch-docs.test.ts` fails on an area in the strip or a page `settingsOverview` lists that
- * isn't here, and on an article key that doesn't exist. What only Relay's operators use is
- * `OPERATOR_ONLY`, documented in the operator docs rather than the help center.
+ * isn't here, and on an article key that doesn't exist: a new area or page needs its article. What
+ * only Relay's operators use is `OPERATOR_ONLY`, documented in the operator docs rather than the
+ * help center.
  *
  * Imports nothing, so the test and the article scripts can both read it.
  */
-export type Coverage = { article: string } | { toWrite: PlannedArticle };
-
-/**
- * L4c2's articles still to write: key, then title. Each one covers the entries that name it. L4c2a
- * wrote the eight about running a workspace (`scripts/help-articles/articles-workspace.ts`).
- */
-export const TO_WRITE = {
-  "email-as-a-channel": "Email: your inbound address, sending domain and suppressions",
-  "messaging-apps": "WhatsApp, SMS, Instagram, Facebook, Slack and Discord",
-  "phone-calls": "Phone calls",
-  "knowledge-sources": "Websites, the AI index and content health",
-  "reports": "Reports and the live dashboard",
-  "api-webhooks-and-apps": "The API, webhooks and apps",
-  "outbound-messages": "Outbound messages, events and subscriptions",
-  "people-and-their-data": "People, companies and their data",
-  // Phase 10: written with copilot's last step (docs/COPILOT_PLAN.md).
-  "the-agent-copilot": "The agent copilot",
-} as const;
-export type PlannedArticle = keyof typeof TO_WRITE;
+export type Coverage = { article: string };
 
 const a = (article: string): Coverage => ({ article });
-const w = (planned: PlannedArticle): Coverage => ({ toWrite: planned });
 
 /** The agent app's strip, by area id (`components/relay/postgres-inbox.tsx`). */
 export const AREA_COVERAGE: Record<string, Coverage> = {
@@ -39,9 +21,9 @@ export const AREA_COVERAGE: Record<string, Coverage> = {
   zoe: a("zoe-your-ai-agent"),
   workflows: a("building-a-workflow"),
   knowledge: a("writing-articles-and-your-help-center"),
-  people: w("people-and-their-data"),
-  reports: w("reports"),
-  outbound: w("outbound-messages"),
+  people: a("people-and-their-data"),
+  reports: a("reports"),
+  outbound: a("outbound-messages"),
   notifications: a("your-profile-notifications-and-theme"),
   shortcuts: a("assign-snooze-close-and-prioritise"),
 };
@@ -68,41 +50,41 @@ export const SETTINGS_COVERAGE: Record<string, Coverage> = {
   "ticket-types": a("tickets-and-ticket-types"),
   slas: a("office-hours-and-slas"),
   // Data
-  tags: w("people-and-their-data"),
-  attributes: w("people-and-their-data"),
-  "custom-objects": w("people-and-their-data"),
+  tags: a("people-and-their-data"),
+  attributes: a("people-and-their-data"),
+  "custom-objects": a("people-and-their-data"),
   // Channels
   brands: a("your-workspace-and-brands"),
   messenger: a("setting-up-the-messenger"),
   portal: a("tickets-and-ticket-types"),
-  email: w("email-as-a-channel"),
-  suppressions: w("email-as-a-channel"),
-  whatsapp: w("messaging-apps"),
-  sms: w("messaging-apps"),
-  meta: w("messaging-apps"),
-  community: w("messaging-apps"),
-  voice: w("phone-calls"),
+  email: a("email-as-a-channel"),
+  suppressions: a("email-as-a-channel"),
+  whatsapp: a("messaging-apps"),
+  sms: a("messaging-apps"),
+  meta: a("messaging-apps"),
+  community: a("messaging-apps"),
+  voice: a("phone-calls"),
   // Knowledge and AI
   "ai-agent": a("zoe-your-ai-agent"),
   "ai-providers": a("your-own-ai-provider"),
-  copilot: w("the-agent-copilot"),
+  copilot: a("the-agent-copilot"),
   workflows: a("building-a-workflow"),
   "help-centers": a("writing-articles-and-your-help-center"),
-  websites: w("knowledge-sources"),
-  "ai-index": w("knowledge-sources"),
-  "content-health": w("knowledge-sources"),
+  websites: a("knowledge-sources"),
+  "ai-index": a("knowledge-sources"),
+  "content-health": a("knowledge-sources"),
   // Outbound
-  outbound: w("outbound-messages"),
-  events: w("outbound-messages"),
-  subscriptions: w("outbound-messages"),
+  outbound: a("outbound-messages"),
+  events: a("outbound-messages"),
+  subscriptions: a("outbound-messages"),
   // Reports
-  reporting: w("reports"),
+  reporting: a("reports"),
   // Developers
-  developers: w("api-webhooks-and-apps"),
-  webhooks: w("api-webhooks-and-apps"),
-  apps: w("api-webhooks-and-apps"),
-  "app-directory": w("api-webhooks-and-apps"),
-  traces: w("api-webhooks-and-apps"),
+  developers: a("api-webhooks-and-apps"),
+  webhooks: a("api-webhooks-and-apps"),
+  apps: a("api-webhooks-and-apps"),
+  "app-directory": a("api-webhooks-and-apps"),
+  traces: a("api-webhooks-and-apps"),
   // Security
   access: a("security-settings"),
   sso: a("security-settings"),

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { AREA_COVERAGE, OPERATOR_ONLY, SETTINGS_COVERAGE, TO_WRITE, type Coverage } from "../lib/help-coverage";
+import { AREA_COVERAGE, OPERATOR_ONLY, SETTINGS_COVERAGE, type Coverage } from "../lib/help-coverage";
 import { ARTICLES } from "../scripts/help-articles/articles";
 
 /**
@@ -19,12 +19,9 @@ const between = (text: string, start: string, end: string) => {
   return text.slice(a, b);
 };
 const articleKeys = new Set(ARTICLES.map((x) => x.key));
-const check = (where: string, c: Coverage) => {
-  if ("article" in c) assert.ok(articleKeys.has(c.article), `${where}: "${c.article}" is a help article`);
-  else assert.ok(c.toWrite in TO_WRITE, `${where}: "${c.toWrite}" is planned`);
-};
+const check = (where: string, c: Coverage) => assert.ok(articleKeys.has(c.article), `${where}: "${c.article}" is a help article`);
 
-test("every Settings page has a help article, or one planned", () => {
+test("every Settings page has a help article", () => {
   const server = source("server/settings.ts");
   const body = between(server, "export async function settingsOverview", "return { pages };");
   // Page ids are the only plain hyphenated words there (as tests/empty-states.test.ts reads them).
@@ -34,7 +31,7 @@ test("every Settings page has a help article, or one planned", () => {
   for (const [page, c] of Object.entries(SETTINGS_COVERAGE)) check(`Settings › ${page}`, c);
 });
 
-test("every area in the strip has a help article, or one planned", () => {
+test("every area in the strip has a help article", () => {
   const strip = between(source("components/relay/postgres-inbox.tsx"), 'id: "inbox",', 'id: "settings",');
   const areas = [...strip.matchAll(/\bid: "([a-z]+)",\s*\n\s*label:/g)].map((m) => m[1]);
   assert.deepEqual(areas, ["inbox", "zoe", "workflows", "knowledge", "people", "reports", "outbound", "notifications", "shortcuts"]);
@@ -42,17 +39,12 @@ test("every area in the strip has a help article, or one planned", () => {
   for (const [area, c] of Object.entries(AREA_COVERAGE)) check(`the ${area} area`, c);
 });
 
-test("each planned article is new and covers something, and L4c2's list is what's left", () => {
-  const all = [...Object.values(SETTINGS_COVERAGE), ...Object.values(AREA_COVERAGE)];
-  const planned = new Set(all.flatMap((c) => ("toWrite" in c ? [c.toWrite] : [])));
-  for (const key of Object.keys(TO_WRITE)) {
-    assert.ok(!articleKeys.has(key), `${key} isn't already an article`);
-    assert.ok(planned.has(key as keyof typeof TO_WRITE), `${key} covers at least one page or area`);
-  }
-  // L4c2 writes these and empties the list; until then this records how many are owed. L4c2a wrote
-  // the eight about running a workspace; L4c2b writes the rest. Phase 10 adds the copilot's, written
-  // with its last step.
-  assert.equal(Object.keys(TO_WRITE).length, 9);
+test("each article L4c2 wrote for the plan covers the pages or areas it was planned for", () => {
+  // L4c2 wrote the articles L4c1 planned (L4c2b, docs/LAUNCH_STEP12.md); each of those still covers
+  // what it was written for.
+  const covered = new Set([...Object.values(SETTINGS_COVERAGE), ...Object.values(AREA_COVERAGE)].map((c) => c.article));
+  for (const key of ["email-as-a-channel", "messaging-apps", "phone-calls", "knowledge-sources", "reports", "api-webhooks-and-apps", "outbound-messages", "people-and-their-data"])
+    assert.ok(covered.has(key), `${key} covers at least one page or area`);
 });
 
 test("what only operators use is explained in the operator docs", () => {

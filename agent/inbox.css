@@ -1041,6 +1041,15 @@ button.pg-account-item:not(:disabled):hover, a.pg-account-item:hover { backgroun
 .pg-index-card dd { margin:0; }
 .pg-index-card progress { width:100%; accent-color:var(--pg-accent); }
 .pg-index-state { font-size:13px; color:var(--pg-text-2); }
+/* Knowledge's Websites, AI index and Content health pages: they once shared .pg-help, .pg-help-bar and
+   .pg-help-settings, which the help center rebuild removed and L3b's panel reused (L4c2b). */
+.pg-knowledge-page { overflow:auto; padding:16px 22px; display:flex; flex-direction:column; gap:14px; }
+.pg-knowledge-bar { display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+.pg-knowledge-bar label { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.pg-knowledge-form { display:flex; flex-direction:column; gap:8px; border:1px solid var(--pg-border); border-radius:9px; padding:12px; background:var(--pg-surface); }
+.pg-knowledge-form h3 { margin:0; }
+.pg-knowledge-form label { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.pg-knowledge-form fieldset { border:1px solid var(--pg-border-subtle); border-radius:7px; display:flex; flex-direction:column; gap:6px; }
 .pg-health-summary { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; }
 .pg-health-summary li { display:flex; flex-direction:column; gap:2px; padding:12px 14px; border:1px solid var(--pg-border); border-radius:10px; background:var(--pg-surface); }
 .pg-health-summary strong { font-size:22px; font-variant-numeric:tabular-nums; }
@@ -1816,6 +1825,8 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-people-rule input[type="number"] { width:84px; }
 .pg-people-split { display:flex; gap:14px; align-items:flex-start; min-width:0; }
 .pg-people-table { flex:1; min-width:0; }
+/* In a page's column (Outbound's list, Settings' tables) it takes its rows' height, not the page's (L4c2b). */
+.pg-settings-body > .pg-people-table { flex:0 0 auto; }
 .pg-people-table th, .pg-people-table td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--pg-border-subtle); overflow-wrap:anywhere; }
 .pg-people-table tr[aria-selected="true"] { background:var(--pg-selected); }
 .pg-people-person { flex:none; width:320px; max-width:100%; display:flex; flex-direction:column; gap:10px; padding:14px 16px; border:1px solid var(--pg-border); border-radius:12px; background:var(--pg-surface); }
@@ -2678,7 +2689,8 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-settings-body > .pg-messenger-tabs { flex-shrink: 0; overflow-y: hidden; }
 
 /* Phase 17 L3b: Help, Relay's own messenger in a panel beside the app (agent/help.tsx). */
-.pg-help { position:fixed; top:0; right:0; bottom:0; z-index:45; width:min(420px,100vw); display:flex; flex-direction:column; background:var(--pg-surface); border-left:1px solid var(--pg-border); box-shadow:-12px 0 40px var(--pg-shadow); outline:none; animation:pg-fade .15s ease; }
+/* Relay's Help panel (L3b), named apart from Knowledge's pages (.pg-knowledge-page, L4c2b). */
+.pg-help-panel { position:fixed; top:0; right:0; bottom:0; z-index:45; width:min(420px,100vw); display:flex; flex-direction:column; background:var(--pg-surface); border-left:1px solid var(--pg-border); box-shadow:-12px 0 40px var(--pg-shadow); outline:none; animation:pg-fade .15s ease; }
 .pg-help-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border-bottom:1px solid var(--pg-border); }
 .pg-help-head h2 { font-size:15px; margin:0; }
 .pg-help-close { display:inline-grid; place-items:center; width:30px; height:30px; border:0; border-radius:8px; background:transparent; color:var(--pg-muted); cursor:pointer; }

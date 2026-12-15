@@ -79,7 +79,7 @@ export function HelpPanel({ supportAccess, onClose }: { supportAccess: boolean; 
     ? `${opened.api}/messenger/frame.html?${new URLSearchParams({ parent: location.origin, channel, workspace: opened.workspace, brand: opened.brand })}`
     : "";
   return (
-    <aside ref={panel} tabIndex={-1} role="dialog" aria-modal="false" aria-labelledby={titleId} className="pg-help">
+    <aside ref={panel} tabIndex={-1} role="dialog" aria-modal="false" aria-labelledby={titleId} className="pg-help-panel">
       {/* While the messenger shows, its own header (and its close) is the panel's: one close, not two. */}
       <header className={showing ? "pg-visually-hidden" : "pg-help-head"}>
         <h2 id={titleId}>Help from Relay</h2>
