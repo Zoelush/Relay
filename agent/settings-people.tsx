@@ -36,7 +36,10 @@ type Teammate = {
   presence: string;
   teams: string[];
   passwordSignIn?: boolean;
+  /** Phase 10 K4: copilot's status, when copilot is on for the workspace. */
+  copilot?: { status: "all" | "some" | "limited" | "off"; off: string[] };
 };
+const COPILOT_STATUS = { all: "Copilot: all on", some: "Copilot", limited: "Copilot: not on a limited seat", off: "Copilot: off for the workspace" } as const;
 
 /** Every permission, grouped and explained in plain words (phase 16 C2: from `lib/permissions.ts`). */
 export const PERMISSIONS: [string, [string, string, string?][]][] = permissionGroups(Object.keys(PERMISSION_INFO)).map((g) => [
@@ -142,6 +145,15 @@ export function TeammatesPage({ menu, page }: { menu: MenuState; page: Page }) {
                     {PRESENCE[t.presence] ?? t.presence} ·{" "}
                     {t.seat === "limited" ? "Limited seat" : "Full seat"}
                     {t.teams.length > 0 && ` · ${t.teams.join(", ")}`}
+                    {t.copilot && (
+                      <>
+                        {" · "}
+                        <a href="#settings/copilot" data-copilot-status={t.copilot.status}>
+                          {COPILOT_STATUS[t.copilot.status]}
+                          {t.copilot.status === "some" && `: ${t.copilot.off.join(", ")} off`}
+                        </a>
+                      </>
+                    )}
                   </small>
                 </span>
                 <span className="pg-settings-buttons">

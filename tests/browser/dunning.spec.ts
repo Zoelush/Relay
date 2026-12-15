@@ -14,7 +14,7 @@ import type { PriceBook } from "../../lib/invoices";
  */
 const PRICES: PriceBook = {
   seat: { starter: 2900, pro: 5900, enterprise: 11900 },
-  units: { ai_resolutions: 99, ai_resolutions_own_key: 29, emails: 0.4, whatsapp: 5, sms_segments: 2, phone_minutes: 3, outbound_chats: 1, outbound_banners: 0.5, connector_calls: 0.2 },
+  units: { ai_resolutions: 99, ai_resolutions_own_key: 29, emails: 0.4, whatsapp: 5, sms_segments: 2, phone_minutes: 3, outbound_chats: 1, outbound_banners: 0.5, connector_calls: 0.2, copilot_tokens: 0 },
 };
 const DAY = 86_400_000;
 const payments = standInPayments({ decline: true });

@@ -1,6 +1,6 @@
 # Help articles about Relay, for demos
 
-Twenty-nine illustrated articles explaining how to use Relay, published in the local demo
+Thirty illustrated articles explaining how to use Relay, published in the local demo
 workspace's **Relay Help** center. They give a demo something real to show: a help center
 with collections, search and article pages, the same articles in Knowledge, and Zoe answering
 from them in the Playground and the messenger. Everything runs on your own computer, with no
@@ -30,7 +30,7 @@ Then open:
 | Getting started (the dev command's own collection) | A tour of Relay · Your profile, notifications and theme |
 | The inbox | Replying, internal notes and @mentions · Assign, snooze, close and prioritise · Views, team inboxes and bulk actions · Saving replies as macros |
 | Tickets and service levels | Tickets and ticket types · Teams, assignment and workload · Office hours and SLAs |
-| Automation and AI | Zoe, your AI agent · Building a workflow · Using your own AI provider |
+| Automation and AI | Zoe, your AI agent · Building a workflow · Using your own AI provider · The agent copilot (phase 10 K4) |
 | Knowledge and channels | Writing articles and running your help center · Setting up the messenger |
 | Your workspace and security (L4c2a) | Signing in, two-factor and your devices · Teammates, roles and permissions · Your workspace and its brands · Moving from Intercom · Security: two-factor, single sign-on, sessions and the audit log · Privacy: data requests, retention and redaction · Your plan, seats, usage and invoices |
 | Channels (L4c2b) | Email: your inbound address, sending domain and suppressions · WhatsApp, SMS, Instagram, Facebook, Slack and Discord · Phone calls |
@@ -57,6 +57,8 @@ illustrations are animated images instead.
 | `scripts/help-articles/scenes.ts` | One scene per picture: what to click and type, in Playwright. |
 | `scripts/help-articles/articles-channels.ts` | L4c2b's eight about channels, knowledge sources, people, outbound, reports and developers, appended after L4c2a's. |
 | `scripts/help-articles/scenes-channels.ts` | Their scenes, appended to `SCENES`; forms that would reach outside (a website sync, a webhook) are filled but never submitted. |
+| `scripts/help-articles/articles-copilot.ts` | Phase 10 K4's article about the agent copilot, appended after L4c2b's. |
+| `scripts/help-articles/scenes-copilot.ts` | Its scenes, recorded with the capture relay's stand-in copilot; a suggestion or summary is shown, never sent or added. |
 | `scripts/help-articles/scenes-workspace.ts` | Their scenes, appended to `SCENES`. A scene that needs earlier state (a password, the Intercom connection) makes it when it's missing, so each records alone. Nothing reaches a provider: the import reads the local Intercom stand-in, and the AI provider form is never saved. |
 | `scripts/help-articles/studio.ts` | Records a scene: cursor, ripples, captions, markers; frames into an animated WebP, or one still. |
 | `scripts/help-articles/capture.ts` | Runs scenes against a fresh in-memory relay and writes `media/<scene>.webp`. |

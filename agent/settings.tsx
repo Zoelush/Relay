@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type Ref } from "react";
+import { TEAMMATE_LANGUAGES } from "../lib/copilot";
 import {
   Bell,
   Building2,
@@ -108,6 +109,7 @@ import { UsagePage } from "./settings-usage";
 import { InvoicesPage } from "./settings-invoices";
 import { PromoteCard, TestWorkspaceCard } from "./settings-test-workspace";
 import { AiProvidersPage } from "./settings-ai-providers";
+import { CopilotPage } from "./settings-copilot";
 import { ImportPage } from "./settings-import";
 import { WebhooksPage } from "./settings-webhooks";
 import { AppsPage, DirectoryPage } from "./settings-apps";
@@ -598,6 +600,14 @@ const PAGES: Page[] = [
     group: "Knowledge & AI",
   },
   {
+    // Phase 10 K1: the agent copilot (docs/COPILOT_STEP1.md).
+    id: "copilot",
+    label: "Copilot",
+    description: "What copilot does for teammates (suggested replies, answers, summaries, writing help, translation, titles and topics, and similar conversations), for whom, the month's budget and how it translates.",
+    icon: Sparkles,
+    group: "Knowledge & AI",
+  },
+  {
     // Zoe has her own area now (phase 08 Z1); Settings links to it.
     id: "ai-agent",
     label: "Zoe, AI agent",
@@ -985,6 +995,8 @@ export function Settings({
             <InvoicesPage menu={menu} page={current} />
           ) : current.id === "ai-providers" ? (
             <AiProvidersPage menu={menu} page={current} />
+          ) : current.id === "copilot" ? (
+            <CopilotPage menu={menu} page={current} />
           ) : current.id === "import" ? (
             <ImportPage menu={menu} page={current} />
           ) : current.id === "outbound" ? (
@@ -1083,6 +1095,8 @@ export type Profile = {
   role: string;
   timezone: string | null;
   signature: string;
+  /** Phase 10 K3: the language copilot translates to and from for you. */
+  language?: string;
   notifications: AlertPrefs;
 };
 function SettingsHome({
@@ -1174,6 +1188,7 @@ function ProfilePage({
     name: String(d.name ?? ""),
     timezone: (d.timezone as string | null) ?? "",
     signature: String(d.signature ?? ""),
+    language: String(d.language ?? "en"),
   }));
   const zones = timezones(f.form?.timezone);
   return (
@@ -1246,6 +1261,17 @@ function ProfilePage({
                   {zones.map((z) => (
                     <option key={z} value={z}>
                       {z.replaceAll("_", " ")}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            <Field label="Language" hint="The language you read and write in. Copilot translates customers' messages into it, and your replies from it.">
+              {(id, hint) => (
+                <select id={id} aria-describedby={hint} value={f.form!.language} onChange={(e) => f.setForm({ ...f.form!, language: e.target.value })}>
+                  {TEAMMATE_LANGUAGES.map((l) => (
+                    <option key={l} value={l}>
+                      {languageName(l) || l}
                     </option>
                   ))}
                 </select>

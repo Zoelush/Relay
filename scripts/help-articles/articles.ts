@@ -6,6 +6,7 @@
 import { bullets, callout, h2, h3, image, note, p, steps, table, tip, warn, type Block } from "./doc";
 import { WORKSPACE_ARTICLES } from "./articles-workspace";
 import { CHANNEL_ARTICLES } from "./articles-channels";
+import { COPILOT_ARTICLES } from "./articles-copilot";
 
 export type HelpArticle = {
   key: string;
@@ -922,4 +923,6 @@ export const ARTICLES: HelpArticle[] = [
   ...WORKSPACE_ARTICLES,
   // Phase 17 L4c2b.
   ...CHANNEL_ARTICLES,
+  // Phase 10 K4.
+  ...COPILOT_ARTICLES,
 ];

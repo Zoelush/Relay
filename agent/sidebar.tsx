@@ -341,7 +341,7 @@ export function ContextSidebar({
                   ))}
                   {/* P4b1: every customer attribute; editable in place where the inbox may write it. */}
                   {customer.attributeFields ? (
-                    <InlineAttributes key={customer.id + ":" + (data?.receivedAt ?? 0)} target={{ contactId: customer.id }} fields={customer.attributeFields} />
+                    <InlineAttributes key={customer.id} target={{ contactId: customer.id }} fields={customer.attributeFields} />
                   ) : (
                     Object.entries(customer.customAttributes ?? {}).map(([name, value]) => (
                       <div key={name} className="pg-ctx-row">
@@ -382,13 +382,14 @@ export function ContextSidebar({
             </dl>
             <BlockControl key={customer.id + ":" + String(customer.blocked)} contactId={customer.id} name={(c.personalData && customer.name) || "this customer"} blocked={customer.blocked === true} canBlock={customer.canBlock === true} />
             {c.personalData && customer.tags && (
-              <PersonTags key={customer.id + ":" + (data?.receivedAt ?? 0)} target={{ contactId: customer.id }} name={customer.name || "this customer"} tags={customer.tags} />
+              <PersonTags key={customer.id} target={{ contactId: customer.id }} name={customer.name || "this customer"} tags={customer.tags} />
             )}
           </>
         )}
       </section>
+      {/* Keyed on the customer only: each takes reloaded data in (`useSynced`) and keeps an edit in progress. */}
       {customer && c.personalData && customer.companies && (
-        <CustomerCompanies key={customer.id + ":" + (data?.receivedAt ?? 0)} contactId={customer.id} customerName={customer.name ?? ""} companies={customer.companies} onError={onError} />
+        <CustomerCompanies key={customer.id} contactId={customer.id} customerName={customer.name ?? ""} companies={customer.companies} onError={onError} />
       )}
       {c.customObjects && <CustomerObjects types={c.customObjects} />}
       {c.sla && data && <SlaSection sla={c.sla} receivedAt={data.receivedAt} />}
