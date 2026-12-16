@@ -92,7 +92,9 @@ test("two-factor: setup, challenges, recovery codes, the lock, requiring it, res
     assert.ok(started.setup.uri.startsWith("otpauth://totp/Relay%3Agrace%40example.test%20(") && started.setup.uri.includes("secret=" + secret));
     assert.ok(!JSON.stringify(await q("a", "SELECT * FROM teammate_two_factor")).includes(secret), "the key is kept sealed");
     await assert.rejects(account({ action: "two-factor-confirm", code: "000000" }), /isn't right/);
-    const confirmed = (await account({ action: "two-factor-confirm", code: await totp(secret) })) as unknown as { recoveryCodes: string[]; twoFactor: { enabled: boolean; recoveryCodesLeft: number } };
+    // Kept, not regenerated later: a 30-second step can turn over before it's tried again below.
+    const setupCode = await totp(secret);
+    const confirmed = (await account({ action: "two-factor-confirm", code: setupCode })) as unknown as { recoveryCodes: string[]; twoFactor: { enabled: boolean; recoveryCodesLeft: number } };
     assert.equal(confirmed.recoveryCodes.length, 10);
     assert.deepEqual([confirmed.twoFactor.enabled, confirmed.twoFactor.recoveryCodesLeft], [true, 10]);
     const stored = JSON.stringify(await q("a", "SELECT * FROM teammate_recovery_codes"));
@@ -107,7 +109,7 @@ test("two-factor: setup, challenges, recovery codes, the lock, requiring it, res
     assert.match(challenged.challenge, /^relay_chl_[\w-]+_[A-Za-z0-9]{40}$/);
     assert.equal(await sessionsOf(grace), open, "no session yet");
     await assert.rejects(completeTwoFactor(db.connect, "a", env, { challenge: challenged.challenge, code: "123456" }, client), /isn't right/);
-    await assert.rejects(completeTwoFactor(db.connect, "a", env, { challenge: challenged.challenge, code: await totp(secret) }, client), /isn't right/, "the setup code can't be used again");
+    await assert.rejects(completeTwoFactor(db.connect, "a", env, { challenge: challenged.challenge, code: setupCode }, client), /isn't right/, "the setup code can't be used again");
     await assert.rejects(completeTwoFactor(db.connect, "b", env, { challenge: challenged.challenge, code: await totp(secret, Date.now() + 30_000) }, client), /expired/, "a challenge only works in its own workspace");
     const signed = await completeTwoFactor(db.connect, "a", env, { challenge: challenged.challenge, code: await totp(secret, Date.now() + 30_000) }, client);
     assert.equal((await resolveSession(db.connect, "a", signed.token)).teammateId, grace.id);
