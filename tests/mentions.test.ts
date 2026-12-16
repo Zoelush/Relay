@@ -274,7 +274,7 @@ test("mentions: directory labels, notes only, team expansion without the author,
 
     // Ada's Mentions view holds the conversation, and follows new mentions live.
     const init = await agent("views", { action: "initialize" }, "ada-a");
-    let jobId = init.body.jobId as string;
+    const jobId = init.body.jobId as string;
     while (
       jobId &&
       (

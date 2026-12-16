@@ -622,6 +622,7 @@ export function InboxViews({
     return () => clearTimeout(timer);
   }, [revision, viewId, sort, order, status]);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- keeps the virtual list's scroll state in step with the viewport reset below
     setScroll(0);
     if (viewport.current) viewport.current.scrollTop = 0;
   }, [viewId, sort, order, status, query]);

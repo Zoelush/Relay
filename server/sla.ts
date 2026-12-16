@@ -308,12 +308,15 @@ function during<T>(
 }
 
 type Derived = { metric: Metric; cycle: number; segments: Interval[] };
+/** A ticket state reference's `kind` (`stateRef`), or undefined when the value isn't one. */
+const kindOf = (ref: unknown) =>
+  ref && typeof ref === "object" ? (ref as { kind?: unknown }).kind : undefined;
 /** Reads the conversation's timeline and derives each clock's segments and the pause periods. */
 async function derive(db: Sql, w: string, c: Conversation, pause: Pause) {
   const parts = (
     await db.query<{
       kind: string;
-      data: Record<string, any>;
+      data: Record<string, unknown>;
       created_at: string;
     }>(
       `SELECT kind,data,created_at FROM conversation_parts WHERE workspace_id=$1 AND conversation_id=$2
@@ -333,11 +336,11 @@ async function derive(db: Sql, w: string, c: Conversation, pause: Pause) {
     else if (p.kind === "customer_message") messages.push([p.at, "customer"]);
     else if (p.kind === "teammate_reply") messages.push([p.at, "teammate"]);
     else if (p.data.event === "ticket_created")
-      ticket.push([p.at, String(p.data.state?.kind ?? "submitted")]);
+      ticket.push([p.at, String(kindOf(p.data.state) ?? "submitted")]);
     else if (p.data.event === "ticket_state_change")
-      ticket.push([p.at, String(p.data.to?.kind ?? "in_progress")]);
+      ticket.push([p.at, String(kindOf(p.data.to) ?? "in_progress")]);
     else if (p.data.event === "ticket_type_change")
-      ticket.push([p.at, String(p.data.state?.kind ?? "in_progress")]);
+      ticket.push([p.at, String(kindOf(p.data.state) ?? "in_progress")]);
   }
   const clocks: Derived[] = [];
   // First response, then one next-response cycle per customer message after a reply.

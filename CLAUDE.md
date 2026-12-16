@@ -249,7 +249,7 @@ complete, with the Claude evaluation baseline waiting for a key. Monitors (`serv
 `zoe_monitors_v1`) are checked hourly by the sweep (`checkMonitors`); what trips one is
 `tripped()` in `lib/zoe-monitors.ts`, shared with the pages. A notification is either a mention
 (conversation, part, author) or a `zoe_incident` (incident only). Phase 10, the agent copilot
-(`docs/COPILOT_PLAN.md`, on `feature/copilot`, `copilot_v1`), has K1 to K4 done locally (`docs/COPILOT_STEP1.md` to `STEP4.md`,
+(`docs/COPILOT_PLAN.md`, `copilot_v1`), has K1 to K4 done locally and merged (15 December 2026) (`docs/COPILOT_STEP1.md` to `STEP4.md`,
 migrations 0127 to 0130): its plan is complete. Copilot writes only to the teammate: its text reaches a customer only when the teammate inserts
 it and sends their own reply, whose data never mentions copilot (a reply it helped with is recorded in `copilot_uses`
 beside the part). The one part copilot writes is its automatic summary, an internal note from `runCopilotSummary`
