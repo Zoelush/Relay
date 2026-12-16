@@ -149,8 +149,8 @@ export function Websites() {
   }, [running, sources]);
 
   return (
-    <div className="pg-help pg-websites">
-      <div className="pg-help-bar">
+    <div className="pg-knowledge-page pg-websites">
+      <div className="pg-knowledge-bar">
         <p className="pg-muted">
           Sync a website into knowledge: its pages are read weekly and found in
           Knowledge search. Public https:// sites only.
@@ -310,7 +310,7 @@ function AddWebsite({
     setForm((f) => ({ ...f, ...patch }));
   return (
     <form
-      className="pg-help-settings pg-website-form"
+      className="pg-knowledge-form pg-website-form"
       aria-label="Add a website"
       onSubmit={(e) => {
         e.preventDefault();
@@ -453,7 +453,7 @@ function WebsiteDetail({
   const syncing = d.run?.status === "running";
   return (
     <section className="pg-website" aria-label={`Website ${d.name}`}>
-      <header className="pg-help-bar">
+      <header className="pg-knowledge-bar">
         <h3>{d.name}</h3>
         <a href={d.url} target="_blank" rel="noopener noreferrer">
           {d.url}
@@ -531,7 +531,7 @@ function WebsiteDetail({
       )}
       {edit && (
         <form
-          className="pg-help-settings pg-website-form"
+          className="pg-knowledge-form pg-website-form"
           aria-label="Website settings"
           onSubmit={(e) => {
             e.preventDefault();

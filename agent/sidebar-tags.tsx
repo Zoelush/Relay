@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSynced } from "./use-synced";
 import { api } from "./api";
 
 export type PersonTag = { id: string; name: string; archived?: boolean };
@@ -25,7 +26,7 @@ export function PersonTags({
   /** P4c: the tags that can be put on, when the page already has them. */
   choices?: PersonTag[];
 }) {
-  const [tags, setTags] = useState(initial);
+  const [tags, setTags] = useSynced(initial);
   const [options, setOptions] = useState<PersonTag[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);

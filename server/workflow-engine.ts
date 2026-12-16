@@ -454,11 +454,17 @@ async function finish(db: Sql, w: string, runId: string, status: "completed" | "
   const run = (
     await db.query<{ workflow_id: string }>(
       `UPDATE workflow_runs SET status=$3,reason=$4,error=$5,ended_at=now(),duration_ms=GREATEST(0,(extract(epoch from now()-started_at)*1000)::int),
-         wait=NULL,wait_until=NULL,version=version+1 WHERE workspace_id=$1 AND id=$2 RETURNING workflow_id`,
+         wait=NULL,wait_until=NULL,version=version+1 WHERE workspace_id=$1 AND id=$2 RETURNING workflow_id,conversation_id`,
       [w, runId, status, reason, error],
     )
-  ).rows[0];
+  ).rows[0] as { workflow_id: string; conversation_id: string | null } | undefined;
   if (run) await watchFailures(db, w, run.workflow_id, runId, status, error);
+  // Assignments › General: a run that ended without assigning a new conversation leaves it to the
+  // default assignee (the job checks for other runs and Zoe).
+  if (run?.conversation_id) {
+    const { queueDefaultAssignment } = await import("./assignment-settings");
+    await queueDefaultAssignment(db, w, run.conversation_id);
+  }
 }
 
 /** W4: three failed runs in a row open an alert (and notify managers once); a completed run closes it. */

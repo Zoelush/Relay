@@ -39,6 +39,13 @@ export const COPIED: { table: string; why?: string; uploads?: true }[] = [
   // How work is organised.
   { table: "teams" },
   { table: "teammate_teams" },
+  // Assignments › General: its default names a team or teammate, both copied above.
+  { table: "assignment_settings" },
+  // Phase 10 K1: which copilot capabilities are off, for the workspace and each teammate (copied above).
+  { table: "copilot_settings" },
+  { table: "copilot_access" },
+  // Phase 10 K3: the translation glossary.
+  { table: "copilot_glossary" },
   // A calendar points at the version it publishes, so the versions go in first.
   { table: "business_calendars" },
   { table: "calendars" },
@@ -116,7 +123,7 @@ export const NOT_COPIED: Record<string, string> = {
       "import_map", "contacts", "contact_changes", "contact_attribute_values", "companies", "company_attribute_values", "contact_companies", "contact_tags", "company_tags", "object_records", "object_record_values", "object_record_links", "contact_emails", "contact_phones", "contact_events", "contact_merges",
       "contact_subscriptions", "contact_subscription_changes", "identities", "identity_addresses",
       "identity_contact_mappings", "conversations", "conversation_parts", "conversation_part_images",
-      "conversation_part_delivery_events", "conversation_participants", "conversation_reads", "conversation_tags",
+      "conversation_part_delivery_events", "conversation_participants", "conversation_reads", "copilot_summaries", "copilot_uses", "copilot_translations", "copilot_translating", "copilot_triage", "copilot_corrections", "conversation_tags",
       "conversation_attribute_values", "conversation_cycles", "conversation_drafts", "conversation_mentions",
       "conversation_search_documents", "conversation_snapshots", "conversation_unread", "customer_reads",
       "customer_counters", "customer_unread_threads", "customer_unread_totals", "messages", "attachments",

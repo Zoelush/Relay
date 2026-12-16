@@ -13,6 +13,7 @@ import {
   type ClassifierPort,
   type Served,
 } from "./ai-model";
+import { claudeCopilotModel, estimateTokens, type CopilotModel } from "./copilot-model";
 import { ANSWER_TIMEOUT_MS, CLASSIFY_TIMEOUT_MS, type KeySource, type ProviderId } from "../lib/ai-providers";
 
 /**
@@ -42,7 +43,13 @@ export type Connection = {
   classifierModel: string | null;
   baseUrl: string | null;
 };
-type Ask = (r: { system: string; user: string; maxTokens: number; timeoutMs: number; what: string; model: string }) => Promise<{ text: string; model: string }>;
+/** One request to a provider. `json` false (copilot) asks for plain text; tokens when the provider says. */
+type Ask = (r: { system: string; user: string; maxTokens: number; timeoutMs: number; what: string; model: string; json?: boolean }) => Promise<{
+  text: string;
+  model: string;
+  tokens?: { input: number; output: number };
+}>;
+const count = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : null);
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 
 /** A failed request, by its status only (the body could quote anything). */
@@ -82,7 +89,7 @@ function chatCompletions(c: Connection, policy: ProviderPolicy): Ask {
           { role: "user", content: r.user },
         ],
         ...(c.provider === "openai" ? { max_completion_tokens: r.maxTokens } : { max_tokens: r.maxTokens }),
-        ...(c.provider === "custom" ? {} : { response_format: { type: "json_object" } }),
+        ...(c.provider === "custom" || r.json === false ? {} : { response_format: { type: "json_object" } }),
         // DeepSeek thinks by default, at high effort; a support reply needs little.
         ...(c.provider === "deepseek" ? { reasoning_effort: "low" } : {}),
       },
@@ -90,7 +97,14 @@ function chatCompletions(c: Connection, policy: ProviderPolicy): Ask {
     );
     const choice = (body.choices as { message?: { content?: unknown; refusal?: unknown }; finish_reason?: string }[] | undefined)?.[0];
     if (choice?.message?.refusal || choice?.finish_reason === "content_filter") throw new DomainError("MODEL_REFUSED", `The ${r.what} declined to answer.`, 502);
-    return { text: typeof choice?.message?.content === "string" ? choice.message.content : "", model: typeof body.model === "string" && body.model ? body.model : r.model };
+    const usage = body.usage as { prompt_tokens?: unknown; completion_tokens?: unknown } | undefined;
+    const input = count(usage?.prompt_tokens);
+    const output = count(usage?.completion_tokens);
+    return {
+      text: typeof choice?.message?.content === "string" ? choice.message.content : "",
+      model: typeof body.model === "string" && body.model ? body.model : r.model,
+      ...(input !== null && output !== null ? { tokens: { input, output } } : {}),
+    };
   };
 }
 
@@ -104,7 +118,7 @@ function gemini(c: Connection, policy: ProviderPolicy): Ask {
       {
         systemInstruction: { parts: [{ text: r.system }] },
         contents: [{ role: "user", parts: [{ text: r.user }] }],
-        generationConfig: { responseMimeType: "application/json", maxOutputTokens: r.maxTokens },
+        generationConfig: { ...(r.json === false ? {} : { responseMimeType: "application/json" }), maxOutputTokens: r.maxTokens },
       },
       r,
     );
@@ -115,7 +129,14 @@ function gemini(c: Connection, policy: ProviderPolicy): Ask {
       .filter((p) => !p.thought && typeof p.text === "string")
       .map((p) => p.text as string)
       .join("");
-    return { text, model: typeof body.modelVersion === "string" && body.modelVersion ? body.modelVersion : r.model };
+    const usage = body.usageMetadata as { promptTokenCount?: unknown; candidatesTokenCount?: unknown } | undefined;
+    const input = count(usage?.promptTokenCount);
+    const output = count(usage?.candidatesTokenCount);
+    return {
+      text,
+      model: typeof body.modelVersion === "string" && body.modelVersion ? body.modelVersion : r.model,
+      ...(input !== null && output !== null ? { tokens: { input, output } } : {}),
+    };
   };
 }
 
@@ -155,6 +176,34 @@ export function connectionModels(c: Connection, policy: ProviderPolicy = {}): { 
         served?.({ provider: c.provider, model: got.model, keySource, failover: null });
         return parsed;
       },
+    },
+  };
+}
+
+/**
+ * Phase 10 K1: a connection's copilot model. Claude streams; the others answer in one piece, so
+ * the teammate sees it all at once. Their tokens are counted from the provider's own figures, or
+ * estimated when it gives none.
+ */
+export function connectionCopilotModel(c: Connection, policy: ProviderPolicy = {}): CopilotModel {
+  const keySource: KeySource = "workspace";
+  if (c.provider === "anthropic") return claudeCopilotModel(c.key, { model: c.model, keySource, fetch: policy.fetch, timeoutMs: policy.timeoutMs });
+  const ask = c.provider === "gemini" ? gemini(c, policy) : chatCompletions(c, policy);
+  return {
+    model: c.model,
+    provider: c.provider,
+    keySource,
+    async write(prompt, onText, o = {}) {
+      const got = await ask({ system: prompt.system, user: prompt.user, maxTokens: prompt.maxTokens, timeoutMs: policy.timeoutMs ?? ANSWER_TIMEOUT_MS, what: "copilot model", model: c.model, json: false });
+      if (o.signal?.aborted) throw new DomainError("COPILOT_STOPPED", "Copilot was stopped.", 499);
+      if (got.text) onText(got.text);
+      o.served?.({ provider: c.provider, model: got.model, keySource, failover: null });
+      return {
+        text: got.text,
+        model: got.model,
+        inputTokens: got.tokens?.input ?? estimateTokens(prompt.system + prompt.user),
+        outputTokens: got.tokens?.output ?? estimateTokens(got.text),
+      };
     },
   };
 }

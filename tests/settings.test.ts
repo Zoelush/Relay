@@ -97,6 +97,8 @@ test("settings: off by default; your profile and notifications for everyone; Gen
       "brands",
       "messenger",
       "macros",
+      // Settings › Inbox › Customizations (December 2026): the inbox's shortcuts, for everyone.
+      "customizations",
       "views",
       // Phase 17 O1: finding a conversation by its reference, for workspace managers.
       "traces",
@@ -134,6 +136,7 @@ test("settings: off by default; your profile and notifications for everyone; Gen
       role: "agent",
       timezone: null,
       signature: "",
+      language: "en",
       notifications: { desktop: false, sound: false },
     });
     const saved = await agent(

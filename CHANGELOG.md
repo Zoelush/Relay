@@ -1,5 +1,175 @@
 # Changelog
 
+## Unreleased: The agent copilot: suggested replies, Ask copilot, summaries, catch-up, writing help, translation, titles and topics, and similar conversations
+
+- **Suggest reply** drafts a reply to the customer from your knowledge, written into a panel above the
+  reply as it's generated, with its sources. **Insert into reply** adds it to your draft without the
+  citations, marked "Written by copilot" until you edit it. What you send is your own reply.
+- **Ask copilot** answers your questions about the conversation from everything teammates may read,
+  internal articles included. Only you see it.
+- **When your knowledge has nothing,** copilot says so and gives only general help. A text that fails
+  its safety checks is withdrawn, with the reason.
+- **Settings › Copilot:** each capability on or off for the workspace or for one teammate, and the
+  month's tokens. Copilot comes with full seats at no charge; limited seats don't have it.
+- **A monthly budget:** set a limit on the new "Copilot tokens" meter on Usage. At the limit (or the
+  spend cap, or with an invoice unpaid) copilot pauses and says why. Copilot's tokens are never invoiced.
+- Copilot uses your own AI provider when you've connected one. What it sends is redacted when your
+  workspace redacts what goes to model providers, and recorded with its tokens.
+- **Summarize** writes a short summary of the conversation, internal notes included, for you only. Add it
+  as an internal note if the team should keep it. Asked again before anything new is said, you get the
+  same summary at once, at no cost.
+- **Catch up** appears when at least three messages or notes are new since you last looked, and says what
+  changed.
+- **When a conversation is reassigned** to someone else, or Zoe hands it over, copilot adds its summary as
+  an internal note (not for short conversations, and never twice for the same messages). Zoe's own
+  handover note is unchanged.
+- Settings › Copilot has switches for **Summaries** and **Catch-up**.
+- Relay now records which sent replies started as a copilot suggestion, and whether they were edited,
+  beside the reply and never in what the customer receives.
+- **Writing help** expands, shortens, makes friendlier or more formal, or fixes the grammar of the text you
+  select (or your whole draft), and replaces it in place when you choose.
+- **Translate this conversation** shows each of the customer's messages in your language, new ones
+  included, with a good or poor rating on each. It's off until you turn it on, per conversation.
+- **Translate to <language>** translates your reply into the customer's language as a draft you can edit.
+  The customer gets the translation; your original stays beside it for the team.
+- **Your language** is a new setting in your profile. Settings › Copilot sets the **tone** of translated
+  replies and a **glossary** of terms to keep or translate one way.
+- **Titles and topics:** when a conversation reaches your team, copilot gives it a short title and, if one
+  fits, one of Zoe's topics, both marked "by copilot" in the header. Rename it or choose another topic and
+  your choice stays; copilot never replaces a title or topic a teammate chose. Your corrections are recorded.
+- **Similar conversations** lists resolved conversations like the one you have open, with what was asked
+  and the last reply, from those you're allowed to see. Select one to open it.
+- **Settings › Teammates** shows each teammate's copilot (all on, what's off, or not on a limited seat),
+  linked to Settings › Copilot, which has switches for **Titles and topics** and **Similar conversations**.
+- A new help article, **The agent copilot**, explains all of it.
+- **Fixed:** something new in a conversation (a message, an event, copilot's title) no longer throws away a
+  company, tag or attribute you're in the middle of editing in the conversation's details.
+- Behind the `copilot_v1` flag, off by default.
+
+## Unreleased: Help articles on channels, people, reports and the API
+
+- **Eight new illustrated articles** in Relay's help center, with 18 pictures recorded from Relay itself:
+  - email: your inbound address, sending domain and suppressions;
+  - WhatsApp, SMS, Instagram, Facebook, Slack and Discord;
+  - phone calls;
+  - websites, the AI index and content health;
+  - people, companies and their data;
+  - outbound messages, events and subscriptions;
+  - reports and the live dashboard;
+  - the API, webhooks and apps.
+- **Three new collections:** "Channels", "People, outbound and reports" and "Developers". The
+  knowledge sources article joins "Knowledge and channels".
+- **Documentation is complete:** every area and Settings page now has a written article, and a new one
+  can't be added without its article.
+- **Fixed:** Knowledge's Websites, AI index and Content health pages showed as a narrow panel at the
+  right of an empty page. They fill the page again.
+- **Fixed:** Outbound's message list and some Settings tables spread their rows over the whole page.
+
+## Unreleased: Help articles on running a workspace
+
+- **Eight new illustrated articles** in Relay's help center, with 18 pictures recorded from Relay itself:
+  - signing in, two-factor and your devices;
+  - teammates, roles and permissions;
+  - your workspace and its brands;
+  - moving from Intercom;
+  - security: two-factor, single sign-on, sessions and the audit log;
+  - privacy: data requests, retention and redaction;
+  - your plan, seats, usage and invoices;
+  - using your own AI provider.
+- **A new collection,** "Your workspace and security". The AI provider article joins "Automation and AI".
+- **Documentation completeness:** 22 Settings pages that pointed at a planned article now point at a
+  written one. 8 articles are still owed, for L4c2b.
+
+## Unreleased: Ready to launch: incidents, on-call, and documentation that's checked
+
+- **An incident process,** in the runbook:
+  - S1 (an outage or a data exposure) acknowledged within 15 minutes at any hour; S2 and S3 in
+    business hours;
+  - a rota with a backup;
+  - the steps from acknowledging to a blameless review, status page updates, and what to do about a
+    data exposure.
+- **Urgent alerts ring a phone.** Set `RELAY_PAGER_EMAIL` to a paging service's email integration,
+  and an urgent operations alert pages the on-call person once. Warnings stay email only.
+- **The penetration test's scope,** `docs/PENTEST_SCOPE.md`, for an outside firm to test staging.
+- **Documentation that's checked:**
+  - every area and Settings page maps to a help article, or to one of 16 planned;
+  - every setting the Workers read is in `docs/CONFIGURATION.md`, with its secrets marked;
+  - a test fails when either falls behind.
+- **`docs/LAUNCH.md`:** the launch checklist, item by item, and what's left to do before launch.
+
+## Unreleased: The security review, and what it fixed
+
+- **A written security review,** `docs/SECURITY_REVIEW.md`: sign-in, tenancy, inputs, secrets,
+  headers and dependencies, read against OWASP ASVS level 2, each claim pointing at its code. It
+  found no critical findings, one high and two medium, all fixed. The low findings are listed with
+  their reasons for the penetration test.
+- **A password reset is only emailed.** The manager who sends it no longer sees the link, a reset is
+  refused where Relay can't send email, and only an owner resets an owner's password. Before, an admin
+  could choose the owner's password.
+- **A first single sign-on never links an owner.** Owners keep their password, so whoever sets up the
+  identity provider can't sign in as the owner through it.
+- **Rate limits every server shares.** Sign-in, sign-up and the public API also count with
+  Cloudflare's rate limiting, not only in each server's memory.
+
+## Unreleased: Security checks, and patched dependencies
+
+- **Patched dependencies.** React's server runtime, which the app's build bundles in, had a critical
+  remote code execution advisory, and seven production dependencies had advisories (`next` critical;
+  `zod`, `postal-mime`, `sharp` and `source-map-js` high). All are upgraded.
+- **Security headers on every response:** `Strict-Transport-Security`, `nosniff`, a referrer policy
+  and a permissions policy everywhere. Pages that don't say who may frame them can be framed only by
+  their own site. A page's own stricter header still wins.
+- **Checks that keep it that way:**
+  - `npm run security:audit` fails on a high or critical advisory in anything deployed, with dated
+    exceptions;
+  - `npm run security:bundles` fails on a secret in any file served to browsers;
+  - tests hold every write that a cookie signs in to refusing other sites.
+- **Details:** `docs/LAUNCH_STEP8.md`.
+
+## Unreleased: Assignments › General
+
+- **Settings › Inbox › Assignments** opens on a new **General** tab (behind `assignments_general_v1`,
+  off by default; on in the local relay). Details: `docs/SETTINGS_STEP6.md`.
+- **Default assignee:** a new conversation that nothing else takes goes to a chosen team inbox (whose
+  routing assigns it) or teammate. Workflows go first, and so does Zoe. If she hands over without a
+  team of her own, the conversation goes to the default.
+- **Self-assign by replying:** when it's on, replying to a conversation nobody is assigned makes it
+  yours, and its team inbox stays. Notes never assign.
+- **Teammate presence:** turn off showing who else is viewing or replying.
+- **Data:** migration 0126 adds `assignment_settings`, which is audited, copied to a test workspace
+  and covered by erasure. It comes with its rollback.
+
+## Unreleased: Settings › Inbox, laid out like Intercom's
+
+- **Settings › Inbox** now holds six pages, in Intercom's order: Team inboxes, Assignments,
+  Macros, Customizations, Tickets and SLAs.
+- **Team inboxes:** opening a team expands it in place.
+- **Assignments:** a new page with two tabs. One shows every team inbox's assignment method, limits
+  and away rules side by side. The other sets each teammate's own limits.
+- **Customizations:** a new page with the inbox's keyboard shortcuts, grouped into cards.
+- **Tickets:** ticket types are grouped into a card for each kind (customer, back-office and tracker).
+- **Elsewhere in Settings:** Office hours moved to Workspace; Tags, Attributes and Custom objects to
+  a new Data group; Workflows to Knowledge & AI; and Saved views to Personal.
+
+## Unreleased: Help from Relay, inside the app
+
+- **Help** in the account menu opens Relay's own messenger beside the inbox, already signed in. Ask
+  Relay's team anything and see the answers there, without leaving the app.
+- **Relay's team knows who's asking:** your name, sign-in email, workspace and role. Never anything
+  from your conversations.
+- **Support access from the same place:** if Relay's team asks to look, teammates who manage security
+  can let them, read-only, for 1, 7 or 14 days, or revoke it. It's the same grant as Settings.
+- **Details:** `docs/LAUNCH_STEP7.md`.
+
+## Unreleased: Search Settings
+
+- **A "Search settings" field** at the top of the Settings menu finds any of its pages as you type.
+  It understands the words people use as well as the pages' own names, so "password" finds Your
+  sign-in and "2fa" finds Access. Enter opens the best match, and the arrow keys and Escape work too.
+- **With the menu hidden,** the field sits at the top of the Settings overview instead, and the
+  overview's tiles narrow to the matches.
+- It only offers pages the teammate is allowed to open.
+
 ## Unreleased: A status page that stays up when Relay doesn't
 
 - **A public status page** shows whether the messenger, the inbox, live updates and Zoe are working,

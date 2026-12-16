@@ -36,8 +36,10 @@ test("every job kind that's enqueued or handled has a lane", async () => {
   assert.deepEqual(missing, [], "each needs a lane in server/job-lanes.ts");
   // The migration gave waiting jobs the same lanes.
   const migration = await readFile("db/postgres/0119_job_lanes.sql", "utf8");
+  // Kinds made after 0119 had no jobs waiting when it ran, so it never names them.
+  const after0119 = new Set(["assignment.default"]);
   for (const [kind, lane] of Object.entries(LANES))
-    if (lane !== "background") assert.match(migration, new RegExp(`lane='${lane}'[^;]*'${kind.replace(/\./g, "\\.")}'`), `${kind} is ${lane} in 0119`);
+    if (lane !== "background" && !after0119.has(kind)) assert.match(migration, new RegExp(`lane='${lane}'[^;]*'${kind.replace(/\./g, "\\.")}'`), `${kind} is ${lane} in 0119`);
   assert.equal(laneOf("ai.reply"), "interactive");
   assert.equal(laneOf("import.run"), "bulk");
   assert.equal(laneOf("something.new"), "background");

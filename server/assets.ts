@@ -7,12 +7,16 @@ export async function messengerAsset(
   connect: Connect,
   load: (request: Request) => Promise<Response>,
   storageOrigins: string[] = [],
+  /** Phase 17 L3b: Relay's own workspace, whose page the agent app frames for Help (`helpParent`). */
+  help?: { workspace: string; parent: (origin: string | null) => boolean },
 ) {
   const url = new URL(request.url);
   if (!["/messenger/theme.css", "/messenger/frame.html"].includes(url.pathname))
     return load(request);
   const w = url.searchParams.get("workspace") ?? "",
     id = url.searchParams.get("brand") ?? "";
+  // Phase 17 L4a: a missing or malformed workspace or brand is no messenger, never a thrown error.
+  if (![w, id].every((x) => /^[A-Za-z0-9_-]{1,100}$/.test(x))) return new Response("Messenger unavailable", { status: 404 });
   const b = await tenant(
     connect,
     w,
@@ -51,7 +55,9 @@ export async function messengerAsset(
     }
   });
   const parent = url.searchParams.get("parent");
-  if (!origins.includes(parent))
+  // Phase 17 L3b: Relay's own messenger, framed by the agent app at a workspace address (Help).
+  if (!origins.includes(parent ?? "") && help && w === help.workspace && help.parent(parent)) origins.push(parent!);
+  if (!origins.includes(parent ?? ""))
     return new Response("Host origin unavailable", { status: 403 });
   const response = await load(request);
   const result = new Response(response.body, response);

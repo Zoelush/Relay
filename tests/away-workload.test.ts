@@ -119,7 +119,7 @@ test("away mode, reply hand-off, paced return, next conversation and workload", 
     assert.equal(team.status, 200, JSON.stringify(team.body));
     const support = team.body.id;
     // The team's inbox is a shared view, renamed with the team.
-    let listed = (await agent("teams")).body.teams[0];
+    const listed = (await agent("teams")).body.teams[0];
     assert.equal(listed.unassignOnAway, true);
     const views = async () =>
       (

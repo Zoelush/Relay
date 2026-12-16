@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   Building2,
   Check,
+  LifeBuoy,
   ListChecks,
   LogOut,
   Monitor,
@@ -73,6 +74,7 @@ export function AccountMenu({
   onTheme,
   onProfile,
   onSetup,
+  onHelp,
 }: {
   account: Account;
   theme: ThemeChoice;
@@ -81,6 +83,8 @@ export function AccountMenu({
   onProfile?: () => void;
   /** Phase 17 L1b: opens "Get set up", for a teammate with steps they may do. */
   onSetup?: () => void;
+  /** Phase 17 L3b: opens Help (Relay's own messenger), where the deployment has Relay's workspace. */
+  onHelp?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [profile, setProfile] = useState(false);
@@ -284,6 +288,19 @@ export function AccountMenu({
               >
                 <ListChecks size={16} aria-hidden="true" />
                 <span>Get set up</span>
+              </button>
+            )}
+            {onHelp && (
+              <button
+                type="button"
+                className="pg-account-item"
+                onClick={() => {
+                  close(false);
+                  onHelp();
+                }}
+              >
+                <LifeBuoy size={16} aria-hidden="true" />
+                <span>Help</span>
               </button>
             )}
           </section>

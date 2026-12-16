@@ -189,6 +189,34 @@ which imports only `lib/status.ts` and never Relay's database. Relay tells it th
 Relay's). A snapshot carries states and verdicts only, never a figure or a workspace id. A part's state is decided
 only by `partStates` (`server/status.ts`) from the objectives; a new part goes in `PARTS` with its objectives. What
 `/ops` posts is copied to the operations tenant's audit log (`ops.status_posted`).
+Help (L3b, `docs/LAUNCH_STEP7.md`) opens Relay's own workspace's messenger (`RELAY_HELP_WORKSPACE`) only through `openHelp`
+(`server/help.ts`): the teammate is read in their workspace's transaction and Relay's identity key in Relay's, never one
+statement, and the API boots the messenger itself (`bootMessenger`, shared with the public boot, which alone checks the
+brand's websites). The token carries the teammate's name, sign-in email, workspace id and role, never conversation data
+(a test fixes its claims). Only Relay's workspace may be framed by workspace addresses (`helpParent` in `messengerAsset`);
+never widen another brand's framing for it. Support access in the panel uses Settings' route and checks.
+Security headers (L4a, `docs/LAUNCH_STEP8.md`) are added once where each public host answers: `secured()` around a
+Worker's fetch, `appHeaders()` in `next.config.ts`, and `secureResponse` in the local relay (`lib/security-headers.ts`). A
+page sets only what's stricter or its own (`frame-ancestors`, `no-referrer`); never copy the baseline into a page. A new
+public Worker wraps its fetch, and a new top-level app path joins `APP_PATHS` or `FRAMED_ON_PURPOSE` (tests fail otherwise).
+A write that a cookie signs in checks its origin before anything else, and a new place that reads a cookie joins
+`COOKIE_READERS` in `tests/write-origins.test.ts`. `npm run security:audit` fails on high or critical in what's deployed: the
+production dependencies and `SHIPPED`, the dev dependencies the build bundles. Deployed code imports only production
+dependencies (a test reads them), and an exception is dated in `scripts/audit-exceptions.json` for at most 90 days.
+`npm run security:bundles` after a build; a secret it finds is rotated first.
+The security review (L4b, `docs/LAUNCH_STEP9.md`) is `docs/SECURITY_REVIEW.md`, each claim pointing at code; a change to a
+surface it covers keeps it true. A password reset's link goes only to the teammate's email, never back to whoever asked,
+and only an owner resets an owner (owners and admins hold the same capabilities, so "within your permissions" isn't enough
+for an owner). A first single sign-on never links an owner by email (`SSO_OWNER`). A rate limit is a `take` on the
+environment's `RateLimiter`, always awaited, with a key prefixed by its bucket (`auth:`, `signup:`, `token:`,
+`workspace:`); hosted, `sharedRateLimiter` adds Cloudflare's binding for that prefix, so a new bucket gets its binding in
+`workers/relay.ts` and `scripts/worker-config.mjs` (a test compares them).
+The launch checklist is `docs/LAUNCH.md` (L4c1, `docs/LAUNCH_STEP10.md`). Every area in the strip and every page
+`settingsOverview` lists maps to a written help article in `lib/help-coverage.ts`, and what only
+operators use is in `OPERATOR_ONLY` with the doc that explains it: a new area or Settings page gets its entry and its article
+(a test fails otherwise; L4c2a and L4c2b wrote the articles L4c1 planned, `docs/LAUNCH_STEP11.md`, `STEP12.md`). Every name a Worker or host reads is in `docs/CONFIGURATION.md` with its kind, and secrets are marked: a new
+one is added there (the same test). Incidents and on-call are `docs/RUNBOOK.md` › "Incidents and on-call"; only an urgent
+operations alert's opening pages (`RELAY_PAGER_EMAIL`), never a warning or a resolving.
 
 ## Build plan
 
@@ -220,7 +248,33 @@ targeting), B2 (safety and privacy), C1 (the evaluation harness), C2a (the revie
 complete, with the Claude evaluation baseline waiting for a key. Monitors (`server/zoe-monitors.ts`,
 `zoe_monitors_v1`) are checked hourly by the sweep (`checkMonitors`); what trips one is
 `tripped()` in `lib/zoe-monitors.ts`, shared with the pages. A notification is either a mention
-(conversation, part, author) or a `zoe_incident` (incident only). Phase 10 (agent copilot) is skipped for now. Phase 12 (`docs/OMNICHANNEL_PLAN.md`):
+(conversation, part, author) or a `zoe_incident` (incident only). Phase 10, the agent copilot
+(`docs/COPILOT_PLAN.md`, `copilot_v1`), has K1 to K4 done locally and merged (15 December 2026) (`docs/COPILOT_STEP1.md` to `STEP4.md`,
+migrations 0127 to 0130): its plan is complete. Copilot writes only to the teammate: its text reaches a customer only when the teammate inserts
+it and sends their own reply, whose data never mentions copilot (a reply it helped with is recorded in `copilot_uses`
+beside the part). The one part copilot writes is its automatic summary, an internal note from `runCopilotSummary`
+(job `copilot.summary`, queued by `queueCopilotSummary` from reassignment and Zoe's handover), never twice for the same
+messages; a new trigger calls `queueCopilotSummary`. Summaries and catch-up read internal notes (never copilot's own
+or a teammate's copy, `NOTE_PREFIX`); suggestions and answers read public messages only. A summary is kept per
+conversation for the last part it read (`copilot_summaries`), so asking again costs nothing. Who may use it is decided
+only by `accessOf` (`server/copilot.ts`: flag, full seat, the workspace's and the teammate's switches, then
+`pausedFor("copilot_tokens")`), before anything streams; a new capability goes in `lib/copilot.ts`'s
+`COPILOT_CAPABILITIES` and is checked there. It reads knowledge only through `retrieveKnowledge` with purpose `inbox`; what it sends goes through the redactor and is recorded in `ai_model_calls` (kind `copilot`, with
+tokens and `first_token_ms`), which is the `copilot_tokens` meter's source. That meter is `billed: false`: never on an
+invoice or in the spend total. Its models are `CopilotModel` (`server/copilot-model.ts`; Claude streaming through the
+SDK, a workspace's own provider through `withWorkspaceModels`, the stand-in in tests); the fallback is used only
+before any text has streamed, and every finished text passes `guardText`. The response is newline-delimited JSON
+(`CopilotEvent`); the bridge gives only `copilot` its 60 seconds. Translation (K3) spends tokens only where a
+teammate switched it on for the conversation (`copilot_translating`, checked in `translateMessages`); a message's
+translation is kept once per message and language (`copilot_translations`), and a reply sent as copilot's
+translation keeps the teammate's original in `copilot_uses`, never in the part's data. Writing help's text and a
+reply to translate reach the model as a `<draft>` data block, and the glossary as data under the rules. Titles and
+topics (K4) are set only by `runCopilotTriage` (job `copilot.triage`, queued once per conversation by
+`queueCopilotTriage` when it reaches the team, or at Zoe's handover), with `title_source='copilot'` and parts by the
+system author `copilot`; it never overwrites `title_source='human'` or topics a teammate chose, and a teammate's first
+change to either is recorded by `recordCopilotCorrection` from `command`. A topic is only one of Zoe's
+(`parseTriage`). Similar conversations are found by PostgreSQL full-text search over closed conversations within
+`scopeSql`, then `RerankPort`, on redacted text; never embed or write a conversation to the vector store for it. Phase 12 (`docs/OMNICHANNEL_PLAN.md`):
 E1, the channel contract (`server/channels.ts`, `channels_v1`), E2, email in (`server/email-in.ts`, `channel_email_v1`), E3, email
 out (`server/email-out.ts`), and E4, email in the inbox, are done locally (`docs/OMNICHANNEL_STEP1.md` to `STEP4.md`): email is
 complete. E5, WhatsApp (`server/whatsapp.ts`, `channel_whatsapp_v1`), and E6, SMS (`server/sms.ts`, `channel_sms_v1`), and E7,
@@ -490,9 +544,12 @@ tests reach their local test site through `sync.policy.allowHosts`, never set wh
 Phases 01–03 are done locally but not hosted; see
 `docs/STATUS.md`. Locally, `/agent?as=grace` signs in as a second
 teammate.
-The local demo's help center carries thirteen articles about Relay (`scripts/help-articles/`,
+The local demo's help center carries thirty articles about Relay (`scripts/help-articles/`,
 `docs/HELP_ARTICLES.md`), seeded once with fixed ids, their pictures put back in memory storage
 every start. When a change alters a screen they show, re-record its scenes with `npm run help:capture -- <scene>`.
+Knowledge's own pages are laid out by `.pg-knowledge-page`, `.pg-knowledge-bar` and `.pg-knowledge-form`, and
+the Help panel is `.pg-help-panel`: never reuse a `.pg-help*` name outside the help center or that panel (L4c2b found
+Knowledge's pages drawn as the panel's drawer).
 
 ## Known state
 
@@ -538,11 +595,16 @@ every start. When a change alters a screen they show, re-record its scenes with 
 - Settings (`agent/settings.tsx`, `server/settings.ts`; `docs/SETTINGS_PLAN.md`) is one area behind
   `settings_v1`, with pages at `#settings/<page>`. A new configurable feature gets a page there (or a
   link card, if it's managed where the work happens), listed by `settingsOverview` with the
-  permission it needs. The plan (S1–S3b) is complete. A brand's messenger settings live in
+  permission it needs. The plan (S1–S3b) is complete. Its Inbox group follows Intercom's six pages (Team inboxes,
+  Assignments, Macros, Customizations, Tickets, SLAs; `docs/SETTINGS_PLAN.md`), and a page's tabs use `.pg-messenger-tabs`.
+  Assignments › General (`docs/SETTINGS_STEP6.md`, `assignments_general_v1`) is read only through `assignmentSettings`
+  (today's behaviour while the flag is off); the default assignee is applied only by `applyDefaultAssignee`, after the
+  `assignment.default` job finds no workflow running and Zoe not answering (her handover applies it when she has no team). A brand's messenger settings live in
   `brands.settings` and are edited through `server/channel-settings.ts`, which keeps keys it doesn't
   own; allowed websites must be exact origins (`websiteOrigin`). Roles change only within the acting manager's own permissions, never their own, and always
   leaving an owner (`server/people-settings.ts`). Page
-  building blocks are in `agent/settings-ui.tsx`. The menu's groups fold (closed but the shown page's,
+  building blocks are in `agent/settings-ui.tsx`. The menu's search (`agent/settings-search.ts`) matches names, descriptions,
+  groups and `KEYWORDS`; a page people would look for by another word gets an entry there. The menu's groups fold (closed but the shown page's,
   remembered in the browser); browser tests reach menu entries through `tests/browser/settings-menu.ts`
   (`settingsMenu`, which unfolds every group), so an absent entry means it isn't allowed, never folded. Tags and attributes are archived, never deleted
   (`server/workspace-data.ts`); pickers that add a tag use `activeTags` from `agent/timeline.tsx`.

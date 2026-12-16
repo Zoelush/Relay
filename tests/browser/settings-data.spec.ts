@@ -111,9 +111,11 @@ test("tags added, renamed and archived (and gone from pickers); a list attribute
 
   // Ticket types: the seeded types are listed.
   await open(page, "ticket-types");
-  await expect(page.getByRole("list", { name: "Ticket types" })).toContainText(
+  // Grouped by kind, as on Intercom's Tickets page.
+  await expect(page.getByRole("list", { name: "Customer ticket types" })).toContainText(
     "Bug report",
   );
+  await expect(page.getByRole("list", { name: "Tracker ticket types" })).toContainText("Incident");
   await page.getByRole("button", { name: "New ticket type" }).click();
   const type = page.getByRole("form", { name: "New ticket type" });
   await type.getByLabel("Type name").fill("Returns");

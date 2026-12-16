@@ -29,6 +29,12 @@ export async function afterCheck(connect: Connect, env: OpsEnvironment = {}, now
 export type OpsEnvironment = {
   /** Where alerts are emailed (`RELAY_ONCALL_EMAIL`); without it they're only on the page. */
   oncall?: string;
+  /**
+   * Phase 17 L4c (decision 46): a paging service's email integration (`RELAY_PAGER_EMAIL`), which
+   * rings the on-call phone. Only an urgent alert's opening goes there; it resolves on the page and
+   * by the on-call email, since a second email would open a second page.
+   */
+  pager?: string;
   /** Tests lower it; deployed it's `MINIMUM_VOLUME`. */
   minimumVolume?: number;
   /** How often this process writes its request counters (a minute unless a test asks). */
@@ -344,6 +350,7 @@ export async function checkOperations(connect: Connect, env: OpsEnvironment = {}
       );
       opened.push(id);
       await emailAlert(db, env, id, "opened");
+      if (f.severity === "urgent") await emailAlert(db, env, id, "opened", env.pager);
     }
     for (const a of open) {
       if (firing.some((f) => f.rule === a.rule && f.subject === a.subject)) continue;
@@ -359,9 +366,9 @@ export async function checkOperations(connect: Connect, env: OpsEnvironment = {}
   });
 }
 
-/** An alert's opening or resolving, to the on-call address, through the one alert email path. */
-async function emailAlert(db: Sql, env: OpsEnvironment, alertId: string, event: "opened" | "resolved") {
-  const address = env.oncall?.trim().toLowerCase();
+/** An alert's opening or resolving, to the on-call address (or the pager), through the one alert email path. */
+async function emailAlert(db: Sql, env: OpsEnvironment, alertId: string, event: "opened" | "resolved", to = env.oncall) {
+  const address = to?.trim().toLowerCase();
   if (!address) return;
   const id = crypto.randomUUID();
   const added = await db.query(

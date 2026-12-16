@@ -26,6 +26,7 @@ const PRICES: PriceBook = {
     outbound_chats: 1,
     outbound_banners: 0.5,
     connector_calls: 0.2,
+    copilot_tokens: 0,
   },
 };
 

@@ -1,4 +1,5 @@
 import { pausedFor } from "./limits";
+import type { CopilotModel } from "./copilot-model";
 import { claimModel, modelFailed, modelSucceeded } from "./ai-breaker";
 import { channels } from "./channels";
 
@@ -151,6 +152,11 @@ export type AiEnvironment = {
    * with its own instead (`withWorkspaceModels`).
    */
   providers?: ProviderEnvironment;
+  /**
+   * Phase 10 K1: copilot's model, Relay's AI (Claude streaming, or the stand-in locally). Without
+   * it, copilot uses the stand-in only where tests and the local relay say so; deployed, it's set.
+   */
+  copilot?: CopilotModel;
 };
 export const DEFAULT_AGENT = "default";
 /** At most this many earlier messages go to the model. */
@@ -480,6 +486,33 @@ async function teammateInvolved(db: Sql, w: string, c: Conversation) {
       )
     ).rows.length > 0
   );
+}
+
+/**
+ * Whether Zoe is answering this conversation, or will (Assignments › General's default assignee
+ * stays out of her way): the conditions `queueAiReply` queues on, for its latest customer message,
+ * or an answer already queued.
+ */
+export async function zoeTakes(db: Sql, w: string, c: Conversation) {
+  const queued = (
+    await db.query(
+      "SELECT 1 FROM jobs WHERE workspace_id=$1 AND kind='ai.reply' AND state IN ('queued','running') AND payload->>'conversationId'=$2 LIMIT 1",
+      [w, c.id],
+    )
+  ).rows.length;
+  if (queued) return true;
+  if (c.visibility === "internal" || c.filed_away_at) return false;
+  if (!(await aiEnabled(db, w))) return false;
+  const agent = await agentOf(db, w);
+  if (!agent.enabled || (await teammateInvolved(db, w, c))) return false;
+  if (c.ai_state === "escalated" || c.ai_state === "needs_input") return false;
+  const last = (
+    await db.query<{ id: string }>(
+      "SELECT id FROM conversation_parts WHERE workspace_id=$1 AND conversation_id=$2 AND kind='customer_message' ORDER BY seq DESC LIMIT 1",
+      [w, c.id],
+    )
+  ).rows[0];
+  return !!last && (await channelLetsZoe(db, w, c, last.id));
 }
 
 /**
@@ -1876,6 +1909,13 @@ async function handOver(
       { aiHandover: { trigger: h.trigger, teamId: team } },
       "internal",
     );
+    // Phase 10 K2 (decision 11): copilot adds its own written summary after Zoe's note.
+    {
+      const { queueCopilotSummary, queueCopilotTriage } = await import("./copilot");
+      await queueCopilotSummary(db, w, c.id, "handover", {});
+      // K4: the conversation reaches the team now, so copilot gives it its title and topic.
+      await queueCopilotTriage(db, w, c.id, "handover");
+    }
     const before = { assigned: c.assigned, status: c.status, team_id: c.team_id };
     if (team && c.team_id !== team) {
       await append(
@@ -1896,6 +1936,11 @@ async function handOver(
         [w, c.id, team],
       );
       c.team_id = team;
+    }
+    // Assignments › General: with no team of her own, the workspace's default assignee takes it.
+    if (!team && !c.team_id && !c.assigned) {
+      const { applyDefaultAssignee } = await import("./assignment-settings");
+      await applyDefaultAssignee(db, w, c, undefined, false);
     }
     await db.query(
       "UPDATE conversations SET ai_state=$3 WHERE workspace_id=$1 AND id=$2",

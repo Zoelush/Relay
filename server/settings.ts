@@ -1,3 +1,4 @@
+import { TEAMMATE_LANGUAGES } from "../lib/copilot";
 import { assert, DomainError, type Sql } from "./db";
 import { authorize, can, type Capability } from "./policy";
 import { featureOn } from "./plans";
@@ -86,7 +87,7 @@ export async function settingsOverview(db: Sql, w: string, principal: string) {
   if (await has("teammates.manage")) pages.push("teammates", "roles");
   const manage = await has("workspace.manage");
   // Helpdesk (S2a): teams and routing, office hours and SLAs, each with its feature.
-  if (manage && (await flag(db, w, "routing_v1"))) pages.push("teams");
+  if (manage && (await flag(db, w, "routing_v1"))) pages.push("teams", "assignments");
   if (manage && (await flag(db, w, "sla_v1")))
     pages.push("office-hours", "slas");
   // Helpdesk data (S2b): tags and conversation attributes; ticket types with tickets.
@@ -118,6 +119,8 @@ export async function settingsOverview(db: Sql, w: string, principal: string) {
     }
   }
   if (await has("macros.use")) pages.push("macros");
+  // Customizations is about how the inbox works for you (its shortcuts, for now): every teammate.
+  pages.push("customizations");
   if (await flag(db, w, "agent_inbox_views_v1")) pages.push("views");
   // Workflows (phase 11 W2) have their own area; Settings links to it for those who manage them.
   if (manage && (await flag(db, w, "workflows_v1"))) pages.push("workflows");
@@ -131,6 +134,8 @@ export async function settingsOverview(db: Sql, w: string, principal: string) {
   if (manage && (await flag(db, w, "ai_agent_v1"))) pages.push("ai-agent");
   // Phase 16 C9d: the workspace's own AI providers for Zoe.
   if (manage && (await flag(db, w, "ai_providers_v1"))) pages.push("ai-providers");
+  // Phase 10 K1: the agent copilot's switches and budget.
+  if (manage && (await flag(db, w, "copilot_v1"))) pages.push("copilot");
   // Phase 17 I1: importing from Intercom.
   if (manage && (await featureOn(db, w, "import_v1"))) pages.push("import");
   if (manageKnowledge) {
@@ -194,10 +199,11 @@ export async function readSettings(
         name: string;
         timezone: string | null;
         signature: string;
+        language: string;
         notification_prefs: unknown;
         role: string;
       }>(
-        `SELECT t.name,t.timezone,t.signature,t.notification_prefs,r.name AS role FROM teammates t
+        `SELECT t.name,t.timezone,t.signature,t.language,t.notification_prefs,r.name AS role FROM teammates t
          JOIN roles r ON r.workspace_id=t.workspace_id AND r.id=t.role_id WHERE t.workspace_id=$1 AND t.id=$2`,
         [w, t.id],
       )
@@ -207,6 +213,8 @@ export async function readSettings(
       role: row.role,
       timezone: row.timezone,
       signature: row.signature,
+      // Phase 10 K3 (decision 14): the language copilot translates to and from for them.
+      language: row.language,
       notifications: prefs(row.notification_prefs),
     };
   }
@@ -259,6 +267,10 @@ export async function saveSettings(
         : "";
     if (signature.length > 1000)
       invalid("Keep your signature to 1,000 characters.");
+    // Phase 10 K3: the teammate's language (kept as it was when a client doesn't send one).
+    const language = p.language === undefined ? null : String(p.language);
+    if (language !== null && !(TEAMMATE_LANGUAGES as readonly string[]).includes(language)) invalid("Choose a language.");
+    if (language !== null) await db.query("UPDATE teammates SET language=$3 WHERE workspace_id=$1 AND id=$2", [w, t.id, language]);
     await db.query(
       "UPDATE teammates SET name=$3,timezone=$4,signature=$5 WHERE workspace_id=$1 AND id=$2",
       [

@@ -36,7 +36,10 @@ type Teammate = {
   presence: string;
   teams: string[];
   passwordSignIn?: boolean;
+  /** Phase 10 K4: copilot's status, when copilot is on for the workspace. */
+  copilot?: { status: "all" | "some" | "limited" | "off"; off: string[] };
 };
+const COPILOT_STATUS = { all: "Copilot: all on", some: "Copilot", limited: "Copilot: not on a limited seat", off: "Copilot: off for the workspace" } as const;
 
 /** Every permission, grouped and explained in plain words (phase 16 C2: from `lib/permissions.ts`). */
 export const PERMISSIONS: [string, [string, string, string?][]][] = permissionGroups(Object.keys(PERMISSION_INFO)).map((g) => [
@@ -60,7 +63,6 @@ export function TeammatesPage({ menu, page }: { menu: MenuState; page: Page }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
-  const [resetLink, setResetLink] = useState<{ name: string; link: string; emailed: boolean } | null>(null);
   const load = useCallback(
     () =>
       api<NonNullable<typeof data>>("teammates")
@@ -116,15 +118,6 @@ export function TeammatesPage({ menu, page }: { menu: MenuState; page: Page }) {
           {notice}
         </p>
       )}
-      {resetLink && (
-        <div className="pg-invite-made" role="status">
-          <p>
-            Password reset for {resetLink.name}.{resetLink.emailed ? " We've emailed them the link; you can also send it yourself:" : " Send them this link:"}
-          </p>
-          <code aria-label="Password reset link">{resetLink.link}</code>
-          <small className="pg-muted">It works once, for a week, and isn&apos;t shown again. Their sessions end when they use it.</small>
-        </div>
-      )}
       <Card
         title="Teammates"
         description="Everyone in this workspace and their role. A role decides what a teammate can do; you can hand out only roles within your own permissions, and not change your own."
@@ -152,6 +145,15 @@ export function TeammatesPage({ menu, page }: { menu: MenuState; page: Page }) {
                     {PRESENCE[t.presence] ?? t.presence} ·{" "}
                     {t.seat === "limited" ? "Limited seat" : "Full seat"}
                     {t.teams.length > 0 && ` · ${t.teams.join(", ")}`}
+                    {t.copilot && (
+                      <>
+                        {" · "}
+                        <a href="#settings/copilot" data-copilot-status={t.copilot.status}>
+                          {COPILOT_STATUS[t.copilot.status]}
+                          {t.copilot.status === "some" && `: ${t.copilot.off.join(", ")} off`}
+                        </a>
+                      </>
+                    )}
                   </small>
                 </span>
                 <span className="pg-settings-buttons">
@@ -163,8 +165,9 @@ export function TeammatesPage({ menu, page }: { menu: MenuState; page: Page }) {
                         setError("");
                         setNotice("");
                         try {
-                          const r = await api<{ link: string; emailed: boolean }>("invitations", { action: "reset", teammateId: t.id });
-                          setResetLink({ name: t.name, link: r.link, emailed: r.emailed });
+                          // Phase 17 L4b (decision 41): the link goes only to their email, never to this page.
+                          await api("invitations", { action: "reset", teammateId: t.id });
+                          setNotice(`We've emailed ${t.name} a link to choose a new password. It works once, for a week, and their sessions end when they use it.`);
                         } catch (e) {
                           setError(message(e, "The reset couldn't be sent."));
                         }

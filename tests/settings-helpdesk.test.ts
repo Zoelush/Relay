@@ -74,7 +74,7 @@ test("helpdesk settings: pages follow permission and features; team, limit, cale
       (await agent("settings?section=overview", undefined, principal)).body
         .pages as string[];
     const helpdesk = (ps: string[]) =>
-      ps.filter((p) => ["teams", "office-hours", "slas"].includes(p));
+      ps.filter((p) => ["teams", "assignments", "office-hours", "slas"].includes(p));
     // Each page needs its feature, and workspace management.
     assert.deepEqual(helpdesk(await pages()), []);
     await sql(
@@ -83,10 +83,13 @@ test("helpdesk settings: pages follow permission and features; team, limit, cale
     );
     assert.deepEqual(helpdesk(await pages()), [
       "teams",
+      "assignments",
       "office-hours",
       "slas",
     ]);
     assert.deepEqual(helpdesk(await pages("agent-1-a")), []);
+    // Customizations (the inbox's shortcuts, for now) is every teammate's.
+    assert.ok((await pages("agent-1-a")).includes("customizations"));
 
     // A team saved twice with the same key is created once, and answers the same.
     const key = crypto.randomUUID();

@@ -19,6 +19,8 @@ export interface AgentBridgeConfig {
  */
 /** Phase 17 L1b: sign-up's steps through the auth bridge (`/auth/<action>`), each answered by `/v1/signup/<action>`. */
 export const SIGNUP_ACTIONS = ["signup-info", "signup-check", "signup-request", "signup-read", "signup-complete"];
+/** Sign-in's steps through `/auth/<action>`, besides sign-up's (every one refuses another site, L4a). */
+export const AUTH_ACTIONS = ["signin", "accept", "signout", "invitation", "two-factor", "two-factor-setup", "sso-info"];
 export function workspaceClaim(config: AgentBridgeConfig, url: URL): { address: string } | { workspace: string } | null {
   const domain = config.RELAY_APP_DOMAIN?.toLowerCase();
   if (domain && url.host.toLowerCase().endsWith("." + domain)) {
@@ -123,6 +125,11 @@ const routes = {
     "usage",
     "usage-units",
     "ai-providers",
+    "copilot-access",
+    "copilot-settings",
+    "copilot-translations",
+    "copilot-triage",
+    "copilot-similar",
     "import",
     "invoices",
     "invoice",
@@ -144,6 +151,7 @@ const routes = {
     "sla-policies",
     "portal-settings",
     "teams",
+    "assignment-settings",
     "workload",
     "knowledge",
     "knowledge-record",
@@ -186,6 +194,7 @@ const routes = {
     "portal-settings",
     "teams",
     "teammate-limits",
+    "assignment-settings",
     "presence",
     "next",
     "knowledge",
@@ -204,6 +213,10 @@ const routes = {
     "ai-settings",
     "zoe-identity",
     "zoe-playground",
+    "copilot",
+    "copilot-settings",
+    "copilot-translating",
+    "copilot-translation-rating",
     "zoe-guidance",
     "zoe-specialist",
     "zoe-review",
@@ -252,6 +265,7 @@ const routes = {
     "links",
     "link-verdict",
     "support-access",
+    "help",
     "seats",
     "usage",
     "ai-providers",
@@ -432,7 +446,11 @@ export async function bridgeAgentRequest(
       new Request(target, {
         method: request.method,
         redirect: "error",
-        signal: AbortSignal.timeout(15000),
+        // Phase 10 K1: copilot streams for up to a minute, and stops when the teammate does.
+        signal:
+          path === "copilot"
+            ? AbortSignal.any([request.signal, AbortSignal.timeout(60000)])
+            : AbortSignal.timeout(15000),
         headers: {
           authorization: "Bearer " + proof,
           "content-type": "application/json",
@@ -496,7 +514,7 @@ export async function bridgeAuthRequest(request: Request, config: AgentBridgeCon
     // Phase 17 L1b: sign-up's steps. The form's on Relay's own domain; its link opens at the new address.
     const signup = SIGNUP_ACTIONS.includes(action);
     const domain = config.RELAY_APP_DOMAIN?.toLowerCase();
-    assert(request.method === "POST" && (signup || ["signin", "accept", "signout", "invitation", "two-factor", "two-factor-setup", "sso-info"].includes(action)), "NOT_FOUND", "Endpoint unavailable.", 404);
+    assert(request.method === "POST" && (signup || AUTH_ACTIONS.includes(action)), "NOT_FOUND", "Endpoint unavailable.", 404);
     if (signup)
       assert(
         config.RELAY_SIGNUP === "on" && !!domain && (["signup-read", "signup-complete"].includes(action) ? url.host.toLowerCase().endsWith("." + domain) : url.host.toLowerCase() === domain),
@@ -553,7 +571,7 @@ export async function bridgeAuthRequest(request: Request, config: AgentBridgeCon
 /** Phase 16 C4a: the browser's single sign-on login, between `/auth/sso` and the provider's return (on `/auth` only). */
 export const SSO_COOKIE = "relay_sso";
 /** Errors the sign-in page explains in its own words (never text from the address). */
-export const SSO_ERRORS = ["SSO_OFF", "SSO_EXPIRED", "SSO_DENIED", "SSO_EMAIL", "SSO_DOMAIN", "SSO_NO_ROLE", "SSO_FAILED", "NETWORK_NOT_ALLOWED", "RATE_LIMITED", "UNAVAILABLE",
+export const SSO_ERRORS = ["SSO_OFF", "SSO_EXPIRED", "SSO_DENIED", "SSO_EMAIL", "SSO_DOMAIN", "SSO_NO_ROLE", "SSO_OWNER", "SSO_FAILED", "NETWORK_NOT_ALLOWED", "RATE_LIMITED", "UNAVAILABLE",
   // Phase 16 C7b: Relay support's sign-in.
   "SUPPORT_UNAVAILABLE", "SUPPORT_NOT_GRANTED", "SUPPORT_NOT_STAFF", "SUPPORT_EXPIRED", "SUPPORT_DENIED", "SUPPORT_FAILED"];
 /** Phase 16 C7b: a staff sign-in in progress (OIDC), bound to the browser that started it. */

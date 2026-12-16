@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
+import { TEAMMATE_LANGUAGES } from "../lib/copilot";
 import {
   Bell,
   Building2,
@@ -43,6 +44,7 @@ import {
   BarChart3,
   KeyRound,
   Route,
+  Keyboard,
   Webhook,
   AppWindow,
   LayoutGrid,
@@ -60,6 +62,7 @@ import {
   Gauge,
   BrainCircuit,
   ChevronDown,
+  Search,
   Import,
 } from "lucide-react";
 import { api } from "./api";
@@ -77,7 +80,8 @@ import {
   type Page,
 } from "./settings-ui";
 import { MacroManager, type MacroList } from "./macros";
-import { OfficeHoursPage, SlasPage, TeamsPage } from "./settings-helpdesk";
+import { AssignmentsPage, OfficeHoursPage, SlasPage, TeamsPage } from "./settings-helpdesk";
+import { CustomizationsPage } from "./settings-customizations";
 import { SuppressionsPage } from "./settings-suppressions";
 import { EmailPage } from "./settings-email";
 import { WhatsAppPage } from "./settings-whatsapp";
@@ -105,6 +109,7 @@ import { UsagePage } from "./settings-usage";
 import { InvoicesPage } from "./settings-invoices";
 import { PromoteCard, TestWorkspaceCard } from "./settings-test-workspace";
 import { AiProvidersPage } from "./settings-ai-providers";
+import { CopilotPage } from "./settings-copilot";
 import { ImportPage } from "./settings-import";
 import { WebhooksPage } from "./settings-webhooks";
 import { AppsPage, DirectoryPage } from "./settings-apps";
@@ -113,7 +118,8 @@ import { CustomObjectsPage } from "./settings-objects";
 import { RolesPage, TeammatesPage } from "./settings-people";
 import { BrandsPage, MessengerPage, PortalPage } from "./settings-channels";
 import type { Directory } from "./timeline";
-import { LoadFailed } from "./empty";
+import { LoadFailed, NoMatches } from "./empty";
+import { searchPages } from "./settings-search";
 import type { ThemeChoice } from "./theme";
 import {
   askDesktopPermission,
@@ -191,34 +197,19 @@ const PAGES: Page[] = [
     group: "Workspace",
   },
   {
-    id: "teams",
-    label: "Teams & assignment",
-    description:
-      "Teams, their members, how conversations are assigned, and limits.",
-    icon: Users,
-    group: "Helpdesk",
-  },
-  {
     id: "office-hours",
     label: "Office hours",
     description:
       "When your team works, and which teams and brands use which hours.",
     icon: Clock,
-    group: "Helpdesk",
-  },
-  {
-    id: "slas",
-    label: "SLAs",
-    description: "Response and resolution targets, and when they apply.",
-    icon: Timer,
-    group: "Helpdesk",
+    group: "Workspace",
   },
   {
     id: "tags",
     label: "Tags",
     description: "Tags for grouping conversations: add, rename and archive.",
     icon: Tag,
-    group: "Helpdesk",
+    group: "Data",
   },
   {
     id: "attributes",
@@ -226,21 +217,14 @@ const PAGES: Page[] = [
     description:
       "Details teammates fill in on conversations, such as an order number.",
     icon: SlidersHorizontal,
-    group: "Helpdesk",
+    group: "Data",
   },
   {
     id: "custom-objects",
     label: "Custom objects",
     description: "Your own kinds of record, such as orders, with their fields.",
     icon: Boxes,
-    group: "Helpdesk",
-  },
-  {
-    id: "ticket-types",
-    label: "Ticket types",
-    description: "Each type's states, the moves between them, and its fields.",
-    icon: Ticket,
-    group: "Helpdesk",
+    group: "Data",
   },
   {
     id: "brands",
@@ -521,11 +505,47 @@ const PAGES: Page[] = [
     icon: Ban,
     group: "Channels",
   },
+  // Settings › Inbox, after Intercom's (December 2026): its six pages, in Intercom's order.
+  {
+    id: "teams",
+    label: "Team inboxes",
+    description: "Create inboxes so groups of teammates can work together.",
+    icon: Users,
+    group: "Inbox",
+  },
+  {
+    id: "assignments",
+    label: "Assignments",
+    description: "Assign conversations to control workloads across team inboxes.",
+    icon: Route,
+    group: "Inbox",
+  },
   {
     id: "macros",
     label: "Macros",
-    description: "Saved replies and actions, your own or shared with the team.",
+    description: "View, edit and create your macros, your own or shared with the team.",
     icon: Zap,
+    group: "Inbox",
+  },
+  {
+    id: "customizations",
+    label: "Customizations",
+    description: "Control how the inbox works for you, such as its keyboard shortcuts.",
+    icon: Keyboard,
+    group: "Inbox",
+  },
+  {
+    id: "ticket-types",
+    label: "Tickets",
+    description: "Create and manage customer, back-office and tracker tickets.",
+    icon: Ticket,
+    group: "Inbox",
+  },
+  {
+    id: "slas",
+    label: "SLAs",
+    description: "Response and resolution targets for conversations and tickets, and when they apply.",
+    icon: Timer,
     group: "Inbox",
   },
   {
@@ -533,7 +553,7 @@ const PAGES: Page[] = [
     label: "Saved views",
     description: "Your views and team inboxes, managed from the inbox menu.",
     icon: ListFilter,
-    group: "Inbox",
+    group: "Personal",
     link: true,
   },
   {
@@ -542,7 +562,7 @@ const PAGES: Page[] = [
     label: "Workflows",
     description: "Tag, route, prioritise and hand over conversations automatically.",
     icon: Workflow,
-    group: "Inbox",
+    group: "Knowledge & AI",
     link: true,
   },
   {
@@ -580,6 +600,14 @@ const PAGES: Page[] = [
     group: "Knowledge & AI",
   },
   {
+    // Phase 10 K1: the agent copilot (docs/COPILOT_STEP1.md).
+    id: "copilot",
+    label: "Copilot",
+    description: "What copilot does for teammates (suggested replies, answers, summaries, writing help, translation, titles and topics, and similar conversations), for whom, the month's budget and how it translates.",
+    icon: Sparkles,
+    group: "Knowledge & AI",
+  },
+  {
     // Zoe has her own area now (phase 08 Z1); Settings links to it.
     id: "ai-agent",
     label: "Zoe, AI agent",
@@ -604,11 +632,11 @@ const GROUPS = [
   "Workspace",
   "Security",
   "Billing",
-  "Helpdesk",
   "Channels",
+  "Inbox",
   "Outbound",
   "Reports",
-  "Inbox",
+  "Data",
   "Knowledge & AI",
   "Developers",
 ];
@@ -618,11 +646,11 @@ const GROUPS_KEY = "relay.settings.menu-groups";
 const GROUP_HUES: Record<string, Hue> = {
   Personal: "sky",
   Workspace: "violet",
-  Helpdesk: "blue",
+  Data: "slate",
   Channels: "teal",
   Outbound: "green",
   Reports: "violet",
-  Inbox: "amber",
+  Inbox: "blue",
   "Knowledge & AI": "rose",
   Developers: "slate",
   Security: "rose",
@@ -700,6 +728,18 @@ export function Settings({
   }, [round]);
   const visible = PAGES.filter((p) => allowed?.includes(p.id));
   const current = visible.find((p) => p.id === page);
+  // The menu's search: while it has words, the groups give way to the pages that match, best first.
+  const [query, setQuery] = useState("");
+  const searching = query.trim() !== "";
+  const found = searching ? searchPages(visible, query) : [];
+  const results = useRef<HTMLUListElement>(null);
+  const searchField = useRef<HTMLInputElement>(null);
+  const focusResult = (to: number | "last") => {
+    const buttons = [...(results.current?.querySelectorAll("button") ?? [])];
+    const at = to === "last" ? buttons.length - 1 : to;
+    if (at < 0) searchField.current?.focus();
+    else buttons[Math.min(at, buttons.length - 1)]?.focus();
+  };
   // Which menu groups are open or closed by choice (kept in this browser); the rest follow the page shown.
   const [groupsOpen, setGroupsOpen] = useState<Record<string, boolean>>(() => {
     try {
@@ -719,8 +759,9 @@ export function Settings({
       return next;
     });
   const open = (p: Page) => {
-    // Opening a page (from Settings home too) opens its group in the menu.
+    // Opening a page (from Settings home too) opens its group in the menu; a search is done with.
     if (groupsOpen[p.group] === false) toggleGroup(p.group, true);
+    setQuery("");
     return p.link ? onLink(p.id as Link) : onPage(p.id);
   };
   // A link entry reached by its address (#settings/websites) opens where it's managed, as a click
@@ -737,6 +778,63 @@ export function Settings({
     <section className="pg-workspace pg-settings" aria-label="Settings">
       <div className="pg-area">
         <SideMenu state={menu} title="Settings" label="Settings menu">
+          {/* While the menu is hidden, the field is at the top of Settings home instead. */}
+          <SearchField
+            inputRef={searchField}
+            query={query}
+            onQuery={setQuery}
+            onEnter={found[0] ? () => open(found[0]) : null}
+            onDown={found.length ? () => focusResult(0) : null}
+          />
+          {searching ? (
+            <nav aria-label="Settings pages">
+              {found.length ? (
+                <ul
+                  ref={results}
+                  className="pg-menu-entries pg-settings-results"
+                  aria-label={`${found.length} matching ${found.length === 1 ? "page" : "pages"}`}
+                  onKeyDown={(e) => {
+                    const buttons = [...(results.current?.querySelectorAll("button") ?? [])];
+                    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      focusResult(at + 1);
+                    } else if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      focusResult(at - 1);
+                    } else if (e.key === "Home") {
+                      e.preventDefault();
+                      focusResult(0);
+                    } else if (e.key === "End") {
+                      e.preventDefault();
+                      focusResult("last");
+                    } else if (e.key === "Escape") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setQuery("");
+                      searchField.current?.focus();
+                    }
+                  }}
+                >
+                  {found.map((p) => (
+                    <li key={p.id} data-hue={hueFor(p)}>
+                      <button aria-current={current?.id === p.id ? "page" : undefined} onClick={() => open(p)}>
+                        <span className="pg-menu-entry-icon" aria-hidden="true">
+                          <p.icon size={16} />
+                        </span>
+                        <span className="pg-menu-entry-name">{p.label}</span>
+                        <small className="pg-settings-result-group">{p.group}</small>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <NoMatches what="settings" compact onClear={() => { setQuery(""); searchField.current?.focus(); }}>
+                  Try another word, such as “password”, “billing” or “dark mode”.
+                </NoMatches>
+              )}
+            </nav>
+          ) : (
           <nav aria-label="Settings pages">
             <ul className="pg-menu-entries pg-settings-home-entry">
               <li>
@@ -780,6 +878,7 @@ export function Settings({
               );
             })}
           </nav>
+          )}
         </SideMenu>
         <div className="pg-area-main">
           {!current ? (
@@ -788,6 +887,7 @@ export function Settings({
               pages={visible}
               ready={!!allowed}
               onOpen={open}
+              search={{ query, onQuery: setQuery, found }}
               failed={
                 error && !allowed
                   ? {
@@ -841,6 +941,10 @@ export function Settings({
             <PortalPage menu={menu} page={current} />
           ) : current.id === "teams" ? (
             <TeamsPage menu={menu} page={current} onChanged={onDirectory} />
+          ) : current.id === "assignments" ? (
+            <AssignmentsPage menu={menu} page={current} onTeams={() => onPage("teams")} />
+          ) : current.id === "customizations" ? (
+            <CustomizationsPage menu={menu} page={current} />
           ) : current.id === "office-hours" ? (
             <OfficeHoursPage menu={menu} page={current} />
           ) : current.id === "slas" ? (
@@ -891,6 +995,8 @@ export function Settings({
             <InvoicesPage menu={menu} page={current} />
           ) : current.id === "ai-providers" ? (
             <AiProvidersPage menu={menu} page={current} />
+          ) : current.id === "copilot" ? (
+            <CopilotPage menu={menu} page={current} />
           ) : current.id === "import" ? (
             <ImportPage menu={menu} page={current} />
           ) : current.id === "outbound" ? (
@@ -938,11 +1044,59 @@ export function Settings({
   );
 }
 
+/** The "Search settings" field: in the menu, or on Settings home while the menu is hidden. */
+function SearchField({
+  query,
+  onQuery,
+  onEnter,
+  onDown,
+  inputRef,
+}: {
+  query: string;
+  onQuery: (query: string) => void;
+  /** Opens the best match; null when nothing matches. */
+  onEnter: (() => void) | null;
+  /** Moves to the matches listed below the field. */
+  onDown?: (() => void) | null;
+  inputRef?: Ref<HTMLInputElement>;
+}) {
+  return (
+    <label className="pg-settings-search">
+      <Search size={15} aria-hidden="true" />
+      <input
+        ref={inputRef}
+        type="search"
+        aria-label="Search settings"
+        placeholder="Search settings"
+        autoComplete="off"
+        spellCheck={false}
+        value={query}
+        onChange={(e) => onQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && query) {
+            e.preventDefault();
+            e.stopPropagation();
+            onQuery("");
+          } else if (e.key === "Enter" && onEnter) {
+            e.preventDefault();
+            onEnter();
+          } else if (e.key === "ArrowDown" && onDown) {
+            e.preventDefault();
+            onDown();
+          }
+        }}
+      />
+    </label>
+  );
+}
+
 export type Profile = {
   name: string;
   role: string;
   timezone: string | null;
   signature: string;
+  /** Phase 10 K3: the language copilot translates to and from for you. */
+  language?: string;
   notifications: AlertPrefs;
 };
 function SettingsHome({
@@ -950,15 +1104,19 @@ function SettingsHome({
   pages,
   ready,
   onOpen,
+  search,
   failed,
 }: {
   menu: MenuState;
   pages: Page[];
   ready: boolean;
   onOpen: (p: Page) => void;
+  /** The menu's search: the tiles show only its matches, best first. */
+  search: { query: string; onQuery: (query: string) => void; found: Page[] };
   /** Which pages there are couldn't be loaded (L2b): the page you asked for can't be shown either. */
   failed: { error: string; retry: () => void } | null;
 }) {
+  const searching = search.query.trim() !== "";
   return (
     <div className="pg-settings-page">
       <header className="pg-top pg-settings-head">
@@ -969,15 +1127,27 @@ function SettingsHome({
             Everything you can set up in Relay, for yourself and your workspace.
           </p>
         </div>
+        {menu.hidden && (
+          <SearchField
+            query={search.query}
+            onQuery={search.onQuery}
+            onEnter={search.found[0] ? () => onOpen(search.found[0]) : null}
+          />
+        )}
       </header>
       <div className="pg-settings-body" aria-busy={!ready && !failed}>
         {failed && <LoadFailed what="Settings" error={failed.error} onRetry={failed.retry} />}
-        {GROUPS.map((g) => {
-          const items = pages.filter((p) => p.group === g);
+        {searching && ready && !search.found.length && (
+          <NoMatches what="settings" onClear={() => search.onQuery("")}>
+            Try another word, such as “password”, “billing” or “dark mode”.
+          </NoMatches>
+        )}
+        {(searching ? ["Results"] : GROUPS).map((g) => {
+          const items = searching ? search.found : pages.filter((p) => p.group === g);
           if (!items.length) return null;
           return (
-            <section key={g} className="pg-settings-home-group" aria-label={g}>
-              <h3>{g}</h3>
+            <section key={g} className="pg-settings-home-group" aria-label={searching ? "Matching settings" : g}>
+              <h3>{searching ? `${items.length} matching ${items.length === 1 ? "page" : "pages"}` : g}</h3>
               <div className="pg-settings-grid">
                 {items.map((p) => (
                   <button
@@ -1018,6 +1188,7 @@ function ProfilePage({
     name: String(d.name ?? ""),
     timezone: (d.timezone as string | null) ?? "",
     signature: String(d.signature ?? ""),
+    language: String(d.language ?? "en"),
   }));
   const zones = timezones(f.form?.timezone);
   return (
@@ -1090,6 +1261,17 @@ function ProfilePage({
                   {zones.map((z) => (
                     <option key={z} value={z}>
                       {z.replaceAll("_", " ")}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            <Field label="Language" hint="The language you read and write in. Copilot translates customers' messages into it, and your replies from it.">
+              {(id, hint) => (
+                <select id={id} aria-describedby={hint} value={f.form!.language} onChange={(e) => f.setForm({ ...f.form!, language: e.target.value })}>
+                  {TEAMMATE_LANGUAGES.map((l) => (
+                    <option key={l} value={l}>
+                      {languageName(l) || l}
                     </option>
                   ))}
                 </select>

@@ -21,6 +21,7 @@ import { parseEnv } from "node:util";
 import { WebSocketServer } from "ws";
 import { SignJWT, jwtVerify } from "jose";
 import { bodyLimit, bridgeAgentRequest, bridgeAuthRequest, bridgeSsoRequest, sessionCookie } from "../server/agent-bridge";
+import { secureResponse } from "../lib/security-headers";
 import { LOCAL_IDP_CLIENT, LOCAL_SUPPORT_STAFF, startLocalIdp } from "./local-idp";
 import { checkSsoDomainJob } from "../server/sso";
 import {
@@ -35,6 +36,9 @@ import {
   LOCAL_UPLOAD_LIMIT,
 } from "./local-storage";
 import { getIdentity, seedFoundation } from "../server/people";
+import { HELP_ATTRIBUTES, helpParent } from "../server/help";
+import { saveAttribute } from "../server/workspace-data";
+import { hashPassword } from "../server/passwords";
 import { tenant, digest, type Sql } from "../server/db";
 import { normalizeDoc, plainText, type RichDoc } from "../lib/rich-doc";
 import { seedHelpArticles } from "./help-articles/seed";
@@ -76,6 +80,7 @@ import { seedStandIn, startIntercomStandIn } from "./local-intercom";
 import type { IntercomPolicy } from "../server/intercom";
 import { expireApprovals } from "../server/procedures";
 import { resumeDueWorkflows, resumeWorkflow, startWorkflows } from "../server/workflow-engine";
+import { runDefaultAssignment } from "../server/assignment-settings";
 import { changeWorkflow } from "../server/workflows";
 import { checkTimedWorkflows, runTimedWorkflows } from "../server/workflow-triggers";
 import { registerChannel, releaseDeferred, runDelivery, type ChannelAdapter } from "../server/channels";
@@ -126,6 +131,7 @@ import {
   scheduleDuplicateCheck,
 } from "../server/knowledge-health";
 import { runAiReply, runProcedureResume } from "../server/ai-agent";
+import { runCopilotSummary, runCopilotTriage } from "../server/copilot";
 import {
   claudeAnswerModel,
   claudeClassifier,
@@ -136,6 +142,7 @@ import {
   type ClassifierPort,
   type RerankPort,
 } from "../server/ai-model";
+import { claudeCopilotModel, standInCopilotModel, type CopilotModel } from "../server/copilot-model";
 import { localIndex } from "./local-vectors";
 import {
   runSync,
@@ -156,6 +163,9 @@ import { command, wakeConversation } from "../server/conversations";
 import { purgeDrafts } from "../server/drafts";
 import { purgeHelpSearches, reindexKnowledge } from "../server/help-search";
 
+/** Phase 17 L3b: Relay's own workspace locally. Its team is the fixture's own owner, so a demo (or a spec) can answer Help. */
+export const HELP_WORKSPACE = "relay";
+export const HELP_STAFF = "local-owner";
 export async function startLocalRelay(
   options: {
     /** Phase 17 S3b: the live customer cap (server/realtime.ts), lowered by the tests that reach it. */
@@ -206,13 +216,15 @@ export async function startLocalRelay(
     /** Its model and vector store; by default the test embedder and a local store. */
     index?: IndexEnvironment;
     /** The AI agent's models (phase 08); stand-ins by default. */
-    ai?: { model?: AnswerModel; rerank?: RerankPort; classify?: ClassifierPort };
+    ai?: { model?: AnswerModel; rerank?: RerankPort; classify?: ClassifierPort; copilot?: CopilotModel };
     /**
      * Phase 16 C9d: how workspaces' own AI providers are reached (tests pass a stub `fetch`; by
      * default, the real providers, with the key a manager enters), and their page's flag (on).
      */
     aiProviders?: { policy?: FetchPolicy };
     aiProvidersFlag?: boolean;
+    /** Phase 10 K1: the agent copilot (on unless false). */
+    copilotFlag?: boolean;
     /**
      * Phase 17 I1: importing from Intercom (its page's flag, on). Tests pass their own stand-in;
      * otherwise the local relay starts one with made-up data (token `local-intercom-token-00000000`),
@@ -235,12 +247,18 @@ export async function startLocalRelay(
      * Phase 17 O2: operations alerts' on-call address (the stand-in email keeps what's sent), the
      * rules' minimum volume, and how often rollups and the check run (a minute unless a test asks).
      */
-    ops?: { oncall?: string; minimumVolume?: number; everyMs?: number };
+    ops?: { oncall?: string; pager?: string; minimumVolume?: number; everyMs?: number };
     /**
      * Phase 17 L3a: the status page. A port starts a local status server for this relay; a status
      * server a test started (`startLocalStatus`) is used as it is, so it outlives the relay.
      */
     status?: { port: number; staleAfterMs?: number } | { origin: string; secret: string };
+    /**
+     * Phase 17 L3b: Relay's own workspace (`relay`, with every feature and the two attributes Help
+     * writes), so Help in the agent app opens its messenger. Off unless asked, so other specs' menus
+     * stay as they were.
+     */
+    help?: boolean;
     /** Phase 17 L1b: self-serve sign-up (on locally unless `false`), and its daily cap (tests lower it). */
     signup?: false | { enabled?: boolean; dailyCap?: number };
     /** Messenger drafts (messenger settings M1), likewise on locally unless turned off. */
@@ -420,6 +438,8 @@ export async function startLocalRelay(
     // Phase 17 O2: operations alerts go to the stand-in email's on-call address.
     ops: {
       oncall: options.ops?.oncall ?? "oncall@relay-staff.test",
+      // Phase 17 L4c: a stand-in pager, so urgent alerts can be seen paging locally.
+      pager: options.ops?.pager ?? "pager@relay-staff.test",
       minimumVolume: options.ops?.minimumVolume,
       flushEveryMs: options.ops?.everyMs,
       signupCap: signupOn ? (signupCap ?? SIGNUP_LIMITS.dailyCap) : undefined,
@@ -480,6 +500,8 @@ export async function startLocalRelay(
     model: options.ai?.model ?? standInAnswerModel(),
     rerank: options.ai?.rerank ?? standInReranker(),
     classify: options.ai?.classify ?? standInClassifier(),
+    // Phase 10 K1: copilot streams from the stand-in, unless given Claude (`npm run dev:relay` with a key).
+    copilot: options.ai?.copilot ?? standInCopilotModel(),
     index: env.knowledgeIndex!,
     // Procedures (phase 09 D2) call connectors from the reply job.
     connectors: env.connectors,
@@ -502,6 +524,24 @@ export async function startLocalRelay(
     );
   // Phase 17 L1a: the demo workspace is also at its address, demo.relay.localhost.
   await assignAddress(db.connect, "demo", "demo", "local relay");
+  // Phase 17 L3b: Relay's own workspace, where Relay's team answers Help. Its two attributes are
+  // defined with the messenger allowed to write them, as a deployment's operator sets them up.
+  if (options.help) {
+    await tenant(db.connect, HELP_WORKSPACE, async (sql) => {
+      await seedFoundation(sql, HELP_WORKSPACE, HELP_STAFF, {
+        origins: [hostOrigin],
+        master: env.identityMaster,
+        identitySecret: new TextEncoder().encode(secret()),
+        allFeatures: true,
+      });
+      for (const name of Object.values(HELP_ATTRIBUTES)) {
+        const known = (await sql.query<{ id: string }>("SELECT id FROM attribute_definitions WHERE workspace_id=$1 AND owner_type='contact' AND name=$2", [HELP_WORKSPACE, name])).rows[0];
+        const { id } = known ?? (await saveAttribute(sql, HELP_WORKSPACE, HELP_STAFF, { owner: "contact", name, valueType: "string" }));
+        await saveAttribute(sql, HELP_WORKSPACE, HELP_STAFF, { id, action: "protect", messenger: true });
+      }
+    });
+    env.help = { workspace: HELP_WORKSPACE, brand: "default" };
+  }
   // Directory seed: a team and two tags per workspace, for assignment and tagging locally.
   for (const w of ["demo", "other"])
     await tenant(db.connect, w, async (sql) => {
@@ -714,6 +754,11 @@ export async function startLocalRelay(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='routing_v1'",
         [w, options.routing !== false],
       );
+      // Settings › Assignments › General: on locally. With nothing chosen it changes nothing.
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='assignments_general_v1'",
+        [w, options.routing !== false],
+      );
       await sql.query(
         "UPDATE teams SET method='balanced',conversation_limit=20 WHERE workspace_id=$1 AND id='billing' AND method='manual' AND conversation_limit IS NULL",
         [w],
@@ -845,6 +890,11 @@ export async function startLocalRelay(
       await sql.query(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='import_v1'",
         [w, options.importFlag !== false],
+      );
+      // Phase 10 K1: the agent copilot.
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='copilot_v1'",
+        [w, options.copilotFlag !== false],
       );
       // Phase 16 C9d: the workspace's own AI providers.
       await sql.query(
@@ -1126,6 +1176,9 @@ export async function startLocalRelay(
   handlers["knowledge.duplicates"] = (job) =>
     runDuplicates(db.connect, env.knowledgeIndex!, job);
   handlers["ai.reply"] = (job) => runAiReply(db.connect, env.ai!, job);
+  // Phase 10 K2: copilot's summary when a conversation is reassigned or handed over.
+  handlers["copilot.summary"] = (job) => runCopilotSummary(db.connect, env.ai!, job);
+  handlers["copilot.triage"] = (job) => runCopilotTriage(db.connect, env.ai!, job);
   handlers["connector.test"] = (job) => runConnectorTest(db.connect, env.connectors!, job);
   // Phase 16 C9d: Save and test on Settings › AI providers.
   handlers["ai.provider.test"] = (job) => runProviderTest(db.connect, env.ai!.providers!, job);
@@ -1135,6 +1188,7 @@ export async function startLocalRelay(
   // Phase 11: workflows triggered, and waiting runs resumed.
   // W3: workflows call read connectors with the same key and fetch policy as Zoe.
   handlers["workflow.start"] = (job) => startWorkflows(db.connect, job, { connectors: env.connectors });
+  handlers["assignment.default"] = (job) => runDefaultAssignment(db.connect, job);
   handlers["workflow.resume"] = (job) => resumeWorkflow(db.connect, job, { connectors: env.connectors });
   handlers["workflow.timed"] = (job) => runTimedWorkflows(db.connect, job);
   // Phase 12: replies delivered on their conversation's channel.
@@ -1648,8 +1702,11 @@ export async function startLocalRelay(
             headers: { ...given, "cf-connecting-ip": req.socket.remoteAddress ?? "" } as unknown as HeadersInit,
             ...(body.length ? { body } : {}),
           });
-          const r =
-            (await localFiles.handle(request)) ?? (await handler(request));
+          // Phase 17 L4a: secured as the hosted Workers secure every response.
+          const r = secureResponse(
+            (await localFiles.handle(request)) ?? (await handler(request)),
+            new URL(request.url).pathname,
+          );
           // Each Set-Cookie kept apart (signing in with two-factor sets one cookie and clears another).
           const cookies = r.headers.getSetCookie();
           res.writeHead(r.status, { ...Object.fromEntries(r.headers), ...(cookies.length ? { "set-cookie": cookies } : {}) });
@@ -1759,17 +1816,23 @@ export async function startLocalRelay(
       // The public API (phase 15 D1) and its reference go to the API too.
       /^\/(v1\/|rest(\/|$)|developers$|oauth\/(token|revoke)$|ops(\/|$))/.test(new URL(req.url).pathname)
         ? handleApi(req, env)
-        : messengerAsset(req, db.connect, (r) =>
-            portalAsset(r, db.connect, (x) =>
-              helpSite(
-                x,
-                db.connect,
-                apiOrigin,
-                staticResponse,
-                env.notify,
-                env.attachments,
+        : messengerAsset(
+            req,
+            db.connect,
+            (r) =>
+              portalAsset(r, db.connect, (x) =>
+                helpSite(
+                  x,
+                  db.connect,
+                  apiOrigin,
+                  staticResponse,
+                  env.notify,
+                  env.attachments,
+                ),
               ),
-            ),
+            [],
+            // Phase 17 L3b: the agent app (here, or at a workspace address) frames Relay's own messenger.
+            env.help ? { workspace: env.help.workspace, parent: (o) => helpParent(o, { appDomain, origins: [hostOrigin] }) } : undefined,
           ),
     );
     response.headers.append(
@@ -1909,7 +1972,8 @@ export async function startLocalRelay(
               "relay_local_agent=" +
               token +
               "; HttpOnly; SameSite=Strict; Path=/api/agent; Max-Age=3600",
-            "content-security-policy": `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ${apiOrigin.replace("http", "ws")}; img-src 'self' https:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'`,
+            // Phase 17 L3b: Help frames Relay's own messenger page from the API's origin.
+            "content-security-policy": `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ${apiOrigin.replace("http", "ws")}; img-src 'self' https:; frame-src 'self' ${apiOrigin}; object-src 'none'; base-uri 'none'; form-action 'self'`,
           },
         },
       );
@@ -2090,8 +2154,10 @@ if (
     idpPort: Number(process.env.RELAY_LOCAL_HOST_PORT ?? 8789) + 1,
     // Phase 17 L3a: the status page, two ports above the host (8791 by default).
     status: { port: Number(process.env.RELAY_LOCAL_HOST_PORT ?? 8789) + 2 },
+    // Phase 17 L3b: Relay's own workspace, so Help opens its messenger.
+    help: true,
     // Reranking stays offline: Workers AI isn't reachable from here.
-    ai: key ? { model: claudeAnswerModel(key), classify: claudeClassifier(key) } : undefined,
+    ai: key ? { model: claudeAnswerModel(key), classify: claudeClassifier(key), copilot: claudeCopilotModel(key) } : undefined,
   });
   console.log(
     "Local Relay demo: " +
@@ -2100,6 +2166,14 @@ if (
       (process.env.RELAY_LOCAL_DIRECTORY ?? "work/local-relay") +
       ")." +
       (app.statusOrigin ? " Status page: " + app.statusOrigin + "." : ""),
+  );
+  // Phase 17 L3b: Help signs a teammate in by their sign-in email, which the fixture's owner hasn't
+  // got. Locally only, they're given one (with a password nobody knows), so Help works in the demo.
+  await tenant(app.db.connect, "demo", (sql) =>
+    sql.query(
+      "INSERT INTO teammate_credentials(workspace_id,teammate_id,email,password_hash) SELECT 'demo','owner',$1,$2 WHERE NOT EXISTS(SELECT 1 FROM teammate_credentials WHERE workspace_id='demo' AND teammate_id='owner')",
+      ["owner@demo.relay.localhost", hashPassword(crypto.randomUUID() + crypto.randomUUID())],
+    ),
   );
   console.log(
     key

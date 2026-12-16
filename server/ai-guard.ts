@@ -96,7 +96,11 @@ export function guardReply(
   reply: ModelReply,
   ctx: { canary: string; given: string; internal: string[] },
 ): Guard | null {
-  const text = replyText(reply);
+  return guardText(replyText(reply), ctx);
+}
+
+/** Phase 10 K1: the same checks on plain text (copilot writes prose, not a structured reply). */
+export function guardText(text: string, ctx: { canary: string; given: string; internal: string[] }): Guard | null {
   if (!text) return null;
   if (ctx.canary && text.includes(ctx.canary)) return "canary";
   const plain = text.toLowerCase();

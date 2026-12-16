@@ -855,64 +855,65 @@ export function TicketTypesPage({
           {fieldsError}
         </p>
       )}
-      <Card
-        title="Ticket types"
-        description="Each type has its own states, the moves allowed between them, and fields to fill in. A ticket's type can be changed on the ticket."
-      >
-        {items && !items.length && (
+      {/* After Intercom's Tickets page: a card for each kind of ticket, its types listed inside. */}
+      {items && !items.length && (
+        <Card title="Ticket types" description="Each type has its own states, the moves allowed between them, and fields to fill in.">
           <EmptyState compact icon={Ticket} title="No ticket types yet">
             A ticket type is a kind of request your team tracks, with its own states and fields. Start one with New ticket type.
           </EmptyState>
-        )}
-        <ul className="pg-settings-list" aria-label="Ticket types">
-          {items?.map((t) => (
-            <li key={t.id}>
-              <span>
-                <strong>{t.name}</strong>
-                <small className="pg-muted">
-                  {categoryName(t.category)} ·{" "}
-                  {t.states.map((s) => s.name).join(" → ")}
-                  {t.fields.length > 0 &&
-                    ` · ${plural(t.fields.length, "field")}`}
-                  {t.category === "customer" &&
-                    (t.portal_visible
-                      ? " · in the portal"
-                      : " · not in the portal")}
-                </small>
-              </span>
-              <span className="pg-settings-buttons">
-                <button
-                  type="button"
-                  aria-label={`Edit ${t.name}`}
-                  onClick={() => setEditing(t)}
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  aria-label={`Archive ${t.name}`}
-                  onClick={() =>
-                    void run(
-                      { action: "archive", id: t.id, version: t.version },
-                      `Archived ${t.name}. Its tickets keep it; new tickets can't use it.`,
-                    )
-                  }
-                >
-                  Archive
-                </button>
-              </span>
-            </li>
-          ))}
-        </ul>
-        {!editing && (
-          <div>
-            <button type="button" onClick={() => setEditing("new")}>
-              New ticket type
-            </button>
-          </div>
-        )}
-      </Card>
+        </Card>
+      )}
+      {!!items?.length &&
+        CATEGORY.map(([category, name, about]) => {
+          const ofKind = items.filter((t) => t.category === category);
+          return (
+            <Card key={category} title={`${name} ticket types (${ofKind.length})`} description={about}>
+              {ofKind.length ? (
+                <ul className="pg-settings-list" aria-label={`${name} ticket types`}>
+                  {ofKind.map((t) => (
+                    <li key={t.id}>
+                      <span>
+                        <strong>{t.name}</strong>
+                        <small className="pg-muted">
+                          {t.states.map((s) => s.name).join(" → ")}
+                          {t.fields.length > 0 && ` · ${plural(t.fields.length, "field")}`}
+                          {t.category === "customer" && (t.portal_visible ? " · in the portal" : " · not in the portal")}
+                        </small>
+                      </span>
+                      <span className="pg-settings-buttons">
+                        <button type="button" aria-label={`Edit ${t.name}`} onClick={() => setEditing(t)}>
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-label={`Archive ${t.name}`}
+                          onClick={() =>
+                            void run(
+                              { action: "archive", id: t.id, version: t.version },
+                              `Archived ${t.name}. Its tickets keep it; new tickets can't use it.`,
+                            )
+                          }
+                        >
+                          Archive
+                        </button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="pg-muted pg-settings-small">No {name.toLowerCase()} ticket types yet.</p>
+              )}
+            </Card>
+          );
+        })}
+      {!editing && (
+        <div>
+          <button type="button" onClick={() => setEditing("new")}>
+            New ticket type
+          </button>
+        </div>
+      )}
       {editing && (
         <TicketTypeEditor
           key={editing === "new" ? "new" : editing.id + editing.version}

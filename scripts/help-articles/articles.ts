@@ -4,6 +4,9 @@
  * `[words](#key)` links to another article here.
  */
 import { bullets, callout, h2, h3, image, note, p, steps, table, tip, warn, type Block } from "./doc";
+import { WORKSPACE_ARTICLES } from "./articles-workspace";
+import { CHANNEL_ARTICLES } from "./articles-channels";
+import { COPILOT_ARTICLES } from "./articles-copilot";
 
 export type HelpArticle = {
   key: string;
@@ -11,7 +14,16 @@ export type HelpArticle = {
   collection: CollectionKey;
   body: Block[];
 };
-export type CollectionKey = "start" | "inbox" | "tickets" | "automation" | "knowledge";
+export type CollectionKey =
+  | "start"
+  | "inbox"
+  | "tickets"
+  | "automation"
+  | "knowledge"
+  | "workspace"
+  | "channels"
+  | "people"
+  | "developers";
 export type HelpCollection = {
   key: CollectionKey;
   name: string;
@@ -48,6 +60,32 @@ export const COLLECTIONS: HelpCollection[] = [
     name: "Knowledge and channels",
     description: "Articles, your help center and the messenger on your site.",
     icon: "book-open",
+  },
+  // Phase 17 L4c2a (decision 49): appended, so the earlier collections keep their ids.
+  {
+    key: "workspace",
+    name: "Your workspace and security",
+    description: "Teammates, roles, signing in, security, privacy, billing and moving from Intercom.",
+    icon: "shield",
+  },
+  // Phase 17 L4c2b (decision 49), appended after L4c2a's.
+  {
+    key: "channels",
+    name: "Channels",
+    description: "Email, WhatsApp, SMS, Instagram, Facebook, Slack, Discord and phone calls.",
+    icon: "mail",
+  },
+  {
+    key: "people",
+    name: "People, outbound and reports",
+    description: "Your customers and their data, messages you start, and how your team is doing.",
+    icon: "users",
+  },
+  {
+    key: "developers",
+    name: "Developers",
+    description: "The API, webhooks and apps built on Relay.",
+    icon: "code",
   },
 ];
 
@@ -438,7 +476,7 @@ export const ARTICLES: HelpArticle[] = [
       ),
       h2("Ticket types"),
       p(
-        "Admins design the forms in **Settings › Helpdesk › Ticket types**. Each type has a name, a category (below), its states, and the fields teammates fill in, including which are required and which the customer can see.",
+        "Admins design the forms in **Settings › Inbox › Tickets**. Each type has a name, a category (below), its states, and the fields teammates fill in, including which are required and which the customer can see.",
       ),
       image("ticket-types", "The Ticket types page in Settings with the workspace's ticket types."),
       table(
@@ -471,7 +509,7 @@ export const ARTICLES: HelpArticle[] = [
       ),
       h2("Create or edit a team"),
       steps(
-        "Open **Settings › Helpdesk › Teams & assignment**.",
+        "Open **Settings › Inbox › Team inboxes**.",
         "Select **New team**, or **Edit** beside an existing one.",
         "Name the team and tick its **Members**.",
         "Choose an **Assignment method** (below).",
@@ -496,6 +534,9 @@ export const ARTICLES: HelpArticle[] = [
       ),
       p(
         "Each teammate sees their load in **Your workload** above the conversation list, for example *3 of 5*.",
+      ),
+      p(
+        "**Settings › Inbox › Assignments** shows every team inbox's method, limits and away rules side by side, and on its **Teammate assignment** tab sets each teammate's own limits.",
       ),
       h2("Away"),
       p(
@@ -528,7 +569,7 @@ export const ARTICLES: HelpArticle[] = [
         "Office hours live in calendars, so different teams or brands can keep different hours, such as a weekday team and weekend cover.",
       ),
       steps(
-        "Open **Settings › Helpdesk › Office hours**.",
+        "Open **Settings › Workspace › Office hours**.",
         "Select **New calendar** (or **Edit** on an existing one).",
         "Name it and choose its **Timezone**.",
         "Tick each working day and set its opening and closing times. **Add hours** gives a day a second block, such as after lunch.",
@@ -543,7 +584,7 @@ export const ARTICLES: HelpArticle[] = [
       ),
       h2("Create an SLA policy"),
       steps(
-        "Open **Settings › Helpdesk › SLAs** and select **New SLA**.",
+        "Open **Settings › Inbox › SLAs** and select **New SLA**.",
         "Name the policy, such as *VIP customers*.",
         "Set the targets you want to measure. Leave a target blank to skip it; at least one is needed.",
         "Choose the **Time counted**: business hours (only time inside office hours counts) or all hours.",
@@ -878,4 +919,10 @@ export const ARTICLES: HelpArticle[] = [
       ),
     ],
   },
+  // Phase 17 L4c2a: appended, so the earlier articles keep their ids.
+  ...WORKSPACE_ARTICLES,
+  // Phase 17 L4c2b.
+  ...CHANNEL_ARTICLES,
+  // Phase 10 K4.
+  ...COPILOT_ARTICLES,
 ];

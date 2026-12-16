@@ -1,4 +1,6 @@
 import { addressedSince } from "../server/workspaces";
+import { claudeCopilotModel, failingCopilotModel } from "../server/copilot-model";
+import { memoryRateLimiter, sharedRateLimiter, type RateLimitBinding } from "../server/rate-limit";
 import { pruneSignups, SIGNUP_LIMITS, SIGNUPS, turnstile } from "../server/signup";
 import { logSpan, setSpanSink } from "../server/trace";
 import {
@@ -15,6 +17,7 @@ import { afterCheck, checkOperations, OPS_TENANT, rollupWorkspace } from "../ser
 import { runConnectorTest } from "../server/connectors";
 import { expireApprovals } from "../server/procedures";
 import { resumeDueWorkflows, resumeWorkflow, startWorkflows } from "../server/workflow-engine";
+import { runDefaultAssignment } from "../server/assignment-settings";
 import { checkTimedWorkflows, runTimedWorkflows } from "../server/workflow-triggers";
 import { releaseDeferred, runDelivery } from "../server/channels";
 import { acceptEmail, receiveEmailJob, type EmailEnvironment } from "../server/email-in";
@@ -93,6 +96,7 @@ import {
   scheduleDuplicateCheck,
 } from "../server/knowledge-health";
 import { runAiReply, runProcedureResume, type AiEnvironment } from "../server/ai-agent";
+import { runCopilotSummary, runCopilotTriage } from "../server/copilot";
 import { runProviderTest } from "../server/ai-providers";
 import { runImport } from "../server/importer";
 import { failingModels } from "../server/ai-adapters";
@@ -119,6 +123,7 @@ import { notifyUninstalled } from "../server/canvas";
 import { hyperdriveConnection } from "../server/postgres";
 import { RealtimeClient, fanOutSignal, admitCustomer, liveCustomerCap } from "../server/realtime";
 import { messengerAsset, portalAsset } from "../server/assets";
+import { helpParent } from "../server/help";
 import { helpSite } from "../server/help-site";
 import { runBrandImport } from "../server/help-brand";
 import { stripePayments } from "../server/payments";
@@ -149,8 +154,14 @@ import { runBroadcast } from "../server/ticket-links";
 import { reevaluateJob, syncSla } from "../server/sla";
 import { drainAll } from "../server/routing";
 import { CoalescedPublisher } from "../server/publication";
+import { secured } from "../lib/security-headers";
 
 /** Phase 17 L1b: sign-up's settings, or undefined while it's off (or can't be on safely). */
+/** Phase 17 L3b: Relay's own workspace and brand, when the deployment names it. */
+function helpOf(env: Env) {
+  const workspace = env.RELAY_HELP_WORKSPACE?.trim();
+  return workspace ? { workspace, brand: env.RELAY_HELP_BRAND?.trim() || "default" } : undefined;
+}
 function signupOf(env: Env) {
   if (env.RELAY_SIGNUP !== "on" || !env.RELAY_TURNSTILE_SITE_KEY || !env.RELAY_TURNSTILE_SECRET || !env.RELAY_APP_DOMAIN) return undefined;
   const cap = Number(env.RELAY_SIGNUP_DAILY_CAP);
@@ -184,11 +195,23 @@ interface Env extends Partial<StorageEnv> {
   /** Comma-separated staff emails. */
   RELAY_SUPPORT_STAFF?: string;
   BRIDGE_SECRET: string;
+  /** Phase 17 L4b (decision 43): Cloudflare's rate limiting, shared by every isolate in a location. */
+  RELAY_AUTH_LIMIT?: RateLimitBinding;
+  RELAY_SIGNUP_LIMIT?: RateLimitBinding;
+  RELAY_TOKEN_LIMIT?: RateLimitBinding;
+  RELAY_WORKSPACE_LIMIT?: RateLimitBinding;
   /** Phase 17 O2: where operations alerts are emailed (Relay's on-call address). */
   RELAY_ONCALL_EMAIL?: string;
+  /** Phase 17 L4c (decision 46): a paging service's email integration; urgent alerts ring a phone. */
+  RELAY_PAGER_EMAIL?: string;
   /** Phase 17 L3a: the status Worker's origin, and the secret both share (a secret). */
   RELAY_STATUS_ORIGIN?: string;
   RELAY_STATUS_SECRET?: string;
+  /** Phase 17 L3b: Relay's own workspace (and its brand, "default" unless set), whose messenger Help opens. */
+  RELAY_HELP_WORKSPACE?: string;
+  RELAY_HELP_BRAND?: string;
+  /** Phase 17 L3b: hosts besides workspace addresses that may frame it (comma-separated exact origins). */
+  RELAY_HELP_PARENTS?: string;
   /** Phase 17 L1b: "on" opens self-serve sign-up, and only with Turnstile's keys (no bot check, no sign-up). */
   RELAY_SIGNUP?: string;
   RELAY_TURNSTILE_SITE_KEY?: string;
@@ -263,8 +286,13 @@ const aiAgent = (env: Env): AiEnvironment | undefined => {
         model: claudeAnswerModel(env.ANTHROPIC_API_KEY),
         // Handover triggers (phase 08 A2a): Claude Haiku, with the same key.
         classify: claudeClassifier(env.ANTHROPIC_API_KEY),
+        // Phase 10 K1: copilot, streaming, with the same key.
+        copilot: claudeCopilotModel(env.ANTHROPIC_API_KEY),
       }
-    : { model: failingModels("Relay's AI isn't set up here. Connect your own AI provider on Settings › AI providers.", "relay").model };
+    : {
+        model: failingModels("Relay's AI isn't set up here. Connect your own AI provider on Settings › AI providers.", "relay").model,
+        copilot: failingCopilotModel("Relay's AI isn't set up here. Connect your own AI provider on Settings › AI providers.", "relay"),
+      };
   return {
     ...relay,
     rerank: workersAiReranker(env.AI),
@@ -304,6 +332,9 @@ async function scheduleClock(env: Env, w: string, id: string) {
     row.sla_next_due_at ? new Date(row.sla_next_due_at).toISOString() : null,
   );
 }
+/** The isolate's own buckets, kept across requests; the bindings add the shared count (L4b). */
+const memoryLimits = memoryRateLimiter();
+
 function environment(env: Env, ctx?: ExecutionContext): ApiEnvironment {
   const connect = hyperdriveConnection(env.HYPERDRIVE),
     background = (promise: Promise<unknown>) => {
@@ -337,6 +368,10 @@ function environment(env: Env, ctx?: ExecutionContext): ApiEnvironment {
     analytics,
     connect,
     attachments,
+    rateLimiter: sharedRateLimiter(
+      { auth: env.RELAY_AUTH_LIMIT, signup: env.RELAY_SIGNUP_LIMIT, token: env.RELAY_TOKEN_LIMIT, workspace: env.RELAY_WORKSPACE_LIMIT },
+      memoryLimits,
+    ),
     knowledgeIndex: knowledgeIndex(env),
     linkReputation: env.RELAY_SAFE_BROWSING_KEY ? safeBrowsing(env.RELAY_SAFE_BROWSING_KEY) : undefined,
     // Phase 16 C10a: invoices are charged through Stripe when its keys are set; prices stay the
@@ -360,9 +395,12 @@ function environment(env: Env, ctx?: ExecutionContext): ApiEnvironment {
             staff: env.RELAY_SUPPORT_STAFF.split(",").map((s) => s.trim()).filter(Boolean),
           }
         : undefined,
+    // Phase 17 L3b: Relay's own workspace, for Help in the agent app.
+    help: helpOf(env),
     // Phase 17 O2: operations alerts' on-call address; the request counters are written after the response.
     ops: {
       oncall: env.RELAY_ONCALL_EMAIL,
+      pager: env.RELAY_PAGER_EMAIL,
       signupCap: signupOf(env)?.dailyCap,
       // Phase 17 L3a: the status page, only with both its origin and a long enough secret.
       status: env.RELAY_STATUS_ORIGIN && (env.RELAY_STATUS_SECRET?.length ?? 0) >= 32 ? { origin: env.RELAY_STATUS_ORIGIN, secret: env.RELAY_STATUS_SECRET! } : undefined,
@@ -589,7 +627,8 @@ export class RelayHub extends DurableObject<Env> {
 // Phase 17 O1: each hop's span as a JSON line in the Worker's log (exported as OpenTelemetry hosted).
 setSpanSink(logSpan);
 const relayWorker = {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+  // Phase 17 L4a: every response carries the security headers it lacks (`lib/security-headers.ts`).
+  fetch: secured(async (request: Request, env: Env, ctx: ExecutionContext) => {
     const url = new URL(request.url);
     // The public API (phase 15 D1) and its reference are the API's too.
     if (url.pathname.startsWith("/v1/") || url.pathname === "/realtime" || /^\/(rest(\/|$)|developers$|oauth\/(token|revoke)$|ops(\/|$))/.test(url.pathname)) {
@@ -629,8 +668,16 @@ const relayWorker = {
       env.R2_ACCOUNT_ID
         ? [`https://${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`]
         : [],
+      // Phase 17 L3b: the agent app at a workspace address frames Relay's own messenger for Help.
+      helpOf(env)
+        ? {
+            workspace: helpOf(env)!.workspace,
+            parent: (origin) =>
+              helpParent(origin, { appDomain: env.RELAY_APP_DOMAIN, origins: (env.RELAY_HELP_PARENTS ?? "").split(",").map((s) => s.trim()).filter(Boolean) }),
+          }
+        : undefined,
     );
-  },
+  }),
   async queue(batch: MessageBatch<WorkMessage>, env: Env) {
     const runtime = environment(env);
     const handlers: Record<string, JobHandler> = {
@@ -654,6 +701,8 @@ const relayWorker = {
       "invoice.charge": (job) => runInvoiceCharge(runtime.connect, runtime.billing ?? {}, job),
       "workflow.start": (job) => startWorkflows(runtime.connect, job, { connectors: runtime.connectors }),
       "workflow.resume": (job) => resumeWorkflow(runtime.connect, job, { connectors: runtime.connectors }),
+      // Settings › Assignments › General: the default assignee, once nothing else takes a conversation.
+      "assignment.default": (job) => runDefaultAssignment(runtime.connect, job),
       // W4: schedules, unanswered customers and SLAs about to breach.
       "workflow.timed": (job) => runTimedWorkflows(runtime.connect, job),
       // Phase 12: a reply delivered on its conversation's channel (E3: email through SES).
@@ -750,6 +799,14 @@ const relayWorker = {
     if (runtime.ai)
       handlers["ai.reply"] = (job) =>
         runAiReply(runtime.connect, runtime.ai!, job);
+    // Copilot's summary when a conversation is reassigned or handed over (phase 10 K2).
+    if (runtime.ai)
+      handlers["copilot.summary"] = (job) =>
+        runCopilotSummary(runtime.connect, runtime.ai!, job);
+    // Copilot's title and topic once a conversation reaches the team (phase 10 K4).
+    if (runtime.ai)
+      handlers["copilot.triage"] = (job) =>
+        runCopilotTriage(runtime.connect, runtime.ai!, job);
     // A procedure resumed after a teammate's decision on a write (phase 09 D3).
     if (runtime.ai)
       handlers["procedure.resume"] = (job) =>

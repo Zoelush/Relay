@@ -784,7 +784,7 @@ export async function sendAlert(connect: Connect, env: EmailOutEnvironment, job:
           : `${said.detail}\n\nOpened ${at(a.opened_at)}. It resolves by itself after two normal checks in a row. See the Operations page (/ops) on Relay's own host.`,
       },
       quote: null,
-      footer: "You get this because this address is Relay's on-call address (RELAY_ONCALL_EMAIL).",
+      footer: "You get this because this address is Relay's on-call address (RELAY_ONCALL_EMAIL) or its pager (RELAY_PAGER_EMAIL).",
     });
   } else if (ready.kind === "billing") {
     // Phase 16 C10c: a charge was declined, a last try is coming, or sending has paused.

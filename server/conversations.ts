@@ -34,6 +34,7 @@ import { enqueueJob } from "./jobs";
 import { recordAudit } from "./audit";
 import { customerVisiblePart } from "./delivery-policy";
 import { confirmAiHelped, queueAiReply } from "./ai-agent";
+import { queueDefaultAssignment, selfAssignOnReply } from "./assignment-settings";
 import { inboundRules } from "./messenger-config";
 import { workspaceRedactor } from "./redaction";
 import { assertLinksAllowed, noteLinks } from "./link-policy";
@@ -142,6 +143,11 @@ export interface Command {
   email?: { cc?: unknown; bcc?: unknown };
   /** Phase 12 E5: a channel's template as the reply (WhatsApp's, the only thing outside its window). */
   template?: { id?: unknown; params?: unknown };
+  /**
+   * Phase 10 K2: a teammate's reply that started as copilot's suggestion, and whether they edited
+   * it. Kept in `copilot_uses`, never in the part's data (decision 6).
+   */
+  copilot?: { capability?: unknown; edited?: unknown; original?: unknown; language?: unknown };
 }
 export type HelpContext = {
   searched?: string;
@@ -176,6 +182,8 @@ export function agentConversation(c: Conversation, personalData: boolean) {
     sla_breached,
   } = c;
   return {
+    // Phase 10 K4: who gave the title ("generated", "human", or "copilot", which the header marks).
+    title_source: (c.title_source as string | undefined) ?? "generated",
     // Phase 17 I2a: brought from Intercom (the header says so).
     imported_from: (c.imported_from as string | null | undefined) ?? null,
     // Where the AI agent stands with it (phase 08 A2a), or null; and the specialist who has it (Z3a).
@@ -769,6 +777,13 @@ export async function command(
       // (phase 11 W3) once no customer-facing workflow takes the first message.
       if (!(await workflowHolds(db, w, c.id, first.id)))
         await queueAiReply(db, w, c, first.id);
+      // Assignments › General: the default assignee, once nothing else takes it.
+      await queueDefaultAssignment(db, w, c.id);
+      // Phase 10 K4: copilot's title and topic, once it reaches the team (the job waits for Zoe).
+      {
+        const { queueCopilotTriage } = await import("./copilot");
+        await queueCopilotTriage(db, w, c.id, "arrived");
+      }
       // For the teammate only: what the customer searched or read first (never delivered to them).
       if (help?.searched || help?.article)
         await append(
@@ -1102,6 +1117,14 @@ export async function command(
         // Zoe waits while a workflow is waiting for this answer, or may still take it (W3).
         if (!(await workflowHolds(db, w, c.id, part.id)))
           await queueAiReply(db, w, c, part.id);
+        // Assignments › General: a conversation's first customer message (one started another way,
+        // such as by a teammate, gets its first here) may go to the default assignee.
+        await queueDefaultAssignment(db, w, c.id, part.id);
+        // Phase 10 K4: copilot's title and topic, if it hasn't given them yet.
+        {
+          const { queueCopilotTriage } = await import("./copilot");
+          await queueCopilotTriage(db, w, c.id, "arrived");
+        }
       }
       // The customer is told of a workflow's message as of a reply (unread, notifications).
       if (kind === "workflow_message") await customerReply(db, w, c, part.seq);
@@ -1114,6 +1137,8 @@ export async function command(
           [w, c.id, part.created_at],
         );
         await customerReply(db, w, c, part.seq);
+        // Assignments › General: replying to a conversation nobody is assigned may make it yours.
+        if (actor.type === "teammate") await selfAssignOnReply(db, w, c, who);
         if (c.first_response_ms === null)
           metricsJobId = await enqueueJob(
             db,
@@ -1122,6 +1147,31 @@ export async function command(
             { conversationId: c.id },
             { teammateId: who.id },
           );
+        // Phase 10 K2 (decision 6): copilot helped with this reply. Kept beside the part, never in
+        // its data, which customers' channels carry.
+        if (actor.type === "teammate" && p.copilot?.capability === "suggest")
+          await db.query(
+            "INSERT INTO copilot_uses(workspace_id,part_id,conversation_id,teammate_id,capability,edited) VALUES($1,$2,$3,$4,'suggest',$5)",
+            [w, part.id, c.id, who.id, p.copilot.edited === true],
+          );
+        // K3 (decision 3): sent as copilot's translation, the teammate's original is kept beside it,
+        // internal only, with the workspace's redaction rules applied as it's stored.
+        if (
+          actor.type === "teammate" &&
+          p.copilot?.capability === "translate" &&
+          typeof p.copilot.original === "string" &&
+          p.copilot.original.trim() &&
+          p.copilot.original.length <= 5000 &&
+          typeof p.copilot.language === "string" &&
+          /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(p.copilot.language)
+        ) {
+          const r = await workspaceRedactor(db, w);
+          const original = p.copilot.original.trim();
+          await db.query(
+            "INSERT INTO copilot_uses(workspace_id,part_id,conversation_id,teammate_id,capability,edited,original,language) VALUES($1,$2,$3,$4,'translate',$5,$6,$7)",
+            [w, part.id, c.id, who.id, p.copilot.edited === true, r.on ? r.text(original) : original, p.copilot.language],
+          );
+        }
       }
       await syncUnread(
         db,
@@ -1156,12 +1206,34 @@ export async function command(
         "Use the customer session read endpoint.",
         403,
       );
+      // Phase 10 K2: where this teammate had read to, and how many messages and notes are new since
+      // (copilot's catch-up is offered from it). Null when they had never opened it.
+      const before = (
+        await db.query<{ read_seq: string }>(
+          "SELECT read_seq FROM conversation_reads WHERE workspace_id=$1 AND conversation_id=$2 AND teammate_id=$3",
+          [w, c.id, who.id],
+        )
+      ).rows[0];
+      const previousSeq = before ? Number(before.read_seq) : null;
+      const newSince =
+        previousSeq === null
+          ? 0
+          : Number(
+              (
+                await db.query<{ n: number }>(
+                  `SELECT count(*)::int AS n FROM conversation_parts WHERE workspace_id=$1 AND conversation_id=$2 AND seq>$3
+                     AND ((audience='public' AND kind IN ('customer_message','teammate_reply','ai_reply','workflow_message')) OR kind='internal_note')
+                     AND NOT (author_type='teammate' AND author_id=$4)`,
+                  [w, c.id, previousSeq, who.id],
+                )
+              ).rows[0].n,
+            );
       await db.query(
         "INSERT INTO conversation_reads(workspace_id,conversation_id,teammate_id,read_seq) VALUES($1,$2,$3,$4) ON CONFLICT(workspace_id,conversation_id,teammate_id) DO UPDATE SET read_seq=GREATEST(conversation_reads.read_seq,EXCLUDED.read_seq)",
         [w, c.id, who.id, c.next_seq],
       );
       await syncUnread(db, w, c, false, who.id);
-      return { ok: true };
+      return { ok: true, previousSeq, newSince };
     }
     assert(
       actor.type === "teammate" ||
@@ -1282,8 +1354,14 @@ export async function command(
         "UPDATE conversations SET assigned=$3,team_id=$4 WHERE workspace_id=$1 AND id=$2",
         [w, c.id, p.teammateId ?? "", p.teamId ?? null],
       );
+      const moved = c.assigned !== (p.teammateId ?? "") || c.team_id !== (p.teamId ?? null);
       c.assigned = p.teammateId ?? "";
       c.team_id = p.teamId ?? null;
+      // Phase 10 K2: copilot summarizes it for whoever takes it over (not for taking it yourself).
+      if (moved && (c.assigned || c.team_id) && !(actor.type === "teammate" && c.assigned === who.id)) {
+        const { queueCopilotSummary } = await import("./copilot");
+        await queueCopilotSummary(db, w, c.id, "reassigned", actor.type === "teammate" ? { teammateId: who.id } : {});
+      }
     } else if (
       p.action === "participant_add" ||
       p.action === "participant_remove"
@@ -1405,6 +1483,11 @@ export async function command(
         "INVALID_TITLE",
         "Enter a title of up to 200 characters.",
       );
+      // Phase 10 K4: changing a title copilot gave is recorded as a correction.
+      if (actor.type === "teammate") {
+        const { recordCopilotCorrection } = await import("./copilot");
+        await recordCopilotCorrection(db, w, c, who.id, { title: p.title });
+      }
       await append(
         db,
         w,
@@ -1467,6 +1550,11 @@ export async function command(
         "Choose up to 20 topic labels.",
       );
       const values = [...new Set(p.value)].sort();
+      // Phase 10 K4: taking off the topic copilot gave is recorded as a correction.
+      if (actor.type === "teammate") {
+        const { recordCopilotCorrection } = await import("./copilot");
+        await recordCopilotCorrection(db, w, c, who.id, { topics: values });
+      }
       await append(
         db,
         w,

@@ -235,6 +235,121 @@ The survey found that:
     posts the same way when Relay itself is down. Relay's operations tenant keeps an audit copy of
     what `/ops` posted.
 
+### L3b (asked, 10 December 2026, after surveying the messenger's sign-in and support access)
+
+The survey found that:
+- the messenger signs a customer in with an HS256 JWT made with a workspace's identity key, which
+  the deployment holds wrapped under its identity master;
+- the account menu has no Help item;
+- support access is granted only in Settings › Support access.
+
+30. **Relay's own workspace is a workspace in the same deployment,** named by `RELAY_HELP_WORKSPACE`.
+    The API signs the teammate's JWT with that workspace's own identity key, read in its own tenant in
+    a separate transaction. There's no new secret.
+31. **Help opens the messenger as a panel in the agent app,** from the account menu. There's no
+    launcher bubble over the inbox.
+32. **Every signed-in teammate sees Help.** Their role and workspace id go to Relay's team as
+    attributes, never conversation data.
+33. **Granting support access is offered in the Help panel,** under the messenger, to teammates who
+    may manage security. It shows whether Relay support can see the workspace and grants 1, 7 or 14
+    days, or revokes, with the same checks and audit as Settings.
+
+## L4 decisions (asked, 10 December 2026, after surveying headers, the dependency audit and the runbook)
+
+The survey found that:
+- `npm audit` reports 7 advisories in production dependencies: `next` critical; `zod`, `sharp`,
+  `postal-mime` and `source-map-js` high; two moderate;
+- no page sends `Strict-Transport-Security`, and other security headers are tested page by page;
+- the runbook covers degradations and alerts, but there's no incident process or on-call rota.
+
+34. **L4 is three PRs,** each merged before the next:
+    - **L4a:** the automated checks (security headers on every page, origin checks on writes, no
+      secrets in bundles, the dependency audit) and fixing the dependencies;
+    - **L4b:** the written review of each surface against the code, and its fixes;
+    - **L4c:** the penetration test scope, the incident process and on-call, documentation
+      completeness, and `docs/LAUNCH.md`.
+35. **The dependency audit fails on a high or critical advisory in production dependencies.** An
+    exception needs a dated entry with its reason. Advisories in dev dependencies are reported, not
+    failed.
+36. **On-call is one rota, 24/7 for S1 only.** An outage or data exposure is acknowledged within 15
+    minutes at any hour. Degraded service (S2) and minor issues (S3) are handled in business hours.
+37. **Documentation completeness is checked by a test.** Every area and Settings page maps to a help
+    article or is marked operator-only, and a test fails on a new page with neither. Missing articles
+    are written. The operator docs are checked for every environment variable the Workers read.
+
+## L4b decisions (asked, 14 December 2026)
+
+38. **The review is read surface by surface, in one session,** against the areas of OWASP ASVS level 2
+    that apply: sign-in, tenancy, inputs, secrets, headers and dependencies. Each claim points at the
+    code that holds it, in `docs/SECURITY_REVIEW.md`.
+39. **Critical, high and medium findings are fixed in L4b, each with a test.** Low findings and
+    hardening ideas are listed in the review with a reason, and go to L4c's penetration test scope
+    where an outside firm should look.
+40. **If the fixes don't fit one PR, the review comes first:** L4b1 is the written review with
+    critical and high findings fixed, and L4b2 the medium fixes, each merged before the next.
+
+Asked once the review was read (14 December 2026): one high and two medium findings, fixed in one PR.
+
+41. **A password reset link is only emailed, never shown, and only an owner resets an owner.** A
+    reset is refused where Relay can't send email. An invitation for someone new still shows its link,
+    since nobody's account is behind it.
+42. **A first single sign-on never links an owner by email.** Owners keep their password, which is
+    already the break-glass way in; anyone else is linked as before.
+43. **Rate limits use Cloudflare's rate limiting binding when it's bound,** for sign-in, sign-up and
+    the API, and the in-memory limiter stays the local and test fallback. The RUNBOOK says how to bind it.
+
+## L4c decisions (asked, 14 December 2026)
+
+Asked once L4b's review was written. Today there are about 60 Settings pages and 13 help articles, so
+roughly 12 to 16 articles are missing.
+
+44. **L4c is two PRs.**
+    - L4c1:
+      - the penetration test scope;
+      - the incident process and on-call;
+      - the documentation coverage test, with today's gaps listed as "to write";
+      - the operator docs test for every environment variable the Workers read;
+      - `docs/LAUNCH.md`.
+    - L4c2: the missing help articles, emptying the "to write" list.
+45. **One person is on call at launch.** The process names a backup contact and what happens when the
+    on-call person can't be reached.
+46. **S1 alerts also go to a paging service** (PagerDuty, Opsgenie or similar), through its email
+    integration, so they ring a phone. S2 and S3 stay email. The runbook names it, and the operator
+    sets it up.
+47. **New help articles have screenshots,** recorded with `help:capture` scenes like the existing
+    thirteen.
+
+Asked before L4c2 (14 December 2026), once its size was measured: the 13 existing articles took about
+880 lines of text and 730 of scene scripts, and 16 more need about 50 pictures.
+
+48. **L4c2 is two PRs.**
+    - L4c2a, running a workspace:
+      - signing in and your devices;
+      - teammates and roles;
+      - your workspace and brands;
+      - moving from Intercom;
+      - security settings;
+      - privacy and data protection;
+      - plan and billing;
+      - your own AI provider.
+    - L4c2b, channels and data:
+      - email;
+      - messaging apps;
+      - phone calls;
+      - knowledge sources;
+      - people and their data;
+      - outbound messages;
+      - reports;
+      - the API, webhooks and apps.
+49. **Four new collections in Relay's help center:**
+    - "Your workspace and security";
+    - "Channels";
+    - "People, outbound and reports";
+    - "Developers".
+    Knowledge sources join "Knowledge and channels", and your own AI provider joins "Automation and AI".
+50. **Pictures are annotated stills** of each page as it looks locally with the stand-ins, with a clip
+    where a flow matters. No outside provider is contacted.
+
 ## Progress
 
 - **L1a**: done locally (`docs/LAUNCH_STEP1.md`, migration 0124). Workspace addresses are resolved by
@@ -249,7 +364,12 @@ The survey found that:
   - **L2a**: merged (#148; `docs/LAUNCH_STEP3.md`, no migration): the shared empty state (`agent/empty.tsx`), the sweep (`tests/browser/empty-states.spec.ts`) and the app's eight areas.
   - **L2b**: merged (#150; `docs/LAUNCH_STEP4.md`, no migration, decisions 19 to 21): every Settings page's load through `Frame`, its lists' empty states, and all 58 pages in the sweep.
   - **L2c**: merged (#151; `docs/LAUNCH_STEP5.md`, no migration, decisions 22 to 24). The messenger, the portal and the help center have the three states (`messenger/empty.tsx`). Help hides until the help center is live. The help center's failures get its own 503 page, and the sweep covers customers.
-- **L3**: in progress (decisions 25 to 29, as L3a and L3b).
-  - **L3a**: done locally (`docs/LAUNCH_STEP6.md`, no migration). The status Worker (`workers/status.ts`) is pushed a snapshot each minute and keeps the incidents `/ops` and `npm run status:post` post.
-  - **L3b** (Relay supporting Relay): not started.
-- **L4**: not started.
+- **L3**: merged (decisions 25 to 33, as L3a and L3b).
+  - **L3a**: merged (#152; `docs/LAUNCH_STEP6.md`, no migration). The status Worker (`workers/status.ts`) is pushed a snapshot each minute and keeps the incidents `/ops` and `npm run status:post` post.
+  - **L3b**: merged (#155; `docs/LAUNCH_STEP7.md`, no migration, decisions 30 to 33). Help in the account menu opens Relay's own messenger (`RELAY_HELP_WORKSPACE`), signed in by the API as the teammate with their workspace id and role, and offers support access beside it.
+- **L4**: in progress (decisions 34 to 37, as L4a, L4b and L4c).
+  - **L4a**: merged (#159; `docs/LAUNCH_STEP8.md`, no migration). Security headers on every response (`lib/security-headers.ts`), writes a cookie signs in tested against other sites, `npm run security:bundles` and `npm run security:audit` (counting `SHIPPED`, the dev dependencies the build bundles). React's server runtime, with a critical advisory in the deployed app, and seven production dependencies upgraded.
+  - **L4b**: merged (#160; `docs/LAUNCH_STEP9.md`, `docs/SECURITY_REVIEW.md`, no migration; decisions 38 to 43). No critical findings; one high (a reset link shown to the manager) and two medium (SSO linking an owner by email; rate limits per isolate), fixed with tests in one PR. Low findings go to L4c's pen-test scope.
+  - **L4c1**: merged (#161; `docs/LAUNCH_STEP10.md`, `docs/LAUNCH.md`, no migration; decisions 44 to 47). The incident process and on-call in the RUNBOOK, urgent alerts paging through `RELAY_PAGER_EMAIL`, `docs/PENTEST_SCOPE.md`, `lib/help-coverage.ts` and `docs/CONFIGURATION.md` checked by `tests/launch-docs.test.ts`.
+  - **L4c2a**: merged (#162; `docs/LAUNCH_STEP11.md`, no migration; decisions 47 to 50). Eight articles on running a workspace, a new collection, 18 pictures; `TO_WRITE` is down to 8.
+  - **L4c2b**: done locally (`docs/LAUNCH_STEP12.md`, no migration; decisions 47 to 50). Eight articles on channels and data, three new collections, 18 pictures; `TO_WRITE` is empty and removed, so every area and page names a written article. Fixed on the way: Knowledge's Websites, AI index and Content health pages drew as the Help panel's drawer, and tables stretched in a page's column.

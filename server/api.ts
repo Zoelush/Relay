@@ -1,6 +1,8 @@
 import { workspaceFromProof } from "./workspaces";
+import { askCopilot, changeCopilotSettings, changeCopilotTranslating, rateCopilotTranslation, readCopilotAccess, readCopilotSettings, readCopilotTranslations, readCopilotTriage, findSimilarConversations } from "./copilot";
 import { checkAddress, completeSignup, readSignup, requestSignup, signupInfo, type HumanCheck } from "./signup";
 import { changeChecklist, finishFirstRun, readOnboarding } from "./onboarding";
+import { helpCapabilities, openHelp, type HelpEnvironment } from "./help";
 import { SignJWT, jwtVerify, decodeJwt } from "jose";
 import {
   assert,
@@ -81,6 +83,7 @@ import {
   saveTeammateLimits,
   setPresence,
 } from "./routing";
+import { assignmentSettings, readAssignmentSettings, saveAssignmentSettingsOnce } from "./assignment-settings";
 import { changeKnowledge, listKnowledge, readKnowledge } from "./knowledge";
 import {
   readSettings,
@@ -405,6 +408,8 @@ export interface ApiEnvironment {
   importer?: ImportEnvironment;
   /** Single sign-on (phase 16 C4a): the fetch policy for identity providers (tests allow their loopback provider). */
   sso?: { policy?: FetchPolicy };
+  /** Phase 17 L3b: Relay's own workspace and brand, whose messenger Help opens; without it, there's no Help. */
+  help?: HelpEnvironment;
   /** Phase 17 O2: the on-call address alerts are emailed to, and (tests) the rules' minimum volume. */
   ops?: OpsEnvironment;
   /** Phase 17 O2: the Worker's `ctx.waitUntil`, so writing the request counters never delays a response. */
@@ -506,7 +511,7 @@ async function handleAuth(req: Request, env: ApiEnvironment): Promise<Response> 
     if (action === "sso-info") return reply(await ssoInfo(env.connect, w));
     // Phase 16 C4b: Relay's SAML metadata, for the identity provider's administrator: public, not an attempt.
     if (action === "saml-metadata") return reply(await ssoMetadata(env.connect, w, client));
-    const taken = (env.rateLimiter ?? authLimiter).take("auth:" + (client.ip ?? "unknown"), { capacity: 20, perSecond: 1 / 3 });
+    const taken = await (env.rateLimiter ?? authLimiter).take("auth:" + (client.ip ?? "unknown"), { capacity: 20, perSecond: 1 / 3 });
     assert(taken.ok, "RATE_LIMITED", "Too many attempts from here. Wait a minute and try again.", 429);
     const keys = { key: env.connectors?.key ?? env.webhooks?.key };
     if (action !== "signout" && !(await signInAllowed(env.connect, w, client))) throw notAllowed(client.ip);
@@ -555,7 +560,7 @@ async function handleSignup(req: Request, env: ApiEnvironment): Promise<Response
     const address = typeof c.address === "string" ? c.address : null;
     const signup = { ...env.signup!, identityMaster: env.identityMaster, key: env.connectors?.key ?? env.webhooks?.key, dispatchJobs: env.dispatchJobs };
     if (action === "signup-info") return reply(signupInfo(signup));
-    const taken = (env.rateLimiter ?? authLimiter).take("signup:" + (client.ip ?? "unknown"), { capacity: 30, perSecond: 1 / 2 });
+    const taken = await (env.rateLimiter ?? authLimiter).take("signup:" + (client.ip ?? "unknown"), { capacity: 30, perSecond: 1 / 2 });
     assert(taken.ok, "RATE_LIMITED", "Too many attempts from here. Wait a minute and try again.", 429);
     if (action === "signup-check") return reply(await checkAddress(env.connect, signup, body));
     if (action === "signup-request") {
@@ -653,6 +658,254 @@ function allowedOrigin(b: Brand, origin: string | null) {
     "This website is not enabled for this brand.",
     403,
   );
+}
+/**
+ * Boots a messenger session: the public boot route (after the brand's website check) and, phase 17
+ * L3b, Help in the agent app (`server/help.ts`), where the API itself vouches for the teammate.
+ * `admit` runs with the brand before anything is written, and refuses by throwing.
+ */
+export async function bootMessenger(
+  env: ApiEnvironment,
+  apiOrigin: string,
+  p: Awaited<ReturnType<typeof readBody>>,
+  idempotencyKey: string,
+  admit: (b: Brand) => void,
+) {
+  assert(
+    typeof p.workspaceId === "string" && typeof p.brandId === "string",
+    "BOOT_INVALID",
+    "Workspace and brand are required.",
+  );
+  const result = await recordingIdentityFailures(
+    env.connect,
+    p.workspaceId,
+    p.brandId,
+    () =>
+      tenant(env.connect, p.workspaceId, async (db) => {
+        const b = await brand(db, p.workspaceId, p.brandId);
+        admit(b);
+        assert(
+          (
+            await db.query(
+              "SELECT name FROM workspace_features WHERE workspace_id=$1 AND name=$2 AND enabled=true",
+              [p.workspaceId, "messenger_v2"],
+            )
+          ).rows.length,
+          "FEATURE_DISABLED",
+          "Messenger is not enabled for this workspace.",
+          404,
+        );
+        assert(
+          typeof p.deviceToken === "string" &&
+            p.deviceToken.length >= 32 &&
+            p.deviceToken.length <= 200,
+          "DEVICE_TOKEN_REQUIRED",
+          "A device token is required.",
+        );
+        const keys: Record<string, Uint8Array> = {};
+        for (const key of (
+          await db.query<{ kid: string; wrapped_key: string }>(
+            "SELECT kid,wrapped_key FROM identity_keys WHERE workspace_id=$1",
+            [p.workspaceId],
+          )
+        ).rows)
+          keys[key.kid] = await unwrapIdentityKey(
+            key.wrapped_key,
+            env.identityMaster,
+            p.workspaceId,
+            key.kid,
+          );
+        const verified = p.user
+          ? await verifyIdentity(p.user as IdentityProof, {
+              workspaceId: p.workspaceId,
+              enforced: b.identity_enforced,
+              legacyHmacEnabled: b.legacy_hmac_enabled,
+              keys,
+            })
+          : false;
+        return once(
+          db,
+          p.workspaceId,
+          "boot:" + (await digest(p.deviceToken)),
+          idempotencyKey,
+          p,
+          async () => {
+            const visitor = await getIdentity(
+              db,
+              p.workspaceId,
+              "anonymous",
+              p.deviceToken,
+              p.user && !verified
+                ? { name: p.user.name, email: p.user.email }
+                : {},
+            );
+            let identity = visitor;
+            if (verified) {
+              identity = await getIdentity(
+                db,
+                p.workspaceId,
+                "user",
+                p.user.userId,
+                { name: p.user.name, email: p.user.email },
+              );
+              // A device already signed in as another user (who didn't log out) stays theirs:
+              // this user boots with their own identity, and nothing of the other's merges into
+              // it or shows to them. Only an anonymous visitor or a lead merges into a user.
+              const deviceOwner = (
+                await db.query<{ role: string }>(
+                  "SELECT role FROM contacts WHERE workspace_id=$1 AND id=$2",
+                  [p.workspaceId, visitor.contactId],
+                )
+              ).rows[0];
+              if (
+                deviceOwner?.role !== "user" ||
+                visitor.contactId === identity.contactId
+              )
+                await mergeVisitorIdentity(
+                  db,
+                  p.workspaceId,
+                  visitor.identityId,
+                  identity.contactId,
+                );
+              // P1b: their companies, only from the signed token (never a legacy HMAC proof or
+              // an unsigned field), and only while the workspace allows it.
+              if (p.user.jwt) {
+                const claims = decodeJwt(p.user.jwt);
+                await applyCompanyClaim(db, p.workspaceId, identity.contactId, claims.companies);
+                // P4b1: and their attributes, each only where the messenger may write it.
+                await applyMessengerAttributes(db, p.workspaceId, identity.contactId, claims.attributes);
+              }
+            }
+            const sessionId = crypto.randomUUID(),
+              proofExpiry = verified
+                ? p.user.jwt
+                  ? Number(decodeJwt(p.user.jwt).exp)
+                  : Number(p.user.hmac.expiresAt)
+                : Infinity;
+            const expires = Math.min(
+              Math.floor(Date.now() / 1000) + (verified ? 900 : 86400),
+              proofExpiry,
+            );
+            let locale =
+              typeof p.locale === "string" && p.locale.length < 50
+                ? p.locale
+                : (b.settings.locale ?? "en");
+            try {
+              locale = Intl.getCanonicalLocales(locale)[0];
+            } catch {
+              locale = "en";
+            }
+            // Messenger M3: only the interface languages the brand offers; others get its own.
+            const general = await generalOf(db, p.workspaceId, b.settings);
+            if (general) {
+              const own = String(b.settings.locale ?? "en");
+              const offered = [own, ...general.languages];
+              locale =
+                offered.find((l) => l === locale) ??
+                offered.find((l) => l === locale.split("-")[0]) ??
+                offered.find(
+                  (l) => l.split("-")[0] === locale.split("-")[0],
+                ) ??
+                own;
+            }
+            const timezone = originTimezone(p.timezone);
+            await db.query(
+              "INSERT INTO messenger_sessions(workspace_id,id,brand_id,identity_id,secret_hash,expires_at,page_url,locale,origin_timezone) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+              [
+                p.workspaceId,
+                sessionId,
+                b.id,
+                identity.identityId,
+                await digest(sessionId),
+                new Date(expires * 1000).toISOString(),
+                pageUrl(p.pageUrl),
+                locale,
+                timezone ?? null,
+              ],
+            );
+            return {
+              session: {
+                workspace: p.workspaceId,
+                brandId: b.id,
+                identityId: identity.identityId,
+                sessionId,
+                verified,
+                originTimezone: timezone,
+                locale,
+              },
+              expires,
+              brand: await bootBrand(db, p.workspaceId, b, apiOrigin),
+              // A verified customer's first name, for the welcome greeting (messenger M1).
+              ...(verified &&
+              typeof p.user?.name === "string" &&
+              p.user.name.trim()
+                ? {
+                    profile: {
+                      firstName: p.user.name
+                        .trim()
+                        .split(/\s+/)[0]
+                        .slice(0, 40),
+                    },
+                  }
+                : {}),
+              locale,
+              // One source for office hours: the calendar that applies (phase 06, step C).
+              // Messenger M3: on Home, or only once a team has the conversation.
+              availability:
+                general?.replyTimes === "after_team"
+                  ? null
+                  : await availabilityFor(
+                      db,
+                      p.workspaceId,
+                      { brandId: b.id },
+                      locale,
+                    ),
+              replyTime:
+                general?.replyTimes === "after_team"
+                  ? null
+                  : await expectedReply(db, p.workspaceId, b.id),
+              capabilities: {
+                // The brand's help center in the messenger's Help space (phase 07, B2).
+                help: await helpAvailable(db, p.workspaceId, b.id),
+                // The portal is for verified customers; the messenger links to it for them.
+                tickets:
+                  verified &&
+                  (
+                    await db.query(
+                      "SELECT 1 FROM workspace_features WHERE workspace_id=$1 AND name='portal_v1' AND enabled",
+                      [p.workspaceId],
+                    )
+                  ).rows.length > 0,
+                queue: true,
+                attachments: !!env.attachments,
+                realtime: !!env.realtimeUrl,
+              },
+            };
+          },
+        );
+      }),
+  );
+  const token = await sign(
+    result.session,
+    env,
+    result.expires,
+    "messenger",
+  );
+  return {
+    ...result,
+    token,
+    realtime: env.realtimeUrl
+      ? {
+          url: env.realtimeUrl,
+          ticket: await sign(
+            { sessionToken: token },
+            env,
+            Math.floor(Date.now() / 1000) + 60,
+            "realtime",
+          ),
+        }
+      : null,
+  };
 }
 async function sessionClaims(
   req: Request,
@@ -1366,242 +1619,12 @@ async function routeApi(
     }
     if (url.pathname === "/v1/messenger/boot" && req.method === "POST") {
       const p = await readBody(req);
-      assert(
-        typeof p.workspaceId === "string" && typeof p.brandId === "string",
-        "BOOT_INVALID",
-        "Workspace and brand are required.",
+      return json(
+        await bootMessenger(env, url.origin, p, req.headers.get("idempotency-key") ?? "", (b) => {
+          allowedOrigin(b, origin);
+          corsOrigin = origin!;
+        }),
       );
-      const result = await recordingIdentityFailures(
-        env.connect,
-        p.workspaceId,
-        p.brandId,
-        () =>
-          tenant(env.connect, p.workspaceId, async (db) => {
-            const b = await brand(db, p.workspaceId, p.brandId);
-            allowedOrigin(b, origin);
-            corsOrigin = origin!;
-            assert(
-              (
-                await db.query(
-                  "SELECT name FROM workspace_features WHERE workspace_id=$1 AND name=$2 AND enabled=true",
-                  [p.workspaceId, "messenger_v2"],
-                )
-              ).rows.length,
-              "FEATURE_DISABLED",
-              "Messenger is not enabled for this workspace.",
-              404,
-            );
-            assert(
-              typeof p.deviceToken === "string" &&
-                p.deviceToken.length >= 32 &&
-                p.deviceToken.length <= 200,
-              "DEVICE_TOKEN_REQUIRED",
-              "A device token is required.",
-            );
-            const keys: Record<string, Uint8Array> = {};
-            for (const key of (
-              await db.query<{ kid: string; wrapped_key: string }>(
-                "SELECT kid,wrapped_key FROM identity_keys WHERE workspace_id=$1",
-                [p.workspaceId],
-              )
-            ).rows)
-              keys[key.kid] = await unwrapIdentityKey(
-                key.wrapped_key,
-                env.identityMaster,
-                p.workspaceId,
-                key.kid,
-              );
-            const verified = p.user
-              ? await verifyIdentity(p.user as IdentityProof, {
-                  workspaceId: p.workspaceId,
-                  enforced: b.identity_enforced,
-                  legacyHmacEnabled: b.legacy_hmac_enabled,
-                  keys,
-                })
-              : false;
-            return once(
-              db,
-              p.workspaceId,
-              "boot:" + (await digest(p.deviceToken)),
-              req.headers.get("idempotency-key") ?? "",
-              p,
-              async () => {
-                const visitor = await getIdentity(
-                  db,
-                  p.workspaceId,
-                  "anonymous",
-                  p.deviceToken,
-                  p.user && !verified
-                    ? { name: p.user.name, email: p.user.email }
-                    : {},
-                );
-                let identity = visitor;
-                if (verified) {
-                  identity = await getIdentity(
-                    db,
-                    p.workspaceId,
-                    "user",
-                    p.user.userId,
-                    { name: p.user.name, email: p.user.email },
-                  );
-                  // A device already signed in as another user (who didn't log out) stays theirs:
-                  // this user boots with their own identity, and nothing of the other's merges into
-                  // it or shows to them. Only an anonymous visitor or a lead merges into a user.
-                  const deviceOwner = (
-                    await db.query<{ role: string }>(
-                      "SELECT role FROM contacts WHERE workspace_id=$1 AND id=$2",
-                      [p.workspaceId, visitor.contactId],
-                    )
-                  ).rows[0];
-                  if (
-                    deviceOwner?.role !== "user" ||
-                    visitor.contactId === identity.contactId
-                  )
-                    await mergeVisitorIdentity(
-                      db,
-                      p.workspaceId,
-                      visitor.identityId,
-                      identity.contactId,
-                    );
-                  // P1b: their companies, only from the signed token (never a legacy HMAC proof or
-                  // an unsigned field), and only while the workspace allows it.
-                  if (p.user.jwt) {
-                    const claims = decodeJwt(p.user.jwt);
-                    await applyCompanyClaim(db, p.workspaceId, identity.contactId, claims.companies);
-                    // P4b1: and their attributes, each only where the messenger may write it.
-                    await applyMessengerAttributes(db, p.workspaceId, identity.contactId, claims.attributes);
-                  }
-                }
-                const sessionId = crypto.randomUUID(),
-                  proofExpiry = verified
-                    ? p.user.jwt
-                      ? Number(decodeJwt(p.user.jwt).exp)
-                      : Number(p.user.hmac.expiresAt)
-                    : Infinity;
-                const expires = Math.min(
-                  Math.floor(Date.now() / 1000) + (verified ? 900 : 86400),
-                  proofExpiry,
-                );
-                let locale =
-                  typeof p.locale === "string" && p.locale.length < 50
-                    ? p.locale
-                    : (b.settings.locale ?? "en");
-                try {
-                  locale = Intl.getCanonicalLocales(locale)[0];
-                } catch {
-                  locale = "en";
-                }
-                // Messenger M3: only the interface languages the brand offers; others get its own.
-                const general = await generalOf(db, p.workspaceId, b.settings);
-                if (general) {
-                  const own = String(b.settings.locale ?? "en");
-                  const offered = [own, ...general.languages];
-                  locale =
-                    offered.find((l) => l === locale) ??
-                    offered.find((l) => l === locale.split("-")[0]) ??
-                    offered.find(
-                      (l) => l.split("-")[0] === locale.split("-")[0],
-                    ) ??
-                    own;
-                }
-                const timezone = originTimezone(p.timezone);
-                await db.query(
-                  "INSERT INTO messenger_sessions(workspace_id,id,brand_id,identity_id,secret_hash,expires_at,page_url,locale,origin_timezone) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
-                  [
-                    p.workspaceId,
-                    sessionId,
-                    b.id,
-                    identity.identityId,
-                    await digest(sessionId),
-                    new Date(expires * 1000).toISOString(),
-                    pageUrl(p.pageUrl),
-                    locale,
-                    timezone ?? null,
-                  ],
-                );
-                return {
-                  session: {
-                    workspace: p.workspaceId,
-                    brandId: b.id,
-                    identityId: identity.identityId,
-                    sessionId,
-                    verified,
-                    originTimezone: timezone,
-                    locale,
-                  },
-                  expires,
-                  brand: await bootBrand(db, p.workspaceId, b, url.origin),
-                  // A verified customer's first name, for the welcome greeting (messenger M1).
-                  ...(verified &&
-                  typeof p.user?.name === "string" &&
-                  p.user.name.trim()
-                    ? {
-                        profile: {
-                          firstName: p.user.name
-                            .trim()
-                            .split(/\s+/)[0]
-                            .slice(0, 40),
-                        },
-                      }
-                    : {}),
-                  locale,
-                  // One source for office hours: the calendar that applies (phase 06, step C).
-                  // Messenger M3: on Home, or only once a team has the conversation.
-                  availability:
-                    general?.replyTimes === "after_team"
-                      ? null
-                      : await availabilityFor(
-                          db,
-                          p.workspaceId,
-                          { brandId: b.id },
-                          locale,
-                        ),
-                  replyTime:
-                    general?.replyTimes === "after_team"
-                      ? null
-                      : await expectedReply(db, p.workspaceId, b.id),
-                  capabilities: {
-                    // The brand's help center in the messenger's Help space (phase 07, B2).
-                    help: await helpAvailable(db, p.workspaceId, b.id),
-                    // The portal is for verified customers; the messenger links to it for them.
-                    tickets:
-                      verified &&
-                      (
-                        await db.query(
-                          "SELECT 1 FROM workspace_features WHERE workspace_id=$1 AND name='portal_v1' AND enabled",
-                          [p.workspaceId],
-                        )
-                      ).rows.length > 0,
-                    queue: true,
-                    attachments: !!env.attachments,
-                    realtime: !!env.realtimeUrl,
-                  },
-                };
-              },
-            );
-          }),
-      );
-      const token = await sign(
-        result.session,
-        env,
-        result.expires,
-        "messenger",
-      );
-      return json({
-        ...result,
-        token,
-        realtime: env.realtimeUrl
-          ? {
-              url: env.realtimeUrl,
-              ticket: await sign(
-                { sessionToken: token },
-                env,
-                Math.floor(Date.now() / 1000) + 60,
-                "realtime",
-              ),
-            }
-          : null,
-      });
     }
     if (url.pathname.startsWith("/v1/agent/")) {
       assert(
@@ -1689,6 +1712,11 @@ async function routeApi(
             "/v1/agent/email-message",
             "/v1/agent/email-settings",
             "/v1/agent/ai-settings",
+            "/v1/agent/copilot-access",
+            "/v1/agent/copilot-settings",
+            "/v1/agent/copilot-translations",
+            "/v1/agent/copilot-triage",
+            "/v1/agent/copilot-similar",
             "/v1/agent/zoe",
             "/v1/agent/bulk",
             "/v1/agent/ticket-types",
@@ -1700,6 +1728,7 @@ async function routeApi(
             "/v1/agent/sla-policies",
             "/v1/agent/portal-settings",
             "/v1/agent/teams",
+            "/v1/agent/assignment-settings",
             "/v1/agent/workload",
             "/v1/agent/knowledge",
             "/v1/agent/knowledge-record",
@@ -1739,6 +1768,7 @@ async function routeApi(
               "/v1/agent/portal-settings",
               "/v1/agent/teams",
               "/v1/agent/teammate-limits",
+              "/v1/agent/assignment-settings",
               "/v1/agent/presence",
               "/v1/agent/next",
               "/v1/agent/knowledge",
@@ -1757,6 +1787,10 @@ async function routeApi(
               "/v1/agent/ai-settings",
               "/v1/agent/zoe-identity",
               "/v1/agent/zoe-playground",
+              "/v1/agent/copilot",
+              "/v1/agent/copilot-settings",
+              "/v1/agent/copilot-translating",
+              "/v1/agent/copilot-translation-rating",
               "/v1/agent/zoe-guidance",
               "/v1/agent/zoe-specialist",
               "/v1/agent/zoe-review",
@@ -1805,6 +1839,7 @@ async function routeApi(
               "/v1/agent/links",
               "/v1/agent/link-verdict",
               "/v1/agent/support-access",
+              "/v1/agent/help",
               "/v1/agent/seats",
               "/v1/agent/plan",
               "/v1/agent/first-run",
@@ -1914,6 +1949,7 @@ async function routeApi(
           url.pathname === "/v1/agent/portal-settings" ||
           url.pathname === "/v1/agent/teams" ||
           url.pathname === "/v1/agent/teammate-limits" ||
+          url.pathname === "/v1/agent/assignment-settings" ||
           url.pathname === "/v1/agent/workload" ||
           url.pathname === "/v1/agent/presence" ||
           url.pathname === "/v1/agent/next" ||
@@ -2132,6 +2168,13 @@ async function routeApi(
           await env.notify?.(workspace, "");
           return json(result);
         }
+        if (url.pathname === "/v1/agent/assignment-settings") {
+          const result = await tenant(env.connect, workspace, (db) =>
+            saveAssignmentSettingsOnce(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p),
+          );
+          await env.notify?.(workspace, "");
+          return json(result);
+        }
         if (url.pathname === "/v1/agent/portal-settings")
           return json(
             await tenant(env.connect, workspace, (db) =>
@@ -2302,6 +2345,19 @@ async function routeApi(
           assert(p.action === "create_test", "INVALID_FIELD", "Unknown workspace change.", 400);
           return json(await createTestWorkspace(env.connect, workspace, principal, env.attachments));
         }
+        if (url.pathname === "/v1/agent/help")
+          // Phase 17 L3b: Relay's own messenger, signed in as this teammate. Not inside this
+          // workspace's transaction: Relay's workspace is read and written in its own.
+          return json(
+            await openHelp(env.connect, workspace, principal, p, env, (boot) =>
+              bootMessenger(env, url.origin, boot, crypto.randomUUID(), () => {}).then((booted) => ({
+                api: url.origin,
+                workspace: env.help!.workspace,
+                brand: env.help!.brand,
+                boot: booted,
+              })),
+            ),
+          );
         if (url.pathname === "/v1/agent/support-access")
           // Phase 16 C7b: read-only access for Relay support granted, or revoked.
           return json(await tenant(env.connect, workspace, (db) => changeSupport(db, workspace, principal, p, !!env.support)));
@@ -2463,6 +2519,17 @@ async function routeApi(
               ),
             ),
           );
+        if (url.pathname === "/v1/agent/copilot") {
+          // Phase 10 K1: copilot, streamed as it writes. Nothing in the conversation is written.
+          return await askCopilot(env.connect, env.ai, workspace, principal, p, req.signal);
+        }
+        if (url.pathname === "/v1/agent/copilot-settings")
+          return json(await tenant(env.connect, workspace, (db) => changeCopilotSettings(db, workspace, principal, p)));
+        // Phase 10 K3: reading a conversation translated, and a translation's rating.
+        if (url.pathname === "/v1/agent/copilot-translating")
+          return json(await tenant(env.connect, workspace, (db) => changeCopilotTranslating(db, workspace, principal, p)));
+        if (url.pathname === "/v1/agent/copilot-translation-rating")
+          return json(await tenant(env.connect, workspace, (db) => rateCopilotTranslation(db, workspace, principal, p)));
         if (url.pathname === "/v1/agent/zoe-playground") {
           // Phase 08 Z1: what Zoe would reply, without a conversation. Nothing is written.
           assert(
@@ -2979,6 +3046,19 @@ async function routeApi(
           ),
         );
       }
+      // Phase 10 K1: what copilot the signed-in teammate may use, and its settings.
+      if (url.pathname === "/v1/agent/copilot-access")
+        return json(await tenant(env.connect, workspace, (db) => readCopilotAccess(db, workspace, principal)));
+      if (url.pathname === "/v1/agent/copilot-settings")
+        return json(await tenant(env.connect, workspace, (db) => readCopilotSettings(db, workspace, principal)));
+      // Phase 10 K3: translation in one conversation, for the signed-in teammate.
+      if (url.pathname === "/v1/agent/copilot-translations")
+        return json(await tenant(env.connect, workspace, (db) => readCopilotTranslations(db, workspace, principal, url.searchParams.get("conversation") ?? "")));
+      // Phase 10 K4: the conversation's title and topic as copilot set them, and similar resolved ones.
+      if (url.pathname === "/v1/agent/copilot-triage")
+        return json(await tenant(env.connect, workspace, (db) => readCopilotTriage(db, workspace, principal, url.searchParams.get("conversation") ?? "")));
+      if (url.pathname === "/v1/agent/copilot-similar")
+        return json(await findSimilarConversations(env.connect, env.ai, workspace, principal, url.searchParams.get("conversation") ?? ""));
       if (url.pathname === "/v1/agent/ai-settings")
         // Phase 08 A2a: the AI agent's handover choices.
         return json(
@@ -3310,6 +3390,13 @@ async function routeApi(
         return json(
           await tenant(env.connect, workspace, (db) =>
             listTeams(db, workspace, principal),
+          ),
+        );
+      // Settings › Inbox › Assignments › General (docs/SETTINGS_STEP6.md).
+      if (url.pathname === "/v1/agent/assignment-settings")
+        return json(
+          await tenant(env.connect, workspace, (db) =>
+            readAssignmentSettings(db, workspace, principal),
           ),
         );
       if (url.pathname === "/v1/agent/knowledge")
@@ -3665,6 +3752,8 @@ async function routeApi(
               readOnly: isSupport(principal),
               // Phase 16 C8b: a limited seat opens conversations by link (it has no lists).
               limitedSeat: !!t.limited,
+              // Phase 17 L3b: Help (Relay's own messenger), and support access offered beside it.
+              ...(await helpCapabilities(db, workspace, principal, env.help)),
               workspace: {
                 id: workspace,
                 name: account?.workspace_name ?? workspace,
@@ -3694,6 +3783,8 @@ async function routeApi(
                 "conversations.manage",
               ),
               macros: await can(db, workspace, principal, "macros.use"),
+              // Assignments › General: whether teammates see who else is viewing or replying.
+              presence: (await assignmentSettings(db, workspace)).showPresence,
               // Phase 17 L2a: may set the workspace up, so an empty state offers what fills it (the
               // messenger, an import) only to a teammate whose Settings page will open.
               setup: await can(db, workspace, principal, "workspace.manage"),

@@ -50,6 +50,14 @@ const config = {
   kv_namespaces: [
     { binding: "WORKSPACE_REGISTRY", id: process.env.RELAY_WORKSPACE_KV_ID },
   ],
+  // Phase 17 L4b (decision 43): rate limits every isolate in a location shares, beside each
+  // isolate's own buckets (server/rate-limit.ts). The same limits per minute as those buckets.
+  ratelimits: [
+    { name: "RELAY_AUTH_LIMIT", namespace_id: "4101", simple: { limit: 20, period: 60 } },
+    { name: "RELAY_SIGNUP_LIMIT", namespace_id: "4102", simple: { limit: 30, period: 60 } },
+    { name: "RELAY_TOKEN_LIMIT", namespace_id: "4103", simple: { limit: 600, period: 60 } },
+    { name: "RELAY_WORKSPACE_LIMIT", namespace_id: "4104", simple: { limit: 1500, period: 60 } },
+  ],
   queues: {
     producers: [
       { binding: "JOBS", queue: process.env.RELAY_QUEUE_NAME },

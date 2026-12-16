@@ -43,7 +43,7 @@ export async function spent(db: Sql, w: string, period: Awaited<ReturnType<typeo
   const prices = unitPrices();
   if (METER_IDS.some((m) => prices[m] === null)) return null;
   let total = 0;
-  for (const m of METER_IDS) total += (await meterTotal(db, w, m, period)) * prices[m]!;
+  for (const m of METER_IDS) if (prices[m]) total += (await meterTotal(db, w, m, period)) * prices[m]!;
   return total;
 }
 

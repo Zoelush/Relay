@@ -76,6 +76,14 @@ export const ERASURE: Step[] = [
   del("conversation_mentions", "conversation_id=ANY($4) OR part_id=ANY($7)"),
   del("conversation_participants", "conversation_id=ANY($4) OR identity_id=ANY($3)"),
   byConversation("conversation_reads"),
+  // Phase 10 K2: copilot's cached summary of a conversation, and which replies it helped with.
+  byConversation("copilot_summaries"),
+  byConversation("copilot_uses"),
+  // Phase 10 K3: customers' messages translated, and the conversations teammates read translated.
+  byConversation("copilot_translations"),
+  byConversation("copilot_translating"),
+  byConversation("copilot_triage"),
+  byConversation("copilot_corrections"),
   del("conversation_search_documents", "conversation_id=ANY($4) OR part_id=ANY($7)"),
   byConversation("conversation_tags"),
   byConversation("conversation_unread"),
@@ -229,6 +237,12 @@ export const NO_PERSONAL_DATA: Record<string, string> = {
       "test_baselines", "promotions",
       // P1b: whether the messenger may set companies.
       "people_settings",
+      // Assignments › General: a default team or teammate, and two switches.
+      "assignment_settings",
+      // Phase 10 K1: which copilot capabilities are off, for the workspace and its teammates.
+      "copilot_settings", "copilot_access",
+      // Phase 10 K3: the workspace's translation glossary (its own terms).
+      "copilot_glossary",
       // P3: custom object types and their reference fields.
       "object_types", "object_reference_fields",
     ].map((t) => [t, CONFIG]),

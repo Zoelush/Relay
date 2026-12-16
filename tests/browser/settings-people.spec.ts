@@ -60,7 +60,7 @@ test("a teammate moved to a custom role, a new role created, and a role's permis
   await open(grace, "", "?as=grace");
   const graceNav = await settingsMenu(grace);
   await expect(
-    graceNav.getByRole("button", { name: "Ticket types" }),
+    graceNav.getByRole("button", { name: "Tickets", exact: true }),
   ).toBeVisible();
 
   // Roles: a new one, then Team lead without ticket types.
@@ -96,7 +96,7 @@ test("a teammate moved to a custom role, a new role created, and a role's permis
     graceNav.getByRole("button", { name: "Your profile" }),
   ).toBeVisible();
   await expect(
-    graceNav.getByRole("button", { name: "Ticket types" }),
+    graceNav.getByRole("button", { name: "Tickets", exact: true }),
   ).toHaveCount(0);
   // An unused custom role can be deleted.
   await page.getByRole("button", { name: "Delete Billing specialist" }).click();
