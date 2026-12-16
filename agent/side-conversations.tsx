@@ -28,7 +28,7 @@ export function SideConversationButton({ conversationId, refresh }: { conversati
   return (
     <>
       <button type="button" className="pg-macros-button pg-side-button" onClick={() => setOpen(true)} title="Email someone else about this conversation">
-        <MailPlus size={14} aria-hidden="true" /> Side conversation{sides.length ? ` (${sides.length})` : ""}
+        <MailPlus size={14} aria-hidden="true" /> <span className="pg-modes-label">Side conversation{sides.length ? ` (${sides.length})` : ""}</span>
       </button>
       {/* The composer is a form, and forms can't nest: the dialog's own form goes to the app's root
           (inside its fonts and theme, outside the composer). */}
