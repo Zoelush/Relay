@@ -258,7 +258,9 @@ test("at 1280 × 800 with the details panel open, the conversation keeps 440 pix
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(menu).toBeVisible();
   await expect(details).toBeVisible();
-  expect((await thread.boundingBox())!.width).toBeGreaterThanOrEqual(440);
+  await expect
+    .poll(async () => (await thread.boundingBox())!.width)
+    .toBeGreaterThanOrEqual(440);
 });
 
 test("between 1,000 and 1,112 pixels the details panel gives way too, and Details shows it over the conversation", async ({
