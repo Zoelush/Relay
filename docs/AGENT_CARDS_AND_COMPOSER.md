@@ -107,6 +107,7 @@ The list's target is 150 ms at p95. The load script had also still asked for the
   - the header's avatar, name and title heading
   - the composer's layout: tabs and Macros on one line, formatting beside Send below the message
   - at 1280 × 800 with the details panel open: the conversation keeps 440 pixels (the inbox menu gives way and peeks back), and Send covers no formatting button in either mode, there and in a 700-pixel window
+  - at 1,050 and 1,001 pixels: the details panel gives way, the conversation keeps 440 pixels, Details shows the panel over it (Escape, I and its close button), the saved choice is unchanged, and at 1280 it's back beside the conversation
   - Macros opening the picker
   - the details card's name and type
   - **chat bubbles:** the customer's on the left and the team's on the right, in different colours, with the note on the team's side

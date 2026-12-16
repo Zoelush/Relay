@@ -55,7 +55,7 @@ import { Menu } from "../../agent/menu";
 import { exportConversation } from "../../agent/export";
 import { WorkloadBar } from "../../agent/workload";
 import { ListHeader, Rail, givingWay, useSideMenu } from "../../agent/shell";
-import { ListResizer, useListWidth, useMenuRoom } from "../../agent/resize";
+import { ListResizer, useListWidth, usePanelRoom } from "../../agent/resize";
 import { ConversationCard, initials } from "../../agent/card";
 import { AgentName, hueOf } from "../../agent/colour";
 import { alertTeammate, type AlertPrefs } from "../../agent/alerts";
@@ -546,8 +546,6 @@ export default function PostgresInbox({
   // The conversation list's width, dragged at its edge, and the inbox menu, which gives way while
   // there's no room for it beside the conversation (agent/resize.tsx).
   const listWidth = useListWidth();
-  const menuRoom = useMenuRoom();
-  const inboxMenu = givingWay(useSideMenu("inbox"), menuRoom.room);
   const [inboxCount, setInboxCount] = useState<string | null>(null);
   const [theme, setTheme] = useAgentTheme();
   const [overlay, setOverlay] = useState<
@@ -606,6 +604,23 @@ export default function PostgresInbox({
       return !open;
     });
   }, []);
+  // The conversation keeps THREAD_MIN (agent/resize.tsx): when it can't with the details panel
+  // beside it, the menu gives way, then the details panel. Given way, the details panel is shown
+  // over the conversation when asked for, and the teammate's choice is kept for when there's room.
+  const panelRoom = usePanelRoom(!!selected && sidebarOpen);
+  const inboxMenu = givingWay(useSideMenu("inbox"), panelRoom.menu);
+  const [detailsOver, setDetailsOver] = useState(false);
+  // Shown over the conversation only until there's room again (not the next time it gives way).
+  const [detailsRoom, setDetailsRoom] = useState(panelRoom.details);
+  if (detailsRoom !== panelRoom.details) {
+    setDetailsRoom(panelRoom.details);
+    setDetailsOver(false);
+  }
+  const detailsShown = panelRoom.details ? sidebarOpen : detailsOver;
+  const toggleDetails = useCallback(() => {
+    if (panelRoom.details) toggleSidebar();
+    else setDetailsOver((over) => !over);
+  }, [panelRoom.details, toggleSidebar]);
   // Other teammates viewing or writing, and this teammate's own writing signal.
   const {
     activity,
@@ -1441,11 +1456,11 @@ export default function PostgresInbox({
           {
             id: "details",
             group: "Conversation",
-            label: sidebarOpen
+            label: detailsShown
               ? "Hide conversation details"
               : "Show conversation details",
             keys: "I",
-            run: toggleSidebar,
+            run: toggleDetails,
           },
         ]
       : []),
@@ -1517,7 +1532,7 @@ export default function PostgresInbox({
         run(() => void act({ action: "reopen" }, { status: "open" }));
       else if (key === "s") run(() => setOverlay("snooze"));
       else if (key === "m" && canMacros) run(() => setOverlay("macros"));
-      else if (key === "i") run(toggleSidebar);
+      else if (key === "i") run(toggleDetails);
       else if (key === "a")
         run(
           () =>
@@ -2055,7 +2070,7 @@ export default function PostgresInbox({
           </div>
         )}
         <div
-          ref={menuRoom.ref}
+          ref={panelRoom.ref}
           className="pg-columns pg-inbox-panels"
           style={listWidth.style}
           data-list-folded={listWidth.folded ? "" : undefined}
@@ -2251,7 +2266,7 @@ export default function PostgresInbox({
                         items={[
                           {
                             value: "details",
-                            label: sidebarOpen
+                            label: detailsShown
                               ? "Hide conversation details"
                               : "Show conversation details",
                             icon: <PanelRight size={15} />,
@@ -2274,7 +2289,7 @@ export default function PostgresInbox({
                           },
                         ]}
                         onSelect={(value) => {
-                          if (value === "details") toggleSidebar();
+                          if (value === "details") toggleDetails();
                           else if (value === "shortcuts")
                             setOverlay("shortcuts");
                           else if (value === "palette") setOverlay("palette");
@@ -2294,7 +2309,7 @@ export default function PostgresInbox({
                           title="Convert to ticket"
                           onClick={() => {
                             if (!selected) return;
-                            if (!sidebarOpen) toggleSidebar();
+                            if (!detailsShown) toggleDetails();
                             requestConvert(selected);
                           }}
                         >
@@ -2335,8 +2350,8 @@ export default function PostgresInbox({
                       className="pg-icon-action"
                       aria-label="Details"
                       title="Conversation details (I)"
-                      aria-pressed={sidebarOpen}
-                      onClick={toggleSidebar}
+                      aria-pressed={detailsShown}
+                      onClick={toggleDetails}
                     >
                       <PanelRight size={16} aria-hidden="true" />
                     </button>
@@ -2703,8 +2718,9 @@ export default function PostgresInbox({
               </div>
             )}
           </section>
-          {selected && sidebarOpen && (
+          {selected && detailsShown && (
             <ContextSidebar
+              onClose={panelRoom.details ? undefined : () => setDetailsOver(false)}
               conversationId={selected}
               // Any new part can change the details: attributes, tickets, SLA clocks (a reply
               // stops a response clock).

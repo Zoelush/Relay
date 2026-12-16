@@ -657,7 +657,7 @@ select.pg-copilot-compose:disabled { color:var(--pg-muted); cursor:default; }
 .pg-cv-rate { display:block; }
 .pg-cv-needs { display:block; color:var(--pg-danger-text); font-weight:600; }
 .pg-cv-edit { display:grid; gap:8px; width:100%; padding:10px; border:1px solid var(--pg-border); border-radius:8px; }
-@media (max-width: 1000px) { .pg-context { display:none; } }
+/* Whether the details panel has room beside the conversation is measured (agent/resize.tsx), not a fixed width. */
 /* Step D3: bulk selection, bulk bar, progress and undo. */
 .pg-row-wrap { display:flex; align-items:stretch; background:var(--pg-surface); }
 .pg-row-wrap .pg-row { flex:1; min-width:0; }
@@ -2679,6 +2679,13 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 @media (min-width: 851px) {
   .pg-inbox-panels[data-list-folded] > .pg-list { margin-right: calc(-1 * var(--panel-gap)); border-width: 0; box-shadow: none; }
 }
+/* Given way (no room beside the conversation, agent/resize.tsx), the details panel is shown over
+   the conversation's right side when asked for, like a peeking menu, with its own close button. */
+.pg-inbox-panels { position: relative; }
+.pg-inbox-panels > .pg-context[data-over] { position: absolute; top: var(--panel-gap); right: var(--panel-gap); bottom: var(--panel-gap); z-index: 25; max-width: calc(100% - 2 * var(--panel-gap)); box-shadow: 0 18px 48px var(--pg-shadow); outline: none; }
+.pg-context[data-over] > .pg-icon-action:first-child { justify-self: end; margin: -8px -6px -10px 0; display: inline-grid; place-items: center; width: 32px; height: 30px; padding: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--pg-text-2); cursor: pointer; }
+.pg-context[data-over] > .pg-icon-action:first-child:hover { background: var(--pg-hover); color: var(--pg-text); }
+.pg-context[data-over] > .pg-icon-action:first-child + * { border-top: 0; padding-top: 0; }
 /* The thread's header and the details panel's top line up with the card's rounded corners. */
 .pg-inbox-panels > .pg-thread > .pg-thread-title { border-top-left-radius: 15px; border-top-right-radius: 15px; }
 @media (max-width: 850px) { .pg-inbox-panels { --panel-gap: 6px; } }

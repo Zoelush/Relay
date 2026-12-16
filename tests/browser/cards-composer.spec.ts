@@ -261,6 +261,55 @@ test("at 1280 × 800 with the details panel open, the conversation keeps 440 pix
   expect((await thread.boundingBox())!.width).toBeGreaterThanOrEqual(440);
 });
 
+test("between 1,000 and 1,112 pixels the details panel gives way too, and Details shows it over the conversation", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await conversation("Ada Narrow", "Can I change my address?");
+  await open(page);
+  await card(page, "Can I change my address?").click();
+
+  const details = page.getByRole("complementary", { name: "Conversation details" });
+  const thread = page.getByRole("region", { name: "Conversation timeline" });
+  const toggle = thread.getByRole("button", { name: "Details", exact: true });
+  await expect(details).toBeVisible();
+  const saved = () => page.evaluate(() => localStorage.getItem("relay.sidebar"));
+  const before = await saved();
+
+  for (const width of [1050, 1001]) {
+    await page.setViewportSize({ width, height: 800 });
+    // With the menu put away and the list at its narrowest there's still no room: the details
+    // panel gives way, and the conversation keeps THREAD_MIN.
+    await expect(details).toBeHidden();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect
+      .poll(async () => (await thread.boundingBox())!.width)
+      .toBeGreaterThanOrEqual(440);
+
+    // Asked for, it lies over the conversation, which keeps its width; Escape or its close button
+    // puts it away, and the teammate's choice to have it open is kept.
+    await toggle.click();
+    await expect(details).toBeVisible();
+    await expect(details).toBeFocused();
+    expect((await thread.boundingBox())!.width).toBeGreaterThanOrEqual(440);
+    await page.keyboard.press("Escape");
+    await expect(details).toBeHidden();
+    await page.keyboard.press("i");
+    await expect(details).toBeVisible();
+    await details.getByRole("button", { name: "Hide conversation details" }).click();
+    await expect(details).toBeHidden();
+    expect(await saved()).toBe(before);
+  }
+
+  // With room again it's back beside the conversation, as the teammate left it.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(details).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(async () => (await thread.boundingBox())!.width)
+    .toBeGreaterThanOrEqual(440);
+});
+
 test("a deleted last message previews the one before it, and a conversation with no messages says so", async ({
   page,
 }) => {

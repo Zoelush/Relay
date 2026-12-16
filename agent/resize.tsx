@@ -120,67 +120,96 @@ function roomOf(edge: HTMLElement) {
 
 /** A side menu's width (`.pg-sidemenu-slot` in agent/inbox.css), until it has been measured. */
 export const SIDE_MENU_WIDTH = 244;
+/** The details panel's width (`.pg-context` in agent/inbox.css), until it has been measured. */
+export const DETAILS_WIDTH = 320;
 
 /**
- * Whether the side menu can be shown beside the conversation and still leave it THREAD_MIN.
- * `thread` and `list` are their widths now and `menuNow` the room the menu takes now (0 when it's
- * put away); `menu` is the room it takes when shown, its gap included. The list counts only above
- * its narrowest, because it gives way first (clampListWidth); a folded list counts nothing.
+ * Which panels can stand beside the conversation and still leave it THREAD_MIN. `thread` and `list`
+ * are their widths now; `menuNow` and `detailsNow` the room the menu and the details panel take now
+ * (0 when put away); `menu` and `details` the room each takes when shown, its gap included. The list
+ * counts only above its narrowest, because it gives way first (clampListWidth); a folded list counts
+ * nothing. Then the menu gives way, then the details panel; the details panel is judged whether or
+ * not it's open (so opening it never finds no room), and counts against the menu only when it's open
+ * and has room. The answer depends on the window, never on what's shown, so it can't flicker.
  */
-export function roomForMenu({
+export function roomForPanels({
   thread,
   list,
   menuNow,
   menu,
+  detailsNow,
+  details,
+  detailsOpen,
 }: {
   thread: number;
   list: number;
   menuNow: number;
   menu: number;
+  detailsNow: number;
+  details: number;
+  detailsOpen: boolean;
 }) {
-  const free = thread + Math.max(0, list - LIST_WIDTH.min) + menuNow;
-  return free - menu >= THREAD_MIN;
+  const free = thread + Math.max(0, list - LIST_WIDTH.min) + menuNow + detailsNow;
+  const detailsRoom = free - details >= THREAD_MIN;
+  const beside = detailsOpen && detailsRoom ? details : 0;
+  // A menu lying over the page (menu 0) takes no room, so it never has to give way.
+  return { menu: menu === 0 || free - beside - menu >= THREAD_MIN, details: detailsRoom };
 }
 
 /**
  * Watches the inbox's row of panels (give `ref` to `.pg-inbox-panels`) and says whether its side
- * menu has room. What gives way so the conversation keeps THREAD_MIN, in order: a wide list narrows
- * to its narrowest; then the menu is put away for the time being. The details panel beside the
- * conversation never needs to change. No choice is changed: the list's width and the menu come
- * back when there's room. A menu that lies over the page (narrow windows) takes no room.
+ * menu and the details panel have room beside the conversation (`detailsOpen`: the teammate has the
+ * details panel open on a conversation). What gives way so the conversation keeps THREAD_MIN, in
+ * order: a wide list narrows to its narrowest; then the menu is put away for the time being; then
+ * the details panel, which is shown over the conversation when asked for. No choice is changed: each
+ * comes back when there's room. A menu or details panel lying over the page takes no room.
  */
-export function useMenuRoom() {
+export function usePanelRoom(detailsOpen: boolean) {
   const [row, ref] = useState<HTMLElement | null>(null);
-  const [room, setRoom] = useState(true);
+  const [room, setRoom] = useState({ menu: true, details: true });
   const menuWidth = useRef(SIDE_MENU_WIDTH);
+  const detailsWidth = useRef(DETAILS_WIDTH);
+  const open = useRef(detailsOpen);
+  const measure = useRef(() => {});
   useEffect(() => {
     const thread = row?.querySelector(":scope > .pg-thread");
     if (!row || !thread || typeof ResizeObserver === "undefined") return;
-    const measure = () => {
+    measure.current = () => {
       const width = (selector: string) =>
         row.querySelector(`:scope > ${selector}`)?.getBoundingClientRect().width ?? 0;
-      const slot = row.querySelector(":scope > .pg-sidemenu-slot");
-      if (!slot || getComputedStyle(slot).position === "absolute") return setRoom(true);
       const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-      const shown = slot.getBoundingClientRect().width;
+      const slot = row.querySelector(":scope > .pg-sidemenu-slot");
+      const menuOver = !slot || getComputedStyle(slot).position === "absolute";
+      const shown = menuOver ? 0 : slot.getBoundingClientRect().width;
       if (shown > 0) menuWidth.current = shown;
-      setRoom(
-        roomForMenu({
-          thread: thread.getBoundingClientRect().width,
-          list: width(".pg-list"),
-          menuNow: shown > 0 ? shown + gap : 0,
-          menu: menuWidth.current + gap,
-        }),
-      );
+      const beside = width(".pg-context:not([data-over])");
+      if (beside > 0) detailsWidth.current = beside;
+      const next = roomForPanels({
+        thread: thread.getBoundingClientRect().width,
+        list: width(".pg-list"),
+        menuNow: shown > 0 ? shown + gap : 0,
+        menu: menuOver ? 0 : menuWidth.current + gap,
+        detailsNow: beside > 0 ? beside + gap : 0,
+        details: detailsWidth.current + gap,
+        detailsOpen: open.current,
+      });
+      setRoom((was) => (was.menu === next.menu && was.details === next.details ? was : next));
     };
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(() => measure.current());
     observer.observe(thread);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      measure.current = () => {};
+    };
   }, [row]);
-  return { ref, room };
+  // Opening or closing the details panel changes what the menu must leave room for.
+  useEffect(() => {
+    open.current = detailsOpen;
+    measure.current();
+  }, [detailsOpen]);
+  return { ref, ...room };
 }
 
-/** The draggable edge. It sits between the list and the conversation, which follows it. */
 export function ListResizer({ state }: { state: ListWidth }) {
   const handle = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; start: number; room: number; was: Shape; latest: Shape } | null>(null);
