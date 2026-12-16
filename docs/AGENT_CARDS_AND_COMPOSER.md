@@ -43,7 +43,7 @@ While it was being built, the user also asked for **chat bubbles** like Intercom
 
 **The composer:**
 - **Top:** Reply and Internal note, then a hint ("Visible to the customer" or "Only your team can see this"), then a **Macros** button. It opens the macro picker, as M does.
-- **Below the message:** the formatting buttons, then Send.
+- **Below the message:** the formatting buttons, then Send. When the two don't fit side by side, Send moves to a line of its own on the right, so it never covers a formatting button (fixed 16 December 2026: the composer was a two-column grid whose formatting column took its full width first, and Send overflowed leftwards over the quote, code block and image buttons in a 314-pixel composer).
 - **The channel label** ("Messenger") is gone; the hint already says who will see it.
 - **The whole composer** highlights while you're typing in it.
 - **"Internal note"** keeps its full name, rather than Intercom's "Note", so it's always clear a note is private.
@@ -106,6 +106,7 @@ The list's target is 150 ms at p95. The load script had also still asked for the
   - the priority flag, the assignee, and the 112-pixel card height
   - the header's avatar, name and title heading
   - the composer's layout: tabs and Macros on one line, formatting beside Send below the message
+  - at 1280 × 800 with the details panel open: the conversation keeps 440 pixels (the inbox menu gives way and peeks back), and Send covers no formatting button in either mode, there and in a 700-pixel window
   - Macros opening the picker
   - the details card's name and type
   - **chat bubbles:** the customer's on the left and the team's on the right, in different colours, with the note on the team's side

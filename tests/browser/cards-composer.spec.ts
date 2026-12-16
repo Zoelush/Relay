@@ -177,6 +177,90 @@ test("cards show who, when, the latest message and the assignee; the header, com
   await expect(details.locator(".pg-ctx-role")).toHaveText("Type: Visitor");
 });
 
+/** No box among `boxes` shares any area with `other`. */
+function apart(
+  boxes: { x: number; y: number; width: number; height: number }[],
+  other: { x: number; y: number; width: number; height: number },
+) {
+  return boxes.every(
+    (b) =>
+      b.x + b.width <= other.x ||
+      other.x + other.width <= b.x ||
+      b.y + b.height <= other.y ||
+      other.y + other.height <= b.y,
+  );
+}
+
+test("at 1280 × 800 with the details panel open, the conversation keeps 440 pixels and Send never covers the formatting", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await conversation("Ada Laptop", "Where is my order?");
+  await open(page);
+  await card(page, "Where is my order?").click();
+
+  const details = page.getByRole("complementary", { name: "Conversation details" });
+  const thread = page.getByRole("region", { name: "Conversation timeline" });
+  const menu = page.getByRole("complementary", { name: "Inbox menu" });
+  await expect(details).toBeVisible();
+  // The conversation keeps THREAD_MIN (agent/resize.tsx): the inbox menu gives way to the details
+  // panel for the time being, peeking back from "Show menu" as a hidden menu does.
+  await expect
+    .poll(async () => (await thread.boundingBox())!.width)
+    .toBeGreaterThanOrEqual(440);
+  await expect(menu).toBeHidden();
+  await page.getByRole("button", { name: "Show menu" }).hover();
+  await expect(menu).toBeVisible();
+  await page.mouse.move(900, 400);
+  await expect(menu).toBeHidden();
+
+  // Send sits beside the formatting buttons without covering any of them, in both modes; in a
+  // narrow composer (about 360 pixels in a 700-pixel window) it moves below them.
+  const composer = thread.locator("form.pg-composer");
+  const tools = composer.getByRole("toolbar", { name: "Formatting" }).getByRole("button");
+  const sendClear = async () => {
+    for (const [mode, send] of [
+      ["Internal note", "Add internal note"],
+      ["Reply", "Send reply"],
+    ]) {
+      await composer.getByRole("button", { name: mode, exact: true }).click();
+      const sendBox = (await composer.getByRole("button", { name: send }).boundingBox())!;
+      const boxes = await tools.evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          return { x: r.x, y: r.y, width: r.width, height: r.height };
+        }),
+      );
+      expect(boxes.length).toBeGreaterThanOrEqual(9);
+      expect(apart(boxes, sendBox), `${send} covers a formatting button`).toBe(true);
+      // Every button is drawn inside the composer, none cut off at its edge.
+      const frame = (await composer.boundingBox())!;
+      for (const b of [...boxes, sendBox]) {
+        expect(b.x).toBeGreaterThanOrEqual(frame.x);
+        expect(b.x + b.width).toBeLessThanOrEqual(frame.x + frame.width);
+      }
+    }
+  };
+  await sendClear();
+  await page.setViewportSize({ width: 700, height: 800 });
+  await expect.poll(async () => (await composer.boundingBox())!.width).toBeLessThan(400);
+  await sendClear();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(details).toBeVisible();
+
+  // With the details panel closed, or in a wider window, there's room again and the menu is back:
+  // the choice was never changed.
+  await thread.getByRole("button", { name: "Details" }).click();
+  await expect(details).toBeHidden();
+  await expect(menu).toBeVisible();
+  await thread.getByRole("button", { name: "Details" }).click();
+  await expect(menu).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(menu).toBeVisible();
+  await expect(details).toBeVisible();
+  expect((await thread.boundingBox())!.width).toBeGreaterThanOrEqual(440);
+});
+
 test("a deleted last message previews the one before it, and a conversation with no messages says so", async ({
   page,
 }) => {

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased: The inbox on a laptop screen: room for the conversation, and Send beside the formatting
+
+- **The conversation keeps its room** (440 pixels) with the inbox menu, the list and the details panel
+  all open. At 1280 pixels wide it had about 350. Now, when the list is already at its narrowest, the
+  inbox menu is put away for the time being. "Show menu" and the menu's edge still bring it back over
+  the page. Your choice to keep it open isn't changed, and the menu returns when the window is wider or
+  the details panel closes.
+- **Send no longer covers the formatting buttons.** In a narrow composer, the quote, code block and image
+  buttons were drawn under Send. Send now sits beside them when both fit, and on its own line below
+  them when they don't.
+
 ## Unreleased: The agent copilot: suggested replies, Ask copilot, summaries, catch-up, writing help, translation, titles and topics, and similar conversations
 
 - **Suggest reply** drafts a reply to the customer from your knowledge, written into a panel above the

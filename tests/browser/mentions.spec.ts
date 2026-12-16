@@ -101,7 +101,10 @@ test("mentioning a teammate in a note notifies them live and lists the conversat
   });
 
   // Grace already sees a shared view, so her missing default views (including Mentions) are
-  // added automatically, as for any teammate set up before Mentions existed.
+  // added automatically, as for any teammate set up before Mentions existed. With the conversation
+  // and its details open there's no room for the inbox menu at this width (docs/AGENT_APP_SHELL.md),
+  // so it peeks back from "Show menu".
+  await grace.getByRole("button", { name: "Show menu" }).hover();
   const mentionsView = grace
     .getByRole("navigation", { name: "Inbox views" })
     .getByRole("button", { name: /^Mentions/ });

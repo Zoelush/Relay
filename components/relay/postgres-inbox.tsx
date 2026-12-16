@@ -54,8 +54,8 @@ import { CreateInternal, requestConvert } from "../../agent/tickets";
 import { Menu } from "../../agent/menu";
 import { exportConversation } from "../../agent/export";
 import { WorkloadBar } from "../../agent/workload";
-import { ListHeader, Rail, useSideMenu } from "../../agent/shell";
-import { ListResizer, useListWidth } from "../../agent/resize";
+import { ListHeader, Rail, givingWay, useSideMenu } from "../../agent/shell";
+import { ListResizer, useListWidth, useMenuRoom } from "../../agent/resize";
 import { ConversationCard, initials } from "../../agent/card";
 import { AgentName, hueOf } from "../../agent/colour";
 import { alertTeammate, type AlertPrefs } from "../../agent/alerts";
@@ -543,9 +543,11 @@ export default function PostgresInbox({
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, [setArea]);
-  const inboxMenu = useSideMenu("inbox");
-  // The conversation list's width, dragged at its edge (agent/resize.tsx).
+  // The conversation list's width, dragged at its edge, and the inbox menu, which gives way while
+  // there's no room for it beside the conversation (agent/resize.tsx).
   const listWidth = useListWidth();
+  const menuRoom = useMenuRoom();
+  const inboxMenu = givingWay(useSideMenu("inbox"), menuRoom.room);
   const [inboxCount, setInboxCount] = useState<string | null>(null);
   const [theme, setTheme] = useAgentTheme();
   const [overlay, setOverlay] = useState<
@@ -2053,6 +2055,7 @@ export default function PostgresInbox({
           </div>
         )}
         <div
+          ref={menuRoom.ref}
           className="pg-columns pg-inbox-panels"
           style={listWidth.style}
           data-list-folded={listWidth.folded ? "" : undefined}

@@ -53,6 +53,7 @@ Intercom was looked at read-only: menus were hovered and read, and nothing was c
 - **Keyboard:** the edge is a focusable separator. The arrows resize (Shift for steps of 64), Home and End go to the limits, and Enter folds or unfolds. ArrowLeft at the narrowest folds; ArrowRight unfolds.
 - **Double-click** puts it back as it was at first (340 pixels, unfolded).
 - **The conversation keeps 440 pixels.** When the details panel opens or the window narrows, a wide list gives way for the time being. The chosen width is kept and comes back when there's room. A drag can't take that room either.
+- **Then the inbox menu gives way** (`useMenuRoom` in `agent/resize.tsx`, `givingWay` in `agent/shell.tsx`; added 16 December 2026). With the list already at its narrowest, a menu that would leave the conversation less than 440 pixels is put away for the time being, as if hidden: "Show menu" and its edge bring it back over the page. The choice isn't changed, so it returns when the window widens or the details panel closes. At 1280 pixels with the details panel open the menu, the narrowest list and the details panel left the conversation 356 pixels; now the menu is away, the list is back at 340 and the conversation has 528. The details panel, a panel beside the conversation, never changes for this. A menu lying over the page (windows 600 pixels wide or less) takes no room.
 - **Remembered** in this browser (`relay.agent.listWidth`, `relay.agent.listFolded`). With storage blocked it works for the visit.
 - **Below 851 pixels** the list keeps its fixed narrow widths and the edge is hidden.
 - **Glass buttons:** the list header's pills (Workload, Next conversation, status, sort), the conversation's Assign and Close, and the composer's chosen mode are frosted, with a lit top edge. Send keeps its colour with a sheen. The colours are the `--pg-glass-*` tokens in `agent/inbox.css`.
@@ -107,7 +108,7 @@ None. Team inboxes use the existing `inbox_views.builtin` column and its unique 
   - the Knowledge menu
 - **Failure path:** with browser storage blocked, hiding and pinning work for the visit, a reload starts fresh, and no errors are thrown.
 
-**`tests/list-resize.test.ts`:** the width's limits, and the conversation's room.
+**`tests/list-resize.test.ts`:** the width's limits, the conversation's room, and when the menu has room (`roomForMenu`).
 
 **`tests/browser/list-resize.spec.ts`** (ports 9290/9291):
 - **Happy path:** dragging wider (kept after a reload), narrower to the limit, folding and its reload, dragging back out, the keyboard, and double-click to reset.

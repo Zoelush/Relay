@@ -118,6 +118,68 @@ function roomOf(edge: HTMLElement) {
   return list.getBoundingClientRect().width + thread.getBoundingClientRect().width;
 }
 
+/** A side menu's width (`.pg-sidemenu-slot` in agent/inbox.css), until it has been measured. */
+export const SIDE_MENU_WIDTH = 244;
+
+/**
+ * Whether the side menu can be shown beside the conversation and still leave it THREAD_MIN.
+ * `thread` and `list` are their widths now and `menuNow` the room the menu takes now (0 when it's
+ * put away); `menu` is the room it takes when shown, its gap included. The list counts only above
+ * its narrowest, because it gives way first (clampListWidth); a folded list counts nothing.
+ */
+export function roomForMenu({
+  thread,
+  list,
+  menuNow,
+  menu,
+}: {
+  thread: number;
+  list: number;
+  menuNow: number;
+  menu: number;
+}) {
+  const free = thread + Math.max(0, list - LIST_WIDTH.min) + menuNow;
+  return free - menu >= THREAD_MIN;
+}
+
+/**
+ * Watches the inbox's row of panels (give `ref` to `.pg-inbox-panels`) and says whether its side
+ * menu has room. What gives way so the conversation keeps THREAD_MIN, in order: a wide list narrows
+ * to its narrowest; then the menu is put away for the time being. The details panel beside the
+ * conversation never needs to change. No choice is changed: the list's width and the menu come
+ * back when there's room. A menu that lies over the page (narrow windows) takes no room.
+ */
+export function useMenuRoom() {
+  const [row, ref] = useState<HTMLElement | null>(null);
+  const [room, setRoom] = useState(true);
+  const menuWidth = useRef(SIDE_MENU_WIDTH);
+  useEffect(() => {
+    const thread = row?.querySelector(":scope > .pg-thread");
+    if (!row || !thread || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const width = (selector: string) =>
+        row.querySelector(`:scope > ${selector}`)?.getBoundingClientRect().width ?? 0;
+      const slot = row.querySelector(":scope > .pg-sidemenu-slot");
+      if (!slot || getComputedStyle(slot).position === "absolute") return setRoom(true);
+      const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+      const shown = slot.getBoundingClientRect().width;
+      if (shown > 0) menuWidth.current = shown;
+      setRoom(
+        roomForMenu({
+          thread: thread.getBoundingClientRect().width,
+          list: width(".pg-list"),
+          menuNow: shown > 0 ? shown + gap : 0,
+          menu: menuWidth.current + gap,
+        }),
+      );
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(thread);
+    return () => observer.disconnect();
+  }, [row]);
+  return { ref, room };
+}
+
 /** The draggable edge. It sits between the list and the conversation, which follows it. */
 export function ListResizer({ state }: { state: ListWidth }) {
   const handle = useRef<HTMLDivElement>(null);
