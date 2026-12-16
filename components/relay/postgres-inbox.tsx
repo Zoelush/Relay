@@ -45,6 +45,9 @@ import { InboxViews, type ViewCount } from "../../agent/views";
 import { EmptyState } from "../../agent/empty";
 import { activeTags, Timeline, type Directory } from "../../agent/timeline";
 import type { ComposerHandle } from "../../agent/composer";
+import { COMPOSE_LIMIT, CopilotButtons, CopilotPanel, CopilotProvenance, CopilotSimilar, CopilotTitle, CopilotTranslateBar, CopilotTranslations, useCopilotAccess, useCopilotTranslations } from "../../agent/copilot";
+import { languageName } from "../../lib/zoe-voice";
+import { sameLanguage, type CopilotCapability } from "../../lib/copilot";
 import { useDrafts } from "../../agent/use-drafts";
 import { NotificationsPanel } from "../../agent/notifications";
 import { CreateInternal, requestConvert } from "../../agent/tickets";
@@ -98,6 +101,9 @@ type Conversation = {
   channel: string;
   /** Phase 17 I2a: brought from Intercom. */
   imported_from?: string | null;
+  /** Phase 10 K4: who gave the title, and the conversation's topics. */
+  title_source?: string;
+  topics?: string[];
   assigned: string;
   priority?: boolean;
   team_id?: string | null;
@@ -294,6 +300,8 @@ function ordered(entry?: Entry) {
       Number(a.seq) - Number(b.seq),
   );
 }
+/** The same words, whatever the spacing: an inserted suggestion sent as it was. */
+const sameText = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
 type Pending = {
   id: string;
   conversationId: string;
@@ -302,6 +310,8 @@ type Pending = {
   doc: RichDoc;
   /** Phase 12 E4: copies on an email reply. */
   email?: { cc: string[]; bcc: string[] };
+  /** Phase 10 K2: the reply started as copilot's suggestion (recorded beside the part, never in it). */
+  copilot?: { capability: "suggest"; edited: boolean } | { capability: "translate"; original: string; language: string; edited: boolean };
 };
 
 /**
@@ -551,6 +561,27 @@ export default function PostgresInbox({
   const [notificationCount, setNotificationCount] = useState(0);
   const [macroList, setMacroList] = useState<MacroList | null>(null);
   const [macroNotice, setMacroNotice] = useState("");
+  // Phase 10 K1: the copilot panel open beside the reply, and the text it last inserted (marked
+  // as copilot's in the composer until the teammate edits it).
+  // The panel belongs to the conversation it was opened in, so it's gone when another is opened.
+  const [copilotOpen, setCopilotOpen] = useState<{ conversationId: string; capability: CopilotCapability; extra?: Record<string, unknown>; key: string } | null>(null);
+  const copilot = copilotOpen && copilotOpen.conversationId === selected ? copilotOpen.capability : null;
+  const setCopilot = (capability: CopilotCapability | null, extra?: Record<string, unknown>) =>
+    setCopilotOpen(capability ? { conversationId: selected, capability, extra, key: crypto.randomUUID() } : null);
+  // K3: where writing help's text was in the composer, and a reply put in as copilot's translation.
+  const composeRange = useRef<{ from: number; to: number; text: string } | null>(null);
+  const [copilotTranslated, setCopilotTranslated] = useState<{ conversationId: string; original: string; language: string; text: string } | null>(null);
+  const [copilotText, setCopilotText] = useState<{ conversationId: string; text: string } | null>(null);
+  const copilotAccess = useCopilotAccess(selected || null);
+  // Phase 10 K2: where this teammate had read to when they opened it, and how much is new since
+  // (catch-up is offered from it).
+  const [catchUp, setCatchUp] = useState<{ conversationId: string; since: number; count: number } | null>(null);
+  // K3: the customer's messages, translated while the teammate has it on (decision 15).
+  const translation = useCopilotTranslations(
+    selected || null,
+    parts.filter((p) => p.kind === "customer_message" && p.audience === "public").map((p) => p.id),
+    !!copilotAccess,
+  );
   // Details sidebar: open by default on wide screens; the choice is remembered in this browser
   // (a UI preference only, never conversation data).
   const [sidebarOpen, setSidebarOpen] = useState(() => {
@@ -1012,7 +1043,9 @@ export default function PostgresInbox({
           cursor: cache.current.get(id)?.cursor,
         }),
       );
-    void api("command", { action: "read", conversationId: id }).catch(report);
+    void api<{ previousSeq?: number | null; newSince?: number }>("command", { action: "read", conversationId: id })
+      .then((r) => setCatchUp(r.previousSeq != null ? { conversationId: id, since: r.previousSeq, count: r.newSince ?? 0 } : null))
+      .catch(report);
     // The teammate's own drafts for this conversation; failures leave the composer usable.
     void loadDrafts(id).catch(() => {});
   }
@@ -1236,8 +1269,12 @@ export default function PostgresInbox({
   }
   /** Phase 15 D5: a Canvas app's text, added to the reply for the teammate to read and send. */
   function insertFromApp(appName: string, text: string) {
+    if (insertText(text)) setMacroNotice(`Added from ${appName} · review the text, then send`);
+  }
+  /** Adds plain text to the end of the reply's draft; false when no conversation is open. */
+  function insertText(text: string) {
     const conversationId = selectedRef.current;
-    if (!conversationId) return;
+    if (!conversationId) return false;
     const doc: RichDoc = {
       type: "doc",
       content: text
@@ -1251,7 +1288,7 @@ export default function PostgresInbox({
     const existing = drafts.drafts[key]?.doc;
     drafts.edit(conversationId, "reply", existing ? { type: "doc", content: [...existing.content, ...doc.content] } : doc);
     reseed(key);
-    setMacroNotice(`Added from ${appName} · review the text, then send`);
+    return true;
   }
   const commands: PaletteCommand[] = [
     ...(selected
@@ -1582,6 +1619,11 @@ export default function PostgresInbox({
             ...(mode === "reply" && replyTarget?.copies && (copies.current.cc.trim() || copies.current.bcc.trim())
               ? { email: { cc: splitCopies(copies.current.cc), bcc: splitCopies(copies.current.bcc) } }
               : {}),
+            ...(mode === "reply" && copilotTranslated?.conversationId === selected
+              ? { copilot: { capability: "translate" as const, original: copilotTranslated.original, language: copilotTranslated.language, edited: !sameText(body, copilotTranslated.text) } }
+              : mode === "reply" && copilotText?.conversationId === selected
+                ? { copilot: { capability: "suggest" as const, edited: !sameText(body, copilotText.text) } }
+                : {}),
           };
     const key = draftKey;
     failed.current.set(key, item);
@@ -1604,10 +1646,17 @@ export default function PostgresInbox({
               : item.doc,
           // E4: copies on an email reply.
           ...(item.email ? { email: item.email } : {}),
+          ...(item.copilot ? { copilot: item.copilot } : {}),
         },
         item.id,
       );
       failed.current.delete(key);
+      if (item.copilot) {
+        setCopilotText((t) => (t?.conversationId === item.conversationId ? null : t));
+        setCopilotTranslated((t) => (t?.conversationId === item.conversationId ? null : t));
+        // A reply sent as copilot's translation shows its original under it.
+        if (item.copilot.capability === "translate") translation.refresh();
+      }
       // Keep the pending row until its committed part arrives over replay.
       if (cache.current.get(item.conversationId)?.parts.has(result.partId))
         setPending((items) => items.filter((p) => p.id !== item.id));
@@ -2091,9 +2140,21 @@ export default function PostgresInbox({
                           <span> · {conversation.email}</span>
                         )}
                       </p>
-                      <h2 title={conversation?.title ?? "Conversation"}>
-                        {conversation?.title ?? "Conversation"}
-                      </h2>
+                      {copilotAccess && conversation ? (
+                        // Phase 10 K4: title and topic, correctable, marked when copilot set them.
+                        <CopilotTitle
+                          conversationId={conversation.id}
+                          title={conversation.title}
+                          titleSource={conversation.title_source ?? "generated"}
+                          topics={conversation.topics ?? []}
+                          onRename={(title) => void act({ action: "title", title }, { title, title_source: "human" })}
+                          onTopic={(topics) => void act({ action: "topics", value: topics }, { topics })}
+                        />
+                      ) : (
+                        <h2 title={conversation?.title ?? "Conversation"}>
+                          {conversation?.title ?? "Conversation"}
+                        </h2>
+                      )}
                       {conversation?.imported_from === "intercom" && (
                         <span className="pg-imported">Imported from Intercom</span>
                       )}
@@ -2311,6 +2372,8 @@ export default function PostgresInbox({
                       )}
                     </div>
                   )}
+                  <CopilotTranslateBar info={translation.info} error={translation.error} onToggle={translation.toggle} />
+                  <CopilotTranslations.Provider value={translation.view}>
                   <Timeline
                     parts={parts}
                     customer={conversation?.name}
@@ -2321,6 +2384,7 @@ export default function PostgresInbox({
                       tags: snapshot?.tags ?? [],
                     }}
                   />
+                  </CopilotTranslations.Provider>
                   {pending
                     .filter(
                       (p) =>
@@ -2403,7 +2467,92 @@ export default function PostgresInbox({
                       </button>
                     )}
                     {selected && snapshot?.capabilities.reply && <ComposerApps conversationId={selected} onInsert={insertFromApp} />}
+                    {selected && (
+                      <CopilotButtons
+                        access={copilotAccess}
+                        canReply={!!snapshot?.capabilities.reply}
+                        newSince={catchUp?.conversationId === selected ? catchUp.count : 0}
+                        onOpen={(c) => setCopilot(c)}
+                        onCompose={(action) => {
+                          const range = composer.current?.selection?.() ?? null;
+                          if (!range) return setError("Write something first, or select the text copilot should help with.");
+                          if (range.text.length > COMPOSE_LIMIT) return setError(`Select up to ${COMPOSE_LIMIT.toLocaleString()} characters for writing help.`);
+                          composeRange.current = range;
+                          setCopilot("compose", { action, text: range.text });
+                        }}
+                        translateTo={
+                          translation.info?.customerLanguage && !sameLanguage(translation.info.customerLanguage, translation.info.language)
+                            ? translation.info.customerLanguage
+                            : null
+                        }
+                        onTranslate={() => {
+                          const text = draft?.doc ? plainText(draft.doc) : "";
+                          if (!text.trim() || mode !== "reply") return setError("Write your reply first, in your own language.");
+                          setCopilot("translate", { text, to: translation.info!.customerLanguage });
+                        }}
+                      />
+                    )}
                   </div>
+                  {selected && copilot === "similar" && (
+                    <CopilotSimilar
+                      key={copilotOpen!.key}
+                      conversationId={selected}
+                      onClose={() => setCopilot(null)}
+                      onOpen={(id) => {
+                        setCopilot(null);
+                        // Like a search result: the conversation may not be in this view.
+                        void api<{ conversation: Conversation }>("history?" + new URLSearchParams({ conversation: id }))
+                          .then((h) => {
+                            setPickedConversation(h.conversation);
+                            pick(id);
+                          })
+                          .catch(report);
+                      }}
+                    />
+                  )}
+                  {selected && copilot && copilot !== "similar" && (
+                    <CopilotPanel
+                      key={copilotOpen!.key}
+                      conversationId={selected}
+                      capability={copilot}
+                      extra={copilotOpen!.extra}
+                      replaceLabel={copilot === "translate" ? "Use translation" : copilot === "compose" ? "Replace" : undefined}
+                      onReplace={
+                        copilot === "compose"
+                          ? (text) => {
+                              if (composeRange.current && composer.current?.replaceRange?.(composeRange.current, text)) setCopilot(null);
+                              else setError("Your text has changed since you asked. Select it and ask again.");
+                            }
+                          : copilot === "translate"
+                            ? (text) => {
+                                const original = String(copilotOpen!.extra?.text ?? "");
+                                const language = String(copilotOpen!.extra?.to ?? "");
+                                const doc: RichDoc = {
+                                  type: "doc",
+                                  content: text
+                                    .split(/\n{2,}/)
+                                    .map((t) => t.trim())
+                                    .filter(Boolean)
+                                    .map((t) => ({ type: "paragraph" as const, content: [{ type: "text" as const, text: t }] })),
+                                };
+                                // Decision 3: the translation replaces the draft as an editable draft.
+                                drafts.edit(selected, "reply", doc);
+                                reseed(drafts.keyOf(selected, "reply"));
+                                setCopilotTranslated({ conversationId: selected, original, language, text });
+                                setCopilot(null);
+                              }
+                            : undefined
+                      }
+                      since={catchUp?.conversationId === selected ? catchUp.since : undefined}
+                      canNote={!!snapshot?.capabilities.note}
+                      onClose={() => setCopilot(null)}
+                      onInsert={(text) => {
+                        insertText(text);
+                        setCopilotText({ conversationId: selected, text });
+                        setCopilot(null);
+                      }}
+                    />
+                  )}
                   {mode === "reply" && replyTarget && (
                     // Phase 12 E3/E4: where the reply goes, and (where the channel takes them) copies.
                     <div className="pg-reply-bar">
@@ -2416,6 +2565,20 @@ export default function PostgresInbox({
                         <TemplatePicker key={selected} conversationId={selected} templates={replyTarget.templates} onSent={() => {}} />
                       )}
                     </div>
+                  )}
+                  {mode === "reply" && copilotTranslated?.conversationId === selected ? (
+                    <CopilotProvenance
+                      inserted={copilotTranslated.text}
+                      draftText={draft?.doc ? plainText(draft.doc) : ""}
+                      label={`Translated into ${languageName(copilotTranslated.language) || copilotTranslated.language} by copilot · review before sending`}
+                    />
+                  ) : (
+                    mode === "reply" && (
+                      <CopilotProvenance
+                        inserted={copilotText?.conversationId === selected ? copilotText.text : null}
+                        draftText={draft?.doc ? plainText(draft.doc) : ""}
+                      />
+                    )
                   )}
                   <Suspense
                     fallback={

@@ -1,5 +1,70 @@
 # Changelog
 
+## Unreleased: The agent copilot: suggested replies, Ask copilot, summaries, catch-up, writing help, translation, titles and topics, and similar conversations
+
+- **Suggest reply** drafts a reply to the customer from your knowledge, written into a panel above the
+  reply as it's generated, with its sources. **Insert into reply** adds it to your draft without the
+  citations, marked "Written by copilot" until you edit it. What you send is your own reply.
+- **Ask copilot** answers your questions about the conversation from everything teammates may read,
+  internal articles included. Only you see it.
+- **When your knowledge has nothing,** copilot says so and gives only general help. A text that fails
+  its safety checks is withdrawn, with the reason.
+- **Settings › Copilot:** each capability on or off for the workspace or for one teammate, and the
+  month's tokens. Copilot comes with full seats at no charge; limited seats don't have it.
+- **A monthly budget:** set a limit on the new "Copilot tokens" meter on Usage. At the limit (or the
+  spend cap, or with an invoice unpaid) copilot pauses and says why. Copilot's tokens are never invoiced.
+- Copilot uses your own AI provider when you've connected one. What it sends is redacted when your
+  workspace redacts what goes to model providers, and recorded with its tokens.
+- **Summarize** writes a short summary of the conversation, internal notes included, for you only. Add it
+  as an internal note if the team should keep it. Asked again before anything new is said, you get the
+  same summary at once, at no cost.
+- **Catch up** appears when at least three messages or notes are new since you last looked, and says what
+  changed.
+- **When a conversation is reassigned** to someone else, or Zoe hands it over, copilot adds its summary as
+  an internal note (not for short conversations, and never twice for the same messages). Zoe's own
+  handover note is unchanged.
+- Settings › Copilot has switches for **Summaries** and **Catch-up**.
+- Relay now records which sent replies started as a copilot suggestion, and whether they were edited,
+  beside the reply and never in what the customer receives.
+- **Writing help** expands, shortens, makes friendlier or more formal, or fixes the grammar of the text you
+  select (or your whole draft), and replaces it in place when you choose.
+- **Translate this conversation** shows each of the customer's messages in your language, new ones
+  included, with a good or poor rating on each. It's off until you turn it on, per conversation.
+- **Translate to <language>** translates your reply into the customer's language as a draft you can edit.
+  The customer gets the translation; your original stays beside it for the team.
+- **Your language** is a new setting in your profile. Settings › Copilot sets the **tone** of translated
+  replies and a **glossary** of terms to keep or translate one way.
+- **Titles and topics:** when a conversation reaches your team, copilot gives it a short title and, if one
+  fits, one of Zoe's topics, both marked "by copilot" in the header. Rename it or choose another topic and
+  your choice stays; copilot never replaces a title or topic a teammate chose. Your corrections are recorded.
+- **Similar conversations** lists resolved conversations like the one you have open, with what was asked
+  and the last reply, from those you're allowed to see. Select one to open it.
+- **Settings › Teammates** shows each teammate's copilot (all on, what's off, or not on a limited seat),
+  linked to Settings › Copilot, which has switches for **Titles and topics** and **Similar conversations**.
+- A new help article, **The agent copilot**, explains all of it.
+- **Fixed:** something new in a conversation (a message, an event, copilot's title) no longer throws away a
+  company, tag or attribute you're in the middle of editing in the conversation's details.
+- Behind the `copilot_v1` flag, off by default.
+
+## Unreleased: Help articles on channels, people, reports and the API
+
+- **Eight new illustrated articles** in Relay's help center, with 18 pictures recorded from Relay itself:
+  - email: your inbound address, sending domain and suppressions;
+  - WhatsApp, SMS, Instagram, Facebook, Slack and Discord;
+  - phone calls;
+  - websites, the AI index and content health;
+  - people, companies and their data;
+  - outbound messages, events and subscriptions;
+  - reports and the live dashboard;
+  - the API, webhooks and apps.
+- **Three new collections:** "Channels", "People, outbound and reports" and "Developers". The
+  knowledge sources article joins "Knowledge and channels".
+- **Documentation is complete:** every area and Settings page now has a written article, and a new one
+  can't be added without its article.
+- **Fixed:** Knowledge's Websites, AI index and Content health pages showed as a narrow panel at the
+  right of an empty page. They fill the page again.
+- **Fixed:** Outbound's message list and some Settings tables spread their rows over the whole page.
+
 ## Unreleased: Help articles on running a workspace
 
 - **Eight new illustrated articles** in Relay's help center, with 18 pictures recorded from Relay itself:

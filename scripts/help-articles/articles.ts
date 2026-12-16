@@ -5,6 +5,8 @@
  */
 import { bullets, callout, h2, h3, image, note, p, steps, table, tip, warn, type Block } from "./doc";
 import { WORKSPACE_ARTICLES } from "./articles-workspace";
+import { CHANNEL_ARTICLES } from "./articles-channels";
+import { COPILOT_ARTICLES } from "./articles-copilot";
 
 export type HelpArticle = {
   key: string;
@@ -12,7 +14,16 @@ export type HelpArticle = {
   collection: CollectionKey;
   body: Block[];
 };
-export type CollectionKey = "start" | "inbox" | "tickets" | "automation" | "knowledge" | "workspace";
+export type CollectionKey =
+  | "start"
+  | "inbox"
+  | "tickets"
+  | "automation"
+  | "knowledge"
+  | "workspace"
+  | "channels"
+  | "people"
+  | "developers";
 export type HelpCollection = {
   key: CollectionKey;
   name: string;
@@ -56,6 +67,25 @@ export const COLLECTIONS: HelpCollection[] = [
     name: "Your workspace and security",
     description: "Teammates, roles, signing in, security, privacy, billing and moving from Intercom.",
     icon: "shield",
+  },
+  // Phase 17 L4c2b (decision 49), appended after L4c2a's.
+  {
+    key: "channels",
+    name: "Channels",
+    description: "Email, WhatsApp, SMS, Instagram, Facebook, Slack, Discord and phone calls.",
+    icon: "mail",
+  },
+  {
+    key: "people",
+    name: "People, outbound and reports",
+    description: "Your customers and their data, messages you start, and how your team is doing.",
+    icon: "users",
+  },
+  {
+    key: "developers",
+    name: "Developers",
+    description: "The API, webhooks and apps built on Relay.",
+    icon: "code",
   },
 ];
 
@@ -891,4 +921,8 @@ export const ARTICLES: HelpArticle[] = [
   },
   // Phase 17 L4c2a: appended, so the earlier articles keep their ids.
   ...WORKSPACE_ARTICLES,
+  // Phase 17 L4c2b.
+  ...CHANNEL_ARTICLES,
+  // Phase 10 K4.
+  ...COPILOT_ARTICLES,
 ];

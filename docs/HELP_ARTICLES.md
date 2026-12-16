@@ -1,6 +1,6 @@
 # Help articles about Relay, for demos
 
-Twenty-one illustrated articles explaining how to use Relay, published in the local demo
+Thirty illustrated articles explaining how to use Relay, published in the local demo
 workspace's **Relay Help** center. They give a demo something real to show: a help center
 with collections, search and article pages, the same articles in Knowledge, and Zoe answering
 from them in the Playground and the messenger. Everything runs on your own computer, with no
@@ -30,16 +30,20 @@ Then open:
 | Getting started (the dev command's own collection) | A tour of Relay · Your profile, notifications and theme |
 | The inbox | Replying, internal notes and @mentions · Assign, snooze, close and prioritise · Views, team inboxes and bulk actions · Saving replies as macros |
 | Tickets and service levels | Tickets and ticket types · Teams, assignment and workload · Office hours and SLAs |
-| Automation and AI | Zoe, your AI agent · Building a workflow · Using your own AI provider |
+| Automation and AI | Zoe, your AI agent · Building a workflow · Using your own AI provider · The agent copilot (phase 10 K4) |
 | Knowledge and channels | Writing articles and running your help center · Setting up the messenger |
 | Your workspace and security (L4c2a) | Signing in, two-factor and your devices · Teammates, roles and permissions · Your workspace and its brands · Moving from Intercom · Security: two-factor, single sign-on, sessions and the audit log · Privacy: data requests, retention and redaction · Your plan, seats, usage and invoices |
+| Channels (L4c2b) | Email: your inbound address, sending domain and suppressions · WhatsApp, SMS, Instagram, Facebook, Slack and Discord · Phone calls |
+| People, outbound and reports (L4c2b) | People, companies and their data · Outbound messages, events and subscriptions · Reports and the live dashboard |
+| Developers (L4c2b) | The API, webhooks and apps |
 
 Each has two to six illustrations: animated clips with a cursor, click ripples and captions, and
-annotated stills with numbered markers that the text refers to. 55 pictures, about 3.2 MB in all, saved
+annotated stills with numbered markers that the text refers to. 73 pictures, about 3.8 MB in all, saved
 as WebP at 960 pixels wide. Articles link to each other by record, so links survive renames.
 
 Nothing in them needs hosting. Custom domains, real email, WhatsApp and SMS providers, single
-sign-on and payments are left out. Zoe's answers in the pictures come from the offline stand-in,
+sign-on and payments are left out: L4c2b's channel pictures show the dev command's stand-in
+connections, and no website is synced and no webhook created while recording. Zoe's answers in the pictures come from the offline stand-in,
 and one article says so. Videos from YouTube or Vimeo would need the internet, so the
 illustrations are animated images instead.
 
@@ -51,6 +55,10 @@ illustrations are animated images instead.
 | `scripts/help-articles/articles-workspace.ts` | L4c2a's eight articles about running a workspace, appended to `ARTICLES` so the earlier ones keep their ids. |
 | `scripts/help-articles/seed.ts` | `seedHelpArticles`: resolves images to file ids and links to record ids, checks each document as publishing would (`normalizeDoc(…, { article: true })`), and seeds it. |
 | `scripts/help-articles/scenes.ts` | One scene per picture: what to click and type, in Playwright. |
+| `scripts/help-articles/articles-channels.ts` | L4c2b's eight about channels, knowledge sources, people, outbound, reports and developers, appended after L4c2a's. |
+| `scripts/help-articles/scenes-channels.ts` | Their scenes, appended to `SCENES`; forms that would reach outside (a website sync, a webhook) are filled but never submitted. |
+| `scripts/help-articles/articles-copilot.ts` | Phase 10 K4's article about the agent copilot, appended after L4c2b's. |
+| `scripts/help-articles/scenes-copilot.ts` | Its scenes, recorded with the capture relay's stand-in copilot; a suggestion or summary is shown, never sent or added. |
 | `scripts/help-articles/scenes-workspace.ts` | Their scenes, appended to `SCENES`. A scene that needs earlier state (a password, the Intercom connection) makes it when it's missing, so each records alone. Nothing reaches a provider: the import reads the local Intercom stand-in, and the AI provider form is never saved. |
 | `scripts/help-articles/studio.ts` | Records a scene: cursor, ripples, captions, markers; frames into an animated WebP, or one still. |
 | `scripts/help-articles/capture.ts` | Runs scenes against a fresh in-memory relay and writes `media/<scene>.webp`. |
@@ -66,7 +74,8 @@ index is rebuilt:
   picture back in storage under `demo/knowledge/help-articles/<scene>/clean`. Each use of a picture
   is its own `article_image` file row, and they share that storage key.
 - The new collections come after the dev command's own, in the order of `COLLECTIONS` (L4c2a's
-  *Your workspace and security* last); *Getting started* reuses the existing collection.
+  *Your workspace and security*, then L4c2b's *Channels*, *People, outbound and reports* and
+  *Developers*); *Getting started* reuses the existing collection.
 
 ## Changing them
 
@@ -98,3 +107,12 @@ check that an edit is kept and the pictures still load.
 The **New view** dialog opened behind the inbox menu, so it couldn't be used while the menu was
 showing. Dialog backdrops now sit above the side menus (`agent/inbox.css`, `.pg-modal-backdrop`
 z-index 20 → 50), with the mention list above them (`.pg-mention-popup` 40 → 55).
+
+L4c2b found two styling faults while recording. Knowledge's **Websites**, **AI index** and
+**Content health** pages drew as a narrow drawer at the right. Their layout class, `.pg-help`, had
+lost its rule in the help center's rebuild, and L3b's Help panel later took the name for its fixed
+drawer. Those pages now have their own classes (`.pg-knowledge-page`, `.pg-knowledge-bar`,
+`.pg-knowledge-form`), and the Help panel is `.pg-help-panel`. `tests/browser/help.spec.ts` checks
+both. Separately, a `.pg-people-table` placed straight in a page's column (Outbound's list, several
+Settings tables) stretched its rows to fill the page. It now keeps its rows' height, which
+`tests/browser/outbound-area.spec.ts` checks.

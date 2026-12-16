@@ -125,6 +125,11 @@ const routes = {
     "usage",
     "usage-units",
     "ai-providers",
+    "copilot-access",
+    "copilot-settings",
+    "copilot-translations",
+    "copilot-triage",
+    "copilot-similar",
     "import",
     "invoices",
     "invoice",
@@ -208,6 +213,10 @@ const routes = {
     "ai-settings",
     "zoe-identity",
     "zoe-playground",
+    "copilot",
+    "copilot-settings",
+    "copilot-translating",
+    "copilot-translation-rating",
     "zoe-guidance",
     "zoe-specialist",
     "zoe-review",
@@ -437,7 +446,11 @@ export async function bridgeAgentRequest(
       new Request(target, {
         method: request.method,
         redirect: "error",
-        signal: AbortSignal.timeout(15000),
+        // Phase 10 K1: copilot streams for up to a minute, and stops when the teammate does.
+        signal:
+          path === "copilot"
+            ? AbortSignal.any([request.signal, AbortSignal.timeout(60000)])
+            : AbortSignal.timeout(15000),
         headers: {
           authorization: "Bearer " + proof,
           "content-type": "application/json",

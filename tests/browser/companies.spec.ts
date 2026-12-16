@@ -44,7 +44,7 @@ test("a customer's companies show in the sidebar, and a teammate adds, changes a
   const doomed = await call("POST", "/companies", { company_id: "doomed", name: "Doomed Ventures" });
   const contact = await call("POST", "/contacts", { email: "jill@example.test", name: "Jill Valentine" });
   expect((await call("POST", `/contacts/${contact.body.id}/companies`, { company_id: umbrella.body.id, role: "Security lead" })).status).toBe(200);
-  await call("POST", "/conversations", { contact_id: contact.body.id, body: "Our seats ran out" });
+  const started = await call("POST", "/conversations", { contact_id: contact.body.id, body: "Our seats ran out" });
 
   // Shown: the company with its plan, seats and spend, the customer's role, and its custom data.
   await page.goto(relay.hostOrigin + "/agent");
@@ -79,6 +79,11 @@ test("a customer's companies show in the sidebar, and a teammate adds, changes a
   await companies.getByRole("button", { name: "Add to a company" }).click();
   await companies.getByLabel("Company").fill("Doomed");
   const choice = companies.getByRole("button", { name: /Doomed Ventures/ });
+  await expect(choice).toBeVisible();
+  // Something new in the conversation reloads the details; the picker and what's typed in it stay.
+  expect((await call("POST", `/conversations/${started.body.id}/reply`, { body: "Looking into it now." })).status).toBe(200);
+  await expect(page.locator(".pg-thread")).toContainText("Looking into it now.");
+  await expect(companies.getByLabel("Company")).toHaveValue("Doomed");
   await expect(choice).toBeVisible();
   expect((await call("DELETE", `/companies/${doomed.body.id}`)).body.deleted).toBe(true);
   await choice.click();

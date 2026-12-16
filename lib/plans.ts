@@ -81,6 +81,8 @@ export const UNIT_PRICES: Record<import("./meters").MeterId, number | null> = {
   outbound_chats: null,
   outbound_banners: null,
   connector_calls: null,
+  // Phase 10 K1: included in full seats, never invoiced (`billed` in lib/meters.ts).
+  copilot_tokens: 0,
 };
 
 const RANK: Record<PlanId, number> = { starter: 0, pro: 1, enterprise: 2 };

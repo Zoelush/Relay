@@ -160,6 +160,7 @@ const SCREENS: Screen[] = [
   settings("outbound", at("outbound")),
   { ...settings("ai-agent", at("zoe", "overview")), to: "Zoe AI agent" },
   settings("ai-providers", at("ai-providers")),
+  settings("copilot", at("copilot-settings")),
   settings("import", at("import")),
   linked("help-centers", "Help centers", "No help center yet"),
   linked("websites", "Websites", "No websites yet"),

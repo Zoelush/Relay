@@ -1,4 +1,5 @@
 import { pausedFor } from "./limits";
+import type { CopilotModel } from "./copilot-model";
 import { claimModel, modelFailed, modelSucceeded } from "./ai-breaker";
 import { channels } from "./channels";
 
@@ -151,6 +152,11 @@ export type AiEnvironment = {
    * with its own instead (`withWorkspaceModels`).
    */
   providers?: ProviderEnvironment;
+  /**
+   * Phase 10 K1: copilot's model, Relay's AI (Claude streaming, or the stand-in locally). Without
+   * it, copilot uses the stand-in only where tests and the local relay say so; deployed, it's set.
+   */
+  copilot?: CopilotModel;
 };
 export const DEFAULT_AGENT = "default";
 /** At most this many earlier messages go to the model. */
@@ -1903,6 +1909,13 @@ async function handOver(
       { aiHandover: { trigger: h.trigger, teamId: team } },
       "internal",
     );
+    // Phase 10 K2 (decision 11): copilot adds its own written summary after Zoe's note.
+    {
+      const { queueCopilotSummary, queueCopilotTriage } = await import("./copilot");
+      await queueCopilotSummary(db, w, c.id, "handover", {});
+      // K4: the conversation reaches the team now, so copilot gives it its title and topic.
+      await queueCopilotTriage(db, w, c.id, "handover");
+    }
     const before = { assigned: c.assigned, status: c.status, team_id: c.team_id };
     if (team && c.team_id !== team) {
       await append(

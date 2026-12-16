@@ -66,6 +66,9 @@ export async function listTeammates(db: Sql, w: string, principal: string) {
       [w],
     )
   ).rows;
+  // Phase 10 K4 (decision 20): each teammate's copilot, shown here and changed on Settings › Copilot.
+  const { copilotStatusOf } = await import("./copilot");
+  const copilot = await copilotStatusOf(db, w, teammates);
   return {
     you: self.id,
     teammates: teammates.map((t) => ({
@@ -78,6 +81,7 @@ export async function listTeammates(db: Sql, w: string, principal: string) {
       teams: t.teams,
       // Phase 16 C3a: signs in with a password (so a reset can be sent).
       passwordSignIn: t.password,
+      ...(copilot ? { copilot: copilot.get(t.id)! } : {}),
     })),
     roles: (await listRoles(db, w, principal)).roles,
   };

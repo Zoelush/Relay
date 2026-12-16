@@ -41,6 +41,10 @@ const SOURCES: Record<MeterId, string> = {
   connector_calls: `SELECT k.id,k.created_at AS at,1 AS quantity,k.conversation_id,NULL::text AS contact_id,n.name AS detail
      FROM ai_connector_calls k JOIN ai_connectors n ON n.workspace_id=k.workspace_id AND n.id=k.connector_id
      WHERE k.workspace_id=$1 AND k.source IN ('agent','workflow') AND k.result='ok' AND k.created_at>=$2 AND k.created_at<$3`,
+  // Phase 10 K1: each copilot call's tokens, in and out (a failed call that wrote nothing counts what it sent).
+  copilot_tokens: `SELECT c.id,c.created_at AS at,COALESCE(c.input_tokens,0)+COALESCE(c.output_tokens,0) AS quantity,c.conversation_id,NULL::text AS contact_id,
+     'Copilot: ' || replace(c.capability,'_',' ') AS detail
+     FROM ai_model_calls c WHERE c.workspace_id=$1 AND c.kind='copilot' AND c.created_at>=$2 AND c.created_at<$3`,
 };
 const toUnit = (meter: MeterId, r: Row): Unit => ({
   id: r.id,

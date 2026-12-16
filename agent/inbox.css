@@ -531,6 +531,68 @@ kbd { font:11px ui-monospace, monospace; border:1px solid var(--pg-border-strong
 .pg-macro-group h3 { font-size:13px; margin:12px 0 6px; color:var(--pg-text-3); }
 .rich-variable, .pg-editor .rich-variable { display:inline-block; padding:0 4px; border-radius:4px; background:var(--pg-variable-bg); color:var(--pg-variable-text); font-size:.92em; }
 .pg-macro-notice { color:var(--pg-accent); font-size:11px; margin-left:auto; margin-right:8px; }
+/* Phase 10 K1: the copilot, in the violet tint (Zoe keeps her teal): its buttons beside the modes, its
+   panel above the reply, and the mark on text it wrote until the teammate edits it. */
+.pg-copilot-button { margin-left:6px; display:inline-flex; align-items:center; gap:4px; color:var(--pg-tint-violet); }
+.pg-copilot-button:disabled { color:var(--pg-muted); }
+.pg-copilot { border:1px solid var(--pg-border); border-left:3px solid var(--pg-tint-violet); background:var(--pg-surface); border-radius:8px; margin:8px 10px 0; padding:8px 10px; display:flex; flex-direction:column; gap:6px; max-height:280px; overflow:auto; }
+.pg-copilot-head { display:flex; align-items:center; gap:6px; color:var(--pg-tint-violet); }
+.pg-copilot-head h3 { margin:0; font-size:13px; color:var(--pg-text); }
+.pg-copilot-head small { color:var(--pg-muted); font-size:11px; }
+.pg-copilot-close { margin-left:auto; background:none; border:0; color:var(--pg-muted); cursor:pointer; padding:2px; }
+.pg-copilot-ask { display:flex; gap:6px; }
+.pg-copilot-ask button { background:var(--pg-tint-violet); color:var(--pg-on-accent); border:0; border-radius:6px; padding:4px 12px; cursor:pointer; }
+.pg-copilot-ask button:disabled { background:var(--pg-chip); color:var(--pg-muted); cursor:default; }
+.pg-copilot-ask input { flex:1; min-width:0; border:1px solid var(--pg-input-border); border-radius:6px; padding:5px 8px; background:var(--pg-surface); color:var(--pg-text); }
+.pg-copilot-body p { margin:0; font-size:13px; line-height:1.5; white-space:pre-wrap; color:var(--pg-text); }
+.pg-copilot-waiting { color:var(--pg-muted) !important; }
+.pg-copilot-general { color:var(--pg-text-2) !important; font-size:12px !important; }
+.pg-copilot-caution { color:var(--pg-warn-text) !important; font-size:12px !important; margin-top:4px !important; }
+.pg-copilot-note { color:var(--pg-danger-text) !important; font-size:12px !important; }
+.pg-copilot-sources { margin:6px 0 0; padding:0; list-style:none; display:flex; flex-wrap:wrap; gap:4px 10px; font-size:12px; color:var(--pg-text-2); }
+.pg-copilot-sources li { display:inline-flex; align-items:center; gap:3px; }
+.pg-copilot-actions { display:flex; gap:6px; justify-content:flex-start; }
+.pg-copilot-actions:empty { display:none; }
+.pg-copilot-actions button { display:inline-flex; align-items:center; gap:4px; background:none; border:1px solid var(--pg-border-strong); border-radius:6px; padding:4px 10px; color:var(--pg-text); cursor:pointer; }
+.pg-copilot-actions .pg-copilot-insert { background:var(--pg-tint-violet); color:var(--pg-on-accent); border-color:var(--pg-tint-violet); }
+.pg-copilot-chip { justify-self:start; display:inline-flex; align-items:center; gap:4px; white-space:nowrap; color:var(--pg-tint-violet); background:var(--pg-tint-violet-bg); border-radius:10px; padding:1px 8px; font-size:11px; margin:6px 14px 0; }
+/* Phase 10 K3: writing help, the translation bar, translations under messages, and the glossary. */
+select.pg-copilot-compose { background:none; border:0; font:inherit; font-size:13px; cursor:pointer; padding:2px 0; }
+select.pg-copilot-compose:disabled { color:var(--pg-muted); cursor:default; }
+.pg-copilot-translate-bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 14px; padding:6px 10px; border-radius:8px; background:var(--pg-tint-violet-bg); color:var(--pg-text); font-size:12px; }
+.pg-copilot-translate-bar > svg { color:var(--pg-tint-violet); }
+.pg-copilot-translate-bar button { background:none; border:1px solid var(--pg-border-strong); border-radius:6px; padding:2px 8px; color:var(--pg-text); cursor:pointer; font-size:12px; }
+.pg-copilot-translate-bar small { color:var(--pg-danger-text); }
+.pg-copilot-translation { margin-top:6px; padding-top:6px; border-top:1px dashed var(--pg-border-strong); }
+.pg-copilot-translation small { display:inline-flex; align-items:center; gap:4px; color:var(--pg-tint-violet); font-size:11px; }
+.pg-copilot-translation p { margin:2px 0 0; white-space:pre-wrap; }
+.pg-copilot-rate { display:inline-flex; gap:2px; margin-top:2px; }
+.pg-copilot-rate button { background:none; border:1px solid transparent; border-radius:4px; padding:1px 4px; color:var(--pg-muted); cursor:pointer; }
+.pg-copilot-rate button[aria-pressed="true"] { color:var(--pg-tint-violet); border-color:var(--pg-tint-violet); }
+.pg-copilot-original-toggle { display:inline-flex; align-items:center; gap:4px; background:none; border:0; padding:0; color:var(--pg-tint-violet); font-size:11px; cursor:pointer; }
+.pg-copilot-tone { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+.pg-copilot-glossary-title { margin:4px 0 6px; font-size:13px; }
+.pg-copilot-term input, .pg-copilot-term select, .pg-copilot-tone select { border:1px solid var(--pg-input-border); border-radius:6px; padding:5px 8px; background:var(--pg-surface); color:var(--pg-text); }
+.pg-copilot-glossary { list-style:none; margin:0 0 8px; padding:0; display:grid; gap:4px; }
+.pg-copilot-glossary li { display:flex; align-items:center; gap:8px; }
+.pg-copilot-glossary button { margin-left:auto; }
+.pg-copilot-term { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+/* Phase 10 K4: the header's title and topic, and similar conversations. */
+.pg-copilot-title { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.pg-copilot-title-row { display:flex; align-items:center; gap:6px; min-width:0; }
+.pg-copilot-title-row h2 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pg-copilot-title-row input { min-width:0; flex:1; font:inherit; font-size:13px; border:1px solid var(--pg-input-border); border-radius:6px; padding:2px 6px; background:var(--pg-surface); color:var(--pg-text); }
+.pg-copilot-rename { background:none; border:0; padding:2px; color:var(--pg-muted); cursor:pointer; display:inline-flex; }
+.pg-copilot-rename:hover { color:var(--pg-text); }
+.pg-copilot-mark { display:inline-flex; align-items:center; gap:3px; white-space:nowrap; color:var(--pg-tint-violet); background:var(--pg-tint-violet-bg); border-radius:10px; padding:0 6px; font-size:11px; }
+.pg-copilot-topic { display:flex; align-items:center; gap:6px; }
+.pg-copilot-topic select { font:inherit; font-size:12px; border:1px solid var(--pg-border); border-radius:6px; padding:1px 4px; background:var(--pg-surface); color:var(--pg-text-2); max-width:220px; }
+.pg-copilot-similar { margin:0; padding:0; list-style:none; display:grid; gap:8px; }
+.pg-copilot-similar li { display:grid; gap:2px; padding-bottom:6px; border-bottom:1px dashed var(--pg-border); }
+.pg-copilot-similar li:last-child { border-bottom:0; }
+.pg-copilot-similar button { justify-self:start; background:none; border:0; padding:0; font:inherit; font-size:13px; font-weight:600; color:var(--pg-tint-violet); cursor:pointer; text-align:left; }
+.pg-copilot-similar small { color:var(--pg-muted); font-size:11px; }
+.pg-copilot-similar p { font-size:12px !important; color:var(--pg-text-2) !important; }
 /* Step D2: conversation details sidebar. */
 .pg-context { width:300px; flex-shrink:0; overflow:auto; border-left:1px solid var(--pg-border); background:var(--pg-surface); padding:16px; display:grid; align-content:start; gap:18px; font-size:13px; }
 .pg-context h3 { margin:0 0 8px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--pg-text-3); }
@@ -995,6 +1057,15 @@ button.pg-account-item:not(:disabled):hover, a.pg-account-item:hover { backgroun
 .pg-index-card dd { margin:0; }
 .pg-index-card progress { width:100%; accent-color:var(--pg-accent); }
 .pg-index-state { font-size:13px; color:var(--pg-text-2); }
+/* Knowledge's Websites, AI index and Content health pages: they once shared .pg-help, .pg-help-bar and
+   .pg-help-settings, which the help center rebuild removed and L3b's panel reused (L4c2b). */
+.pg-knowledge-page { overflow:auto; padding:16px 22px; display:flex; flex-direction:column; gap:14px; }
+.pg-knowledge-bar { display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+.pg-knowledge-bar label { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.pg-knowledge-form { display:flex; flex-direction:column; gap:8px; border:1px solid var(--pg-border); border-radius:9px; padding:12px; background:var(--pg-surface); }
+.pg-knowledge-form h3 { margin:0; }
+.pg-knowledge-form label { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.pg-knowledge-form fieldset { border:1px solid var(--pg-border-subtle); border-radius:7px; display:flex; flex-direction:column; gap:6px; }
 .pg-health-summary { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; }
 .pg-health-summary li { display:flex; flex-direction:column; gap:2px; padding:12px 14px; border:1px solid var(--pg-border); border-radius:10px; background:var(--pg-surface); }
 .pg-health-summary strong { font-size:22px; font-variant-numeric:tabular-nums; }
@@ -1770,6 +1841,8 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-people-rule input[type="number"] { width:84px; }
 .pg-people-split { display:flex; gap:14px; align-items:flex-start; min-width:0; }
 .pg-people-table { flex:1; min-width:0; }
+/* In a page's column (Outbound's list, Settings' tables) it takes its rows' height, not the page's (L4c2b). */
+.pg-settings-body > .pg-people-table { flex:0 0 auto; }
 .pg-people-table th, .pg-people-table td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--pg-border-subtle); overflow-wrap:anywhere; }
 .pg-people-table tr[aria-selected="true"] { background:var(--pg-selected); }
 .pg-people-person { flex:none; width:320px; max-width:100%; display:flex; flex-direction:column; gap:10px; padding:14px 16px; border:1px solid var(--pg-border); border-radius:12px; background:var(--pg-surface); }
@@ -2632,7 +2705,8 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-settings-body > .pg-messenger-tabs { flex-shrink: 0; overflow-y: hidden; }
 
 /* Phase 17 L3b: Help, Relay's own messenger in a panel beside the app (agent/help.tsx). */
-.pg-help { position:fixed; top:0; right:0; bottom:0; z-index:45; width:min(420px,100vw); display:flex; flex-direction:column; background:var(--pg-surface); border-left:1px solid var(--pg-border); box-shadow:-12px 0 40px var(--pg-shadow); outline:none; animation:pg-fade .15s ease; }
+/* Relay's Help panel (L3b), named apart from Knowledge's pages (.pg-knowledge-page, L4c2b). */
+.pg-help-panel { position:fixed; top:0; right:0; bottom:0; z-index:45; width:min(420px,100vw); display:flex; flex-direction:column; background:var(--pg-surface); border-left:1px solid var(--pg-border); box-shadow:-12px 0 40px var(--pg-shadow); outline:none; animation:pg-fade .15s ease; }
 .pg-help-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border-bottom:1px solid var(--pg-border); }
 .pg-help-head h2 { font-size:15px; margin:0; }
 .pg-help-close { display:inline-grid; place-items:center; width:30px; height:30px; border:0; border-radius:8px; background:transparent; color:var(--pg-muted); cursor:pointer; }
