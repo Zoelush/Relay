@@ -91,7 +91,8 @@ test("the live dashboard, from the inbox: now, as the server counts it, and the 
   await expect.poll(() => site.frames().some((f) => f.url().includes("/messenger/frame.html")), { timeout: 15000 }).toBe(true);
   const frame = site.frames().find((f) => f.url().includes("/messenger/frame.html"))!;
   await frame.getByRole("button", { name: "Start a conversation" }).click();
-  await frame.getByRole("textbox", { name: "Write your message" }).fill("Is anyone there? Live test");
+  // One sentence: copilot may title the conversation after the first (phase 10 K4), and it must keep "Live test".
+  await frame.getByRole("textbox", { name: "Write your message" }).fill("Live test: is anyone there?");
   await frame.getByRole("button", { name: "Send message" }).click();
 
   await page.goto(relay.hostOrigin + "/agent");
@@ -114,7 +115,7 @@ test("the live dashboard, from the inbox: now, as the server counts it, and the 
   const queue = area.getByRole("region", { name: "Waiting longest" });
   await queue.getByRole("button", { name: /Live test/ }).click();
   await expect(page).not.toHaveURL(/#reports/);
-  await expect(page.getByText("Is anyone there? Live test").first()).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText("Live test: is anyone there?").first()).toBeVisible({ timeout: 15000 });
 });
 
 test("a teammate who may not view reports has no Reports in the strip, and the flow is refused", async ({ page }) => {
