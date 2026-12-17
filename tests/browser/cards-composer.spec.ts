@@ -78,6 +78,10 @@ async function open(page: Page) {
 test("cards show who, when, the latest message and the assignee; the header, composer and details follow Intercom", async ({
   page,
 }) => {
+  // Room for the composer's whole layout: with the menu, list and details open, 1440 leaves the
+  // conversation exactly THREAD_MIN, where copilot's buttons wrap Macros off Reply's row and Send
+  // moves below the formatting (the 1280 test below covers that).
+  await page.setViewportSize({ width: 1680, height: 900 });
   await conversation("Zack Jones", "How do I set up KYC verification?", [
     ["reply", { text: "Kindly provide your account email address." }],
     ["note", { text: "Kindly assist this trader with the KYC link." }],
@@ -90,8 +94,10 @@ test("cards show who, when, the latest message and the assignee; the header, com
   await conversation("Maria Silva", "Payout request pending");
   await open(page);
 
+  // Reaching the team, a conversation is titled by copilot's triage (phase 10 K4); the local stand-in
+  // takes the customer's first message without its closing "?", so cards are found by that.
   // A note leads with "Note", your own reply with "You", a customer's message with nothing.
-  const zack = card(page, "How do I set up KYC verification?");
+  const zack = card(page, "How do I set up KYC verification");
   await expect(zack).toBeVisible({ timeout: 15000 });
   await expect(zack.locator(".pg-avatar")).toHaveText("ZJ");
   await expect(zack).toContainText("Zack Jones");
@@ -105,7 +111,7 @@ test("cards show who, when, the latest message and the assignee; the header, com
     "Assigned to Support teammate",
   );
   await expect(
-    card(page, "What platforms do you offer?").locator(".pg-card-preview"),
+    card(page, "What platforms do you offer").locator(".pg-card-preview"),
   ).toHaveText("You: Currently we only offer Tradovate.");
   await expect(
     card(page, "Payout request pending").locator(".pg-card-preview"),
@@ -123,7 +129,7 @@ test("cards show who, when, the latest message and the assignee; the header, com
   await expect(header.locator(".pg-avatar")).toHaveText("ZJ");
   await expect(header).toContainText("Zack Jones");
   await expect(
-    thread.getByRole("heading", { name: "How do I set up KYC verification?" }),
+    thread.getByRole("heading", { name: "How do I set up KYC verification" }),
   ).toBeVisible();
 
   // Bubbles: the customer's on the left, the team's on the right in a different colour.
