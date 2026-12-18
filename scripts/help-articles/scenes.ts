@@ -201,7 +201,8 @@ export const SCENES: Scene[] = [
         { target: c.getByRole("button", { name: "Reply", exact: true }), n: 1, place: "top" },
         { target: c.getByRole("button", { name: "Internal note", exact: true }), n: 2, place: "top" },
         { target: c.getByRole("button", { name: "Side conversation" }), n: 3, place: "top" },
-        { target: c.getByRole("button", { name: /^Macros/ }), n: 4, place: "top" },
+        // In a narrow composer Macros starts the top row's second line: its marker goes beside it.
+        { target: c.getByRole("button", { name: /^Macros/ }), n: 4, place: "left" },
         { target: c.getByRole("toolbar").first(), n: 5, place: "left" },
         { target: c.getByRole("button", { name: "Send reply" }), n: 6, place: "left" },
       ]);

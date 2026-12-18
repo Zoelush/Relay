@@ -3,6 +3,7 @@ import { startLocalRelay } from "../../scripts/local-relay";
 import { tenant } from "../../server/db";
 import { getIdentity } from "../../server/people";
 import { command } from "../../server/conversations";
+import { chooseCopilot, closeCopilot, copilotItem } from "./copilot-menu";
 
 /**
  * The agent copilot, K2 (phase 10; docs/COPILOT_STEP2.md): a summary on request, kept until
@@ -51,7 +52,7 @@ test("a summary is written on request and kept until something new is said; catc
   await openConversation(page, "My order 1234");
 
   // On request: streamed into the panel, from the messages and the internal note.
-  await page.getByRole("button", { name: "Summarize" }).click();
+  await chooseCopilot(page, "Summarize");
   const panel = page.getByRole("region", { name: "Summary" });
   await expect(panel).toContainText("Only you can see this");
   await expect(panel.locator(".pg-copilot-text")).toContainText('- The customer asked "My order 1234 hasn\'t arrived."', { timeout: 15000 });
@@ -68,7 +69,7 @@ test("a summary is written on request and kept until something new is said; catc
   const calls = async () => (await sql("SELECT count(*)::int AS n FROM ai_model_calls WHERE kind='copilot' AND capability<>'triage' AND conversation_id=$1", [conversationId]))[0].n;
   expect(await calls()).toBe(1);
   await panel.getByRole("button", { name: "Close copilot" }).click();
-  await page.getByRole("button", { name: "Summarize" }).click();
+  await chooseCopilot(page, "Summarize");
   await expect(panel).toContainText("Nothing has changed since this summary was written.");
   expect(await calls()).toBe(1);
   await panel.getByRole("button", { name: "Close copilot" }).click();
@@ -107,8 +108,9 @@ test("with summaries switched off in Settings, there's no Summarize and reassign
   await expect(page.getByRole("status").filter({ hasText: "Summaries off for the workspace." })).toBeVisible();
 
   await openConversation(page, "My parcel 5678");
-  await expect(page.getByRole("button", { name: "Ask copilot" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Summarize" })).toHaveCount(0);
+  await expect(await copilotItem(page, "Ask copilot")).toBeVisible();
+  await expect(await copilotItem(page, "Summarize")).toHaveCount(0);
+  await closeCopilot(page);
 
   // Reassigned: no summary job is queued, so no note, and nothing is spent.
   await assign(conversationId, "grace");

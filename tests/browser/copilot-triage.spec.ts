@@ -3,6 +3,7 @@ import { startLocalRelay } from "../../scripts/local-relay";
 import { tenant } from "../../server/db";
 import { getIdentity } from "../../server/people";
 import { command } from "../../server/conversations";
+import { chooseCopilot, closeCopilot, copilotItem } from "./copilot-menu";
 
 /**
  * The agent copilot, K4 (phase 10; docs/COPILOT_STEP4.md): a new conversation titled and given one
@@ -85,7 +86,7 @@ test("copilot titles a new conversation and gives it a topic; the teammate corre
     ]);
 
   // Similar conversations: the resolved one, with its reply; opening it leaves this one.
-  await page.getByRole("button", { name: "Similar conversations" }).click();
+  await chooseCopilot(page, "Similar conversations");
   const panel = page.getByRole("region", { name: "Similar conversations" });
   const list = panel.getByRole("list", { name: "Similar resolved conversations" });
   await expect(list.getByRole("listitem")).toHaveCount(1, { timeout: 15000 });
@@ -121,7 +122,8 @@ test("with titles and topics and similar conversations switched off, a new conve
   const header = page.locator(".pg-copilot-title");
   await expect(header.locator("[data-copilot-title]")).toHaveCount(0);
   await expect(header.getByRole("combobox", { name: "Topic" })).toHaveValue("");
-  await expect(page.getByRole("button", { name: "Similar conversations" })).toHaveCount(0);
+  await expect(await copilotItem(page, "Similar conversations")).toHaveCount(0);
+  await closeCopilot(page);
   expect((await sql("SELECT count(*)::int AS n FROM ai_model_calls WHERE kind='copilot' AND conversation_id=$1", [id]))[0].n).toBe(0);
   // The settings page names the change on Teammates too.
   await page.goto(relay.hostOrigin + "/agent#settings/teammates");

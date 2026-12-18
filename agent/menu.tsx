@@ -16,6 +16,11 @@ export type MenuItem = {
   checked?: boolean;
   /** Starts a new group (a line above it). */
   divider?: boolean;
+  /**
+   * Under a heading: it's shown above the first of its items, and each item's name says it
+   * ("Writing help: Make shorter"), so the heading needn't be read on its own.
+   */
+  group?: string;
   disabled?: boolean;
 };
 
@@ -51,7 +56,9 @@ export function Menu({
   const panel = useRef<HTMLDivElement>(null);
   const id = useId();
   const shown = items.filter(
-    (i) => !query || i.label.toLowerCase().includes(query.toLowerCase()),
+    (i) =>
+      !query ||
+      `${i.group ?? ""} ${i.label}`.toLowerCase().includes(query.toLowerCase()),
   );
   const options = () => [
     ...(panel.current?.querySelectorAll<HTMLButtonElement>(
@@ -189,14 +196,20 @@ export function Menu({
               />
             </label>
           )}
-          {shown.map((item) => (
+          {shown.map((item, at) => (
             <div key={item.value}>
               {item.divider && !query && (
                 <hr className="pg-menu-divider" aria-hidden="true" />
               )}
+              {item.group && item.group !== shown[at - 1]?.group && (
+                <p className="pg-menu-heading" aria-hidden="true">
+                  {item.group}
+                </p>
+              )}
               <button
                 type="button"
                 role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+                aria-label={item.group ? `${item.group}: ${item.label}` : undefined}
                 aria-checked={item.checked}
                 disabled={item.disabled}
                 className="pg-menu-item"

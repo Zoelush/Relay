@@ -3,6 +3,7 @@ import { startLocalRelay } from "../../scripts/local-relay";
 import { tenant } from "../../server/db";
 import { getIdentity } from "../../server/people";
 import { command } from "../../server/conversations";
+import { chooseCopilot, closeCopilot, copilotButton, copilotItem } from "./copilot-menu";
 
 /**
  * The agent copilot, K1 (phase 10; docs/COPILOT_STEP1.md): a suggested reply streamed beside the
@@ -45,7 +46,7 @@ test("a suggested reply streams in with its sources, is inserted marked as copil
   const id = await conversation("Ada Lovelace", "Hello, how soon do replies arrive?");
   await openConversation(page, "how soon do replies arrive?");
 
-  await page.getByRole("button", { name: "Suggest reply" }).click();
+  await chooseCopilot(page, "Suggest reply");
   const panel = page.getByRole("region", { name: "Suggested reply" });
   await expect(panel).toContainText("Only you can see this");
   await expect(panel.locator(".pg-copilot-text")).toContainText("Hi Ada, thanks for getting in touch.", { timeout: 15000 });
@@ -78,7 +79,7 @@ test("a suggested reply streams in with its sources, is inserted marked as copil
   expect(JSON.stringify(sent.data)).not.toMatch(/copilot/i);
 
   // Ask copilot: an answer for the teammate, nothing to insert.
-  await page.getByRole("button", { name: "Ask copilot" }).click();
+  await chooseCopilot(page, "Ask copilot");
   const ask = page.getByRole("region", { name: "Ask copilot" });
   await ask.getByRole("textbox", { name: "Question for copilot" }).fill("How does a customer start a conversation?");
   await ask.getByRole("textbox", { name: "Question for copilot" }).press("Enter");
@@ -115,8 +116,9 @@ test("switched off in Settings, a capability is gone from the inbox; at its budg
   await expect(page.getByRole("checkbox", { name: "Suggested replies for Support teammate" })).toBeDisabled();
 
   await openConversation(page, "Where is my invoice?");
-  await expect(page.getByRole("button", { name: "Ask copilot" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Suggest reply" })).toHaveCount(0);
+  await expect(await copilotItem(page, "Ask copilot")).toBeVisible();
+  await expect(await copilotItem(page, "Suggest reply")).toHaveCount(0);
+  await closeCopilot(page);
 
   // The budget: a limit on the copilot tokens meter, already used up.
   await sql("INSERT INTO usage_limits(workspace_id,meter,units) VALUES('demo','copilot_tokens',1) ON CONFLICT (workspace_id,meter) DO UPDATE SET units=1");
@@ -126,9 +128,10 @@ test("switched off in Settings, a capability is gone from the inbox; at its budg
   await page.reload();
   await page.getByRole("navigation", { name: "Inbox views" }).getByRole("button", { name: /^All/ }).click();
   await page.getByTestId("virtual-conversations").locator(".pg-card", { hasText: "Where is my invoice?" }).click();
-  const askButton = page.getByRole("button", { name: "Ask copilot" });
-  await expect(askButton).toBeDisabled();
-  await expect(askButton).toHaveAttribute("title", "Copilot is paused. This period's limit for copilot tokens (1) is reached.");
+  // Paused: the Copilot menu says why, and nothing in it can be chosen.
+  await expect(copilotButton(page)).toHaveAttribute("title", "Copilot is paused. This period's limit for copilot tokens (1) is reached.");
+  await expect(await copilotItem(page, "Ask copilot")).toBeDisabled();
+  await closeCopilot(page);
   // The page says so too.
   await page.goto(relay.hostOrigin + "/agent#settings/copilot");
   await expect(page.getByRole("alert")).toHaveText(/Copilot is paused\. This period's limit for copilot tokens \(1\) is reached\./);

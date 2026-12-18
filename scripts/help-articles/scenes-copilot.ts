@@ -21,13 +21,19 @@ async function conversation(s: Studio, origin: string, text: string) {
   await s.prepare();
 }
 const panel = (s: Studio, name: string): Locator => s.page.getByRole("region", { name });
+/** The composer's Copilot menu, after Macros, where copilot's actions are. */
+const copilot = (s: Studio): Locator => s.page.locator("form.pg-composer").getByRole("button", { name: "Copilot", exact: true });
+async function choose(s: Studio, name: string, settle?: number) {
+  await s.click(copilot(s));
+  await s.click(s.page.getByRole("menu", { name: "Copilot" }).getByRole("menuitem", { name, exact: true }), settle ? { settle } : undefined);
+}
 
 export const COPILOT_SCENES: Scene[] = [
   {
     name: "copilot-ask",
     async run(s, origin) {
       await conversation(s, origin, "Where is my order?");
-      await s.click(s.page.getByRole("button", { name: "Ask copilot" }));
+      await choose(s, "Ask copilot");
       const ask = panel(s, "Ask copilot");
       const question = ask.getByRole("textbox", { name: "Question for copilot" });
       await s.click(question);
@@ -38,8 +44,8 @@ export const COPILOT_SCENES: Scene[] = [
       await s.page.waitForTimeout(1500);
       await s.hideCursor();
       await s.markers([
-        { target: s.page.getByRole("button", { name: "Suggest reply" }), n: 1, place: "top" },
-        { target: s.page.getByRole("button", { name: "Ask copilot" }), n: 2, place: "top" },
+        { target: copilot(s), n: 1, place: "right" },
+        { target: ask.getByRole("textbox", { name: "Question for copilot" }), n: 2, place: "left" },
         { target: ask.getByRole("list", { name: "Sources" }), n: 3, place: "left" },
       ]);
       return s.still();
@@ -50,13 +56,13 @@ export const COPILOT_SCENES: Scene[] = [
     async run(s, origin) {
       // A conversation with the customer's own messages to sum up.
       await conversation(s, origin, "It's order 1042, placed last Tuesday");
-      await s.click(s.page.getByRole("button", { name: "Summarize" }), { settle: 2500 });
+      await choose(s, "Summarize", 2500);
       const summary = panel(s, "Summary");
       await summary.locator(".pg-copilot-text").waitFor();
       await s.page.waitForTimeout(1500);
       await s.hideCursor();
       await s.markers([
-        { target: s.page.getByRole("button", { name: "Summarize" }), n: 1, place: "top" },
+        { target: copilot(s), n: 1, place: "right" },
         { target: summary.getByRole("button", { name: "Add as internal note" }), n: 2, place: "right" },
       ]);
       return s.still();
