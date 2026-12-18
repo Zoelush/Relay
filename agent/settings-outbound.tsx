@@ -261,7 +261,87 @@ export function OutboundPage({ menu, page }: { menu: MenuState; page: Page }) {
     <Frame menu={menu} page={page} load={loadState}>
       {banners}
       {data && <OutboundLimits key={JSON.stringify(data.settings)} s={data.settings} onChange={change} />}
+      <OutboundEmailSettings />
     </Frame>
+  );
+}
+
+/**
+ * O4a (docs/OUTBOUND_STEP4.md), behind `outbound_email_v1`: each brand's postal address (every
+ * campaign email's footer needs one) and default template, and the domains whose links aren't
+ * tracked. Shown only when email campaigns are on.
+ */
+type EmailSettings = {
+  on: boolean;
+  brands: { id: string; name: string; postalAddress: string; defaultTemplate: "plain" | "personal" | "company"; sendingDomain: string | null; verified: boolean }[];
+  untrackedDomains: string[];
+};
+function OutboundEmailSettings() {
+  const { data, change, banners } = usePage<EmailSettings>("outbound-email", "Email campaign settings couldn't be loaded.");
+  const [domains, setDomains] = useState<string | null>(null);
+  if (!data?.on) return null;
+  return (
+    <>
+      {banners}
+      <Card title="Email campaigns" description="Each brand sends from its own proven domain (Settings › Email), with its postal address in every email's footer, as the law asks of marketing email.">
+        <ul className="pg-suppressions" aria-label="Brands">
+          {data.brands.map((b) => (
+            <BrandEmailRow key={b.id + b.postalAddress + b.defaultTemplate} b={b} onChange={change} />
+          ))}
+        </ul>
+      </Card>
+      <Card title="Links that aren't tracked" description="Links to these domains (and their subdomains) go straight to the page, without counting the click. One per line or separated by commas; 50 at most.">
+        <form
+          className="pg-settings-row"
+          aria-label="Untracked domains"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (await change({ action: "untracked", domains: domains ?? data.untrackedDomains.join("\n") }, "Saved the untracked domains.")) setDomains(null);
+          }}
+        >
+          <Field label="Domains">
+            {(id) => <textarea id={id} rows={3} placeholder="partner.example" value={domains ?? data.untrackedDomains.join("\n")} onChange={(e) => setDomains(e.target.value)} />}
+          </Field>
+          <button type="submit" className="pg-primary">
+            Save
+          </button>
+        </form>
+      </Card>
+    </>
+  );
+}
+function BrandEmailRow({ b, onChange }: { b: EmailSettings["brands"][number]; onChange: (body: Record<string, unknown>, done: string) => Promise<boolean> }) {
+  const [postal, setPostal] = useState(b.postalAddress);
+  const [template, setTemplate] = useState(b.defaultTemplate);
+  return (
+    <li>
+      <div>
+        <strong>{b.name}</strong>
+        <span className="pg-muted">{b.verified ? `Sends from ${b.sendingDomain}` : b.sendingDomain ? `${b.sendingDomain} isn't verified yet` : "No sending domain yet"}</span>
+        <form
+          className="pg-settings-row"
+          aria-label={`${b.name} email`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void onChange({ action: "brand", brandId: b.id, postalAddress: postal, defaultTemplate: template }, `Saved ${b.name}'s email settings.`);
+          }}
+        >
+          <Field label="Postal address">{(id) => <input id={id} maxLength={300} placeholder="1 Main St, Springfield" value={postal} onChange={(e) => setPostal(e.target.value)} />}</Field>
+          <Field label="Default template">
+            {(id) => (
+              <select id={id} value={template} onChange={(e) => setTemplate(e.target.value as typeof template)}>
+                <option value="plain">Plain</option>
+                <option value="personal">Personal</option>
+                <option value="company">Company</option>
+              </select>
+            )}
+          </Field>
+          <button type="submit" className="pg-zoe-secondary">
+            Save
+          </button>
+        </form>
+      </div>
+    </li>
   );
 }
 function OutboundLimits({ s, onChange }: { s: OutboundSettings["settings"]; onChange: (b: Record<string, unknown>, done: string) => Promise<boolean> }) {

@@ -229,7 +229,8 @@ import { changeVoice, readVoice, voiceHook, type VoiceEnvironment } from "./voic
 import { apiEvents, changeEvents, messengerEvent, readEvents } from "./events";
 import { changePeople, readPeople, segmentsOn } from "./segments";
 import { changeSubscriptionTypes, preferencePage, readSubscriptionTypes } from "./subscriptions";
-import { changeOutboundMessage, changeOutboundSettings, dueBanner, dueInApp, outboundAction, outboundOn, outboundSeen, readOutbound, readOutboundMessage } from "./outbound";
+import { changeOutboundMessage, changeOutboundSettings, dueBanner, dueInApp, outboundAction, outboundOn, outboundSeen, readOutbound, readOutboundEmail, readOutboundMessage } from "./outbound";
+import { changeOutboundEmail, trackClick, trackOpen, unsubscribe } from "./email-campaign";
 import { deviceOf } from "../lib/outbound";
 import { readReportingStatus, reportFlow, reportMetric, reportsOn, type AnalyticsStore } from "./analytics";
 import { liveDashboard } from "./live";
@@ -1531,6 +1532,16 @@ async function routeApi(
     // Phase 13 O1: a contact's subscriptions, from the signed link in what they're sent.
     const preferences = /^\/v1\/preferences\/([A-Za-z0-9_.-]{10,600})$/.exec(url.pathname);
     if (preferences && (req.method === "GET" || req.method === "POST")) return preferencePage(env.connect, env.sessionSecret, preferences[1], req);
+    // Phase 13 O4a: an outbound email's open image, its links, and its unsubscribe link (the footer's
+    // GET opens the preference page; mail apps' one-click POST, RFC 8058, unsubscribes). Each names
+    // only the entry's random token.
+    const tracked = /^\/v1\/email\/(o|c|u)\/([A-Za-z0-9_-]{1,100})\/([a-z0-9]{24}|test)(?:\/(\d{1,3}))?$/.exec(url.pathname);
+    if (tracked) {
+      const [, kind, w, token, n] = tracked;
+      if (kind === "o" && req.method === "GET" && n === undefined) return trackOpen(env.connect, w, token);
+      if (kind === "c" && req.method === "GET" && n !== undefined) return trackClick(env.connect, w, token, Number(n));
+      if (kind === "u" && (req.method === "GET" || req.method === "POST") && n === undefined) return unsubscribe(env.connect, env.sessionSecret, w, token, req, url.origin);
+    }
     // Phase 12 E9: a call's steps, per workspace (Twilio's signature), each answered with TwiML.
     const voice = /^\/v1\/hooks\/voice\/([A-Za-z0-9_-]{1,100})\/([a-z_]{1,20})$/.exec(url.pathname);
     if (voice && req.method === "POST") {
@@ -1671,6 +1682,7 @@ async function routeApi(
             "/v1/agent/subscription-settings",
             "/v1/agent/outbound",
             "/v1/agent/outbound-message",
+            "/v1/agent/outbound-email",
             "/v1/agent/reporting-status",
             "/v1/agent/live-dashboard",
             "/v1/agent/developer-settings",
@@ -1821,6 +1833,7 @@ async function routeApi(
               "/v1/agent/subscription-settings",
               "/v1/agent/outbound-message",
               "/v1/agent/outbound-settings",
+              "/v1/agent/outbound-email",
               "/v1/agent/report-metric",
               "/v1/agent/report-flow",
               "/v1/agent/developer-token",
@@ -2418,6 +2431,9 @@ async function routeApi(
         if (url.pathname === "/v1/agent/outbound-settings")
           // Phase 13 O2: the cap across all outbound, quiet hours and the timezone.
           return json(await tenant(env.connect, workspace, (db) => changeOutboundSettings(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
+        if (url.pathname === "/v1/agent/outbound-email")
+          // Phase 13 O4a: a brand's postal address and default template, or the domains clicks aren't tracked on.
+          return json(await tenant(env.connect, workspace, (db) => changeOutboundEmail(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
         if (url.pathname === "/v1/agent/companies")
           // Phase 01 P1b: a customer joins or leaves a company, or their role there changes.
           return json(await tenant(env.connect, workspace, (db) => changeCompanies(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
@@ -3214,6 +3230,9 @@ async function routeApi(
       if (url.pathname === "/v1/agent/outbound-message")
         // Phase 13 O2: one message: its draft and what stops it, versions, numbers and latest entries.
         return json(await tenant(env.connect, workspace, (db) => readOutboundMessage(db, workspace, principal, url.searchParams.get("id") ?? "")));
+      if (url.pathname === "/v1/agent/outbound-email")
+        // Phase 13 O4a: Settings › Outbound's email part.
+        return json(await tenant(env.connect, workspace, (db) => readOutboundEmail(db, workspace, principal)));
       if (url.pathname === "/v1/agent/companies")
         // Phase 01 P1b: companies for the sidebar's picker.
         return json(await tenant(env.connect, workspace, (db) => findCompanies(db, workspace, principal, url.searchParams.get("q") ?? "")));

@@ -30,20 +30,20 @@ import { featureOn } from "./plans";
  * that version.
  */
 const DAY = 86_400_000;
-type Live = { id: string; title: string; version: number; def: OutboundDefinition; effective_at: Date };
+export type Live = { id: string; title: string; version: number; def: OutboundDefinition; effective_at: Date };
 type Settings = { cap_count: number; cap_days: number; quiet_start: string; quiet_end: string; timezone: string; max_per_minute: number };
 
 export async function outboundOn(db: Sql, w: string) {
   // Phase 16 C8a: the rollout flag and the plan (`server/plans.ts`, the one gate).
   return (await featureOn(db, w, "segments_v1")) && (await featureOn(db, w, "outbound_v1"));
 }
-async function settingsOf(db: Sql, w: string): Promise<Settings> {
+export async function settingsOf(db: Sql, w: string): Promise<Settings> {
   await db.query("INSERT INTO outbound_settings(workspace_id) VALUES($1) ON CONFLICT DO NOTHING", [w]);
   return (await db.query<Settings>("SELECT cap_count,cap_days,quiet_start,quiet_end,timezone,max_per_minute FROM outbound_settings WHERE workspace_id=$1", [w])).rows[0];
 }
 
 /** Live messages, each at the version in force `now` (an edit can be scheduled), within start and stop. */
-async function liveMessages(db: Sql, w: string, now: Date, id?: string): Promise<Live[]> {
+export async function liveMessages(db: Sql, w: string, now: Date, id?: string): Promise<Live[]> {
   const rows = (
     await db.query<{ id: string; title: string; version: number; definition: OutboundDefinition; effective_at: Date }>(
       `SELECT m.id,m.title,v.version,v.definition,v.effective_at FROM outbound_messages m
@@ -56,7 +56,7 @@ async function liveMessages(db: Sql, w: string, now: Date, id?: string): Promise
     .map((r) => ({ id: r.id, title: r.title, version: r.version, def: r.definition, effective_at: r.effective_at }))
     .filter((m) => (!m.def.startAt || Date.parse(m.def.startAt) <= now.getTime()) && (!m.def.stopAt || Date.parse(m.def.stopAt) > now.getTime()));
 }
-async function versionOf(db: Sql, w: string, messageId: string, version: number) {
+export async function versionOf(db: Sql, w: string, messageId: string, version: number) {
   return (await db.query<{ definition: OutboundDefinition }>("SELECT definition FROM outbound_versions WHERE workspace_id=$1 AND message_id=$2 AND version=$3", [w, messageId, version])).rows[0]?.definition;
 }
 
@@ -79,7 +79,7 @@ async function inAudience(db: Sql, w: string, def: OutboundDefinition, contactId
   return true;
 }
 /** The contacts an audience reaches now, as SQL (for the live size, and a fixed audience's snapshot). */
-async function audienceWhere(db: Sql, w: string, def: OutboundDefinition, params: unknown[], now: number) {
+export async function audienceWhere(db: Sql, w: string, def: OutboundDefinition, params: unknown[], now: number) {
   const parts = await audienceOf(db, w, def);
   return `c.workspace_id=$1 AND c.merged_into_contact_id IS NULL AND ${parts.map((p) => compileSegment(p, params, now)).join(" AND ")}`;
 }
@@ -92,7 +92,7 @@ export function entryKey(def: OutboundDefinition, contactId: string, occurrence:
 }
 
 export type Admitted = { status: "sent" | "held_out" | "suppressed" | "later" | "already"; reason: string; entryId?: string; conversationId?: string };
-type Deliver = (db: Sql, entryId: string) => Promise<{ channel: string; conversationId: string | null; partId: string | null } | { refused: string }>;
+export type Deliver = (db: Sql, entryId: string) => Promise<{ channel: string; conversationId: string | null; partId: string | null } | { refused: string }>;
 
 /** The one decision, per contact and entry (see above). `deliver` is the type's. */
 export async function admit(db: Sql, w: string, m: Live, def: OutboundDefinition, version: number, contactId: string, key: string, deliver: Deliver, now = new Date(), occurrence = ""): Promise<Admitted> {
@@ -131,7 +131,8 @@ export async function admit(db: Sql, w: string, m: Live, def: OutboundDefinition
     return { status: "later", reason };
   };
   // Phase 16 C9b: over this period's limit for its type (or the spend cap), it waits.
-  const limited = await pausedFor(db, w, def.type === "banner" ? "outbound_banners" : "outbound_chats", now);
+  // O4a: an email is metered as an email (its delivery is one).
+  const limited = await pausedFor(db, w, def.type === "banner" ? "outbound_banners" : def.type === "email" ? "emails" : "outbound_chats", now);
   if (limited) return later(limited);
   if (def.quietHours) {
     const tz = (await db.query<{ origin_timezone: string | null }>("SELECT origin_timezone FROM contacts WHERE workspace_id=$1 AND id=$2", [w, contactId])).rows[0]?.origin_timezone || s.timezone;
@@ -297,7 +298,7 @@ export async function outboundAction(db: Sql, w: string, identityId: string, ent
 }
 
 /** Each entry starts pending, or in the control group (entered now, never sent). */
-async function enter(db: Sql, w: string, m: { id: string }, def: OutboundDefinition, version: number, contactId: string, occurrence: string, dueAt: Date, now: Date) {
+export async function enter(db: Sql, w: string, m: { id: string }, def: OutboundDefinition, version: number, contactId: string, occurrence: string, dueAt: Date, now: Date) {
   const control = def.holdoutPercent > 0 && (await bucket(contactId, m.id)) < def.holdoutPercent;
   await db.query(
     `INSERT INTO outbound_entries(workspace_id,id,message_id,version,contact_id,entry_key,variant,status,reason,occurrence,due_at,entered_at)
@@ -411,6 +412,11 @@ export async function outboundSweep(connect: Connect, w: string, now = new Date(
       launched++;
     }
     return launched;
+  }).then(async (launched) => {
+    // O4a: emails aren't asked for by the messenger: their due entries are admitted here.
+    const { emailSweep } = await import("./email-campaign");
+    await emailSweep(connect, w, now);
+    return launched;
   });
 }
 
@@ -433,11 +439,19 @@ async function managed(db: Sql, w: string, principal: string) {
 /** What's wrong with a definition here (on top of its own checks): its type, sender and segment. */
 async function problemsHere(db: Sql, w: string, def: OutboundDefinition) {
   const out = outboundProblems(def);
+  // O4a: what the brand lacks is said from the start, whatever the email still needs.
+  if (out.length && def.type === "email") return [...out, ...(await (await import("./email-campaign")).brandProblems(db, w, def.content.brandId ?? ""))];
   if (out.length) return out;
   const type = (await db.query<{ channel: string; archived_at: string | null }>("SELECT channel,archived_at FROM subscription_types WHERE workspace_id=$1 AND id=$2", [w, def.subscriptionTypeId])).rows[0];
   if (!type || type.archived_at) out.push("Its subscription type isn't available.");
-  else if (type.channel !== "in_app") out.push("An in-app message needs an in-app subscription type.");
+  else if (def.type === "email" && type.channel !== "email") out.push("An email needs an email subscription type.");
+  else if (def.type !== "email" && type.channel !== "in_app") out.push("An in-app message needs an in-app subscription type.");
   if (def.type === "chat" && !(await db.query("SELECT 1 FROM teammates WHERE workspace_id=$1 AND id=$2", [w, def.content.senderId])).rows.length) out.push("Choose a teammate to send it.");
+  // O4a: an email's brand must send from a proven domain with a postal address, and its placeholders name real attributes.
+  if (def.type === "email") {
+    const { emailProblemsHere } = await import("./email-campaign");
+    out.push(...(await emailProblemsHere(db, w, def)));
+  }
   const seg = def.audience.segmentId;
   if (seg && !PREDEFINED.some((s) => s.id === seg)) {
     const found = (await db.query<{ target: string }>("SELECT target FROM segments WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL", [w, seg])).rows[0];
@@ -450,8 +464,10 @@ async function problemsHere(db: Sql, w: string, def: OutboundDefinition) {
 
 async function stats(db: Sql, w: string, messageId: string, goal: OutboundDefinition["goal"]) {
   const r = (
-    await db.query<{ status: string; variant: string; n: number; seen: number; replied: number; clicked: number; dismissed: number }>(
-      "SELECT status,variant,count(*)::int AS n,count(seen_at)::int AS seen,count(replied_at)::int AS replied,count(clicked_at)::int AS clicked,count(dismissed_at)::int AS dismissed FROM outbound_entries WHERE workspace_id=$1 AND message_id=$2 GROUP BY status,variant",
+    await db.query<{ status: string; variant: string; n: number; seen: number; replied: number; clicked: number; dismissed: number; delivered: number; bounced: number; unsubscribed: number }>(
+      `SELECT status,variant,count(*)::int AS n,count(seen_at)::int AS seen,count(replied_at)::int AS replied,count(clicked_at)::int AS clicked,count(dismissed_at)::int AS dismissed,
+         count(delivered_at)::int AS delivered,count(bounced_at)::int AS bounced,count(unsubscribed_at)::int AS unsubscribed
+       FROM outbound_entries WHERE workspace_id=$1 AND message_id=$2 GROUP BY status,variant`,
       [w, messageId],
     )
   ).rows;
@@ -462,6 +478,10 @@ async function stats(db: Sql, w: string, messageId: string, goal: OutboundDefini
     replied: r.filter((x) => x.status === "sent").reduce((a, x) => a + x.replied, 0),
     clicked: r.filter((x) => x.status === "sent").reduce((a, x) => a + x.clicked, 0),
     dismissed: r.filter((x) => x.status === "sent").reduce((a, x) => a + x.dismissed, 0),
+    // O4a: an email's delivery (an email that bounced or was refused after it was sent leaves "sent").
+    delivered: r.reduce((a, x) => a + x.delivered, 0),
+    bounced: r.reduce((a, x) => a + x.bounced, 0),
+    unsubscribed: r.reduce((a, x) => a + x.unsubscribed, 0),
     heldOut: n("held_out"),
     suppressed: n("suppressed"),
     pending: n("pending"),
@@ -506,6 +526,10 @@ export async function readOutbound(db: Sql, w: string, principal: string) {
     choices: {
       teammates: await rows<{ id: string; name: string }>("SELECT id,name FROM teammates WHERE workspace_id=$1 ORDER BY name,id"),
       subscriptions: await rows<{ id: string; name: string }>("SELECT id,name FROM subscription_types WHERE workspace_id=$1 AND channel='in_app' AND archived_at IS NULL ORDER BY lower(name),id"),
+      // O4a: an email's subscription types and brands, and whether emails can be made at all.
+      emailSubscriptions: await rows<{ id: string; name: string }>("SELECT id,name FROM subscription_types WHERE workspace_id=$1 AND channel='email' AND archived_at IS NULL ORDER BY lower(name),id"),
+      brands: await rows<{ id: string; name: string }>("SELECT id,name FROM brands WHERE workspace_id=$1 ORDER BY id='default' DESC,lower(name),id"),
+      email: await (await import("./email-campaign")).campaignsOn(db, w),
       // P2a: only segments of people can be an audience.
       segments: [...PREDEFINED.map((x) => ({ id: x.id, name: x.name })), ...(await rows<{ id: string; name: string }>("SELECT id,name FROM segments WHERE workspace_id=$1 AND archived_at IS NULL AND target='contacts' ORDER BY lower(name),id"))],
       events: (await rows<{ name: string }>("SELECT name FROM event_definitions WHERE workspace_id=$1 AND archived_at IS NULL ORDER BY lower(name)")).map((r) => r.name),
@@ -539,9 +563,9 @@ export async function readOutboundMessage(db: Sql, w: string, principal: string,
     ).rows.map((v) => ({ version: v.version, effectiveAt: new Date(v.effective_at).toISOString(), publishedBy: v.published_by })),
     stats: await stats(db, w, m.id, (live ?? m.draft).goal),
     entries: (
-      await db.query<{ id: string; contact_id: string; name: string; email: string | null; version: number; variant: string; status: string; reason: string; entered_at: Date | null; seen_at: Date | null; replied_at: Date | null; clicked_at: Date | null; dismissed_at: Date | null; conversation_id: string | null }>(
+      await db.query<{ id: string; contact_id: string; name: string; email: string | null; version: number; variant: string; status: string; reason: string; entered_at: Date | null; seen_at: Date | null; replied_at: Date | null; clicked_at: Date | null; dismissed_at: Date | null; conversation_id: string | null; delivered_at: Date | null; bounced_at: Date | null; unsubscribed_at: Date | null }>(
         `SELECT e.id,e.contact_id,c.name,(SELECT min(email) FROM contact_emails x WHERE x.workspace_id=e.workspace_id AND x.contact_id=e.contact_id) AS email,
-                e.version,e.variant,e.status,e.reason,e.entered_at,e.seen_at,e.replied_at,e.clicked_at,e.dismissed_at,e.conversation_id
+                e.version,e.variant,e.status,e.reason,e.entered_at,e.seen_at,e.replied_at,e.clicked_at,e.dismissed_at,e.conversation_id,e.delivered_at,e.bounced_at,e.unsubscribed_at
          FROM outbound_entries e JOIN contacts c ON c.workspace_id=e.workspace_id AND c.id=e.contact_id
          WHERE e.workspace_id=$1 AND e.message_id=$2 ORDER BY e.created_at DESC,e.id LIMIT 50`,
         [w, m.id],
@@ -560,6 +584,9 @@ export async function readOutboundMessage(db: Sql, w: string, principal: string,
       repliedAt: e.replied_at ? new Date(e.replied_at).toISOString() : null,
       clickedAt: e.clicked_at ? new Date(e.clicked_at).toISOString() : null,
       dismissedAt: e.dismissed_at ? new Date(e.dismissed_at).toISOString() : null,
+      deliveredAt: e.delivered_at ? new Date(e.delivered_at).toISOString() : null,
+      bouncedAt: e.bounced_at ? new Date(e.bounced_at).toISOString() : null,
+      unsubscribedAt: e.unsubscribed_at ? new Date(e.unsubscribed_at).toISOString() : null,
       conversationId: e.conversation_id,
     })),
   };
@@ -587,8 +614,10 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
     const title = typeof p.title === "string" ? p.title.trim() : undefined;
     if (title !== undefined && (!title || title.length > 120)) invalid("Name the message (120 characters at most).");
     if (p.action === "create") {
-      if (p.type !== "chat" && p.type !== "banner") invalid("Choose the message type: chat or banner.");
-      const type = p.type as "chat" | "banner";
+      if (p.type !== "chat" && p.type !== "banner" && p.type !== "email") invalid("Choose the message type: chat, banner or email.");
+      const type = p.type as "chat" | "banner" | "email";
+      // O4a: emails only once they're on (with email itself).
+      if (type === "email" && !(await (await import("./email-campaign")).campaignsOn(db, w))) invalid("Email campaigns are not enabled for this workspace.");
       const id = crypto.randomUUID();
       await db.query("INSERT INTO outbound_messages(workspace_id,id,type,title,draft,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$6,$6)", [
         w,
@@ -607,6 +636,8 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
       const def = (p.definition ?? m.draft) as OutboundDefinition;
       if (!def || typeof def !== "object" || def.type !== m.type) invalid("A message's type stays as it was made.");
       if (JSON.stringify(def).length > 50_000) invalid("That message is too large.");
+      // O4a: an email's links keep to the workspace's link policy, as teammates' replies do.
+      if (def.type === "email" && def.content?.doc) await (await import("./link-policy")).assertLinksAllowed(db, w, "", def.content.doc);
       await db.query("UPDATE outbound_messages SET draft=$3,title=COALESCE($4,title),updated_by=$5,updated_at=now() WHERE workspace_id=$1 AND id=$2", [w, id, JSON.stringify(def), title ?? null, t.id]);
     } else if (p.action === "publish") {
       const problems = await problemsHere(db, w, m.draft);
@@ -629,12 +660,25 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
     } else if (p.action === "resume") {
       if (m.state !== "paused") invalid("Only a paused message can be resumed.");
       await db.query("UPDATE outbound_messages SET state='live',updated_by=$3,updated_at=now() WHERE workspace_id=$1 AND id=$2", [w, id, t.id]);
+    } else if (p.action === "test") {
+      // O4a: the definition as the editor has it (unsaved changes included), else the draft, to the teammate's own address.
+      const def = (p.definition ?? m.draft) as OutboundDefinition;
+      if (!def || typeof def !== "object" || def.type !== m.type) invalid("A message's type stays as it was made.");
+      const { campaignsOn, testSend } = await import("./email-campaign");
+      if (!(await campaignsOn(db, w))) invalid("Email campaigns are not enabled for this workspace.");
+      return testSend(db, w, t.id, id, def);
     } else if (p.action === "archive") {
       await db.query("UPDATE outbound_messages SET state='archived',updated_by=$3,updated_at=now() WHERE workspace_id=$1 AND id=$2", [w, id, t.id]);
       return { archived: true };
     } else invalid("Unknown change.");
     return readOutboundMessage(db, w, principal, id);
   });
+}
+
+/** O4a: Settings › Outbound's email part (each brand's footer and template, untracked domains). */
+export async function readOutboundEmail(db: Sql, w: string, principal: string) {
+  await managed(db, w, principal);
+  return (await import("./email-campaign")).readEmailSettings(db, w);
 }
 
 /** Settings › Outbound: the cap across all outbound, quiet hours, and the workspace's timezone. */

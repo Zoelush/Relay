@@ -45,7 +45,8 @@ export async function setSubscription(
   contactId: string,
   typeId: string | null,
   state: SubscriptionState,
-  source: "preference_page" | "teammate" | "import",
+  /** O4a: "one_click", an email's List-Unsubscribe (RFC 8058), with the entry as its actor. */
+  source: "preference_page" | "teammate" | "import" | "one_click",
   actor: string | null,
 ) {
   if (typeId === null) {

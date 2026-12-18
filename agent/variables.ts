@@ -1,5 +1,6 @@
 import { Node } from "@tiptap/core";
 import type { MacroVariable } from "../lib/rich-doc";
+import { variableLabel } from "../lib/outbound";
 
 /** Labels for the macro variables, as shown in the editor's picker. */
 export const VARIABLE_LABELS: Record<MacroVariable, string> = {
@@ -35,7 +36,7 @@ export const VariableNode = Node.create({
       "span",
       { class: "rich-variable", "data-variable": node.attrs.name },
       "{" +
-        (VARIABLE_LABELS[node.attrs.name as MacroVariable] ?? node.attrs.name) +
+        (VARIABLE_LABELS[node.attrs.name as MacroVariable] ?? variableLabel(node.attrs.name)) +
         "}",
     ];
   },

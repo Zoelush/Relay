@@ -52,8 +52,11 @@ export type Outbound = {
   deliveryId: string;
   conversationId: string;
   partId: string;
-  /** A reply on its channel, (email, E3) an away email for a messenger conversation, or (E4) a side conversation's message. */
-  purpose: "reply" | "away" | "side";
+  /**
+   * A reply on its channel, (email, E3) an away email for a messenger conversation, (E4) a side
+   * conversation's message, or (phase 13 O4a) an outbound email or its test send.
+   */
+  purpose: "reply" | "away" | "side" | "campaign" | "campaign_test";
   address: string;
   text: string;
   /** Reply buttons, which an adapter without buttons writes out. */
@@ -61,6 +64,8 @@ export type Outbound = {
   data: Record<string, unknown>;
   /** What the adapter's `prepare` read from the database, inside the gate's transaction. */
   prepared?: Record<string, unknown>;
+  /** Phase 13 O4a: an outbound email (no conversation or part: `conversationId` and `partId` are ""). */
+  campaign?: { entryId: string | null; testId: string | null };
 };
 /** What a channel's rules see of a part: its kind, data and (E7) who wrote it (`teammate`, `ai`, `system`). */
 export type OutboundPart = { kind: string; data: Record<string, unknown>; author?: string };
@@ -408,24 +413,34 @@ export async function runDelivery(connect: Connect, env: ChannelEnvironment, job
         status: string;
         channel: string;
         address: string;
-        conversation_id: string;
-        part_id: string;
+        conversation_id: string | null;
+        part_id: string | null;
         purpose: Outbound["purpose"];
         not_before: string | null;
         identity_id: string;
         subscription_type_id: string | null;
-        kind: string;
-        author_type: string;
-        body: string;
-        data: Record<string, unknown>;
+        outbound_entry_id: string | null;
+        outbound_test_id: string | null;
+        kind: string | null;
+        author_type: string | null;
+        body: string | null;
+        data: Record<string, unknown> | null;
       }>(
-        `SELECT d.id,d.status,d.channel,d.address,d.conversation_id,d.part_id,d.purpose,d.not_before,d.identity_id,d.subscription_type_id,p.kind,p.author_type,p.body,p.data FROM channel_deliveries d
-         JOIN conversation_parts p ON p.workspace_id=d.workspace_id AND p.id=d.part_id WHERE d.workspace_id=$1 AND d.id=$2 FOR UPDATE OF d`,
+        // Phase 13 O4a: a delivery is of a part, or of an outbound email (an entry's, or a test send's).
+        `SELECT d.id,d.status,d.channel,d.address,d.conversation_id,d.part_id,d.purpose,d.not_before,d.identity_id,d.subscription_type_id,d.outbound_entry_id,d.outbound_test_id,
+           p.kind,p.author_type,p.body,p.data FROM channel_deliveries d
+         LEFT JOIN conversation_parts p ON p.workspace_id=d.workspace_id AND p.id=d.part_id WHERE d.workspace_id=$1 AND d.id=$2 FOR UPDATE OF d`,
         [w, deliveryId],
       )
     ).rows[0];
     // Not yet (a rate limit): the sweep queues it again when its time comes.
     if (!d || d.status !== "queued" || d.not_before) return null;
+    const campaign = !!(d.outbound_entry_id || d.outbound_test_id);
+    // A part's delivery whose part is gone can't be sent (a campaign's has none).
+    if (!campaign && d.kind === null) {
+      await setStatus(db, w, d.id, "failed", "Its message is no longer available.");
+      return null;
+    }
     if (!(await channelsEnabled(db, w))) {
       await setStatus(db, w, d.id, "failed", "Channels were turned off.");
       return null;
@@ -436,7 +451,7 @@ export async function runDelivery(connect: Connect, env: ChannelEnvironment, job
       d.channel,
       d.address,
       d.conversation_id,
-      { kind: d.kind, data: d.data, author: d.author_type },
+      campaign ? undefined : { kind: d.kind!, data: d.data ?? {}, author: d.author_type ?? undefined },
       d.subscription_type_id ? { typeId: d.subscription_type_id, identityId: d.identity_id } : undefined,
     );
     if (!gate.ok) {
@@ -446,7 +461,7 @@ export async function runDelivery(connect: Connect, env: ChannelEnvironment, job
     // Phase 16 C9b: an automated message (Zoe's, a workflow's, an away email) over its channel's limit
     // or the spend cap waits until the period ends, or until the limit is raised. A teammate's never.
     const meter = CHANNEL_METER[d.channel];
-    if (meter && (d.kind === "ai_reply" || d.kind === "workflow_message" || d.purpose === "away")) {
+    if (meter && (d.kind === "ai_reply" || d.kind === "workflow_message" || d.purpose === "away" || d.purpose === "campaign")) {
       const limited = await pausedFor(db, w, meter);
       if (limited) {
         const { end } = await periodFor(db, w, "current", new Date());
@@ -457,7 +472,7 @@ export async function runDelivery(connect: Connect, env: ChannelEnvironment, job
     // The paired test workspace (docs/TEST_WORKSPACE_PLAN.md): what it would have sent is
     // recorded and goes nowhere. One place, every channel, before any provider is reached.
     if (await isTest(db, w)) {
-      await recordTestDelivery(db, w, { channel: d.channel, address: d.address, conversationId: d.conversation_id, partId: d.part_id, body: d.body });
+      await recordTestDelivery(db, w, { channel: d.channel, address: d.address, conversationId: d.conversation_id, partId: d.part_id, body: d.body ?? (await campaignSubject(db, w, d)) });
       await setStatus(db, w, d.id, "sent", "");
       return null;
     }
@@ -467,16 +482,18 @@ export async function runDelivery(connect: Connect, env: ChannelEnvironment, job
       await setStatus(db, w, d.id, "failed", `Replies can't be sent by ${a.id} yet.`);
       return null;
     }
+    const data = d.data ?? {};
     const out: Outbound = {
       workspaceId: w,
       deliveryId: d.id,
-      conversationId: d.conversation_id,
-      partId: d.part_id,
+      conversationId: d.conversation_id ?? "",
+      partId: d.part_id ?? "",
       purpose: d.purpose,
       address: d.address,
-      text: d.body,
-      options: Array.isArray(d.data.options) ? (d.data.options as string[]) : undefined,
-      data: d.data,
+      text: d.body ?? "",
+      options: Array.isArray(data.options) ? (data.options as string[]) : undefined,
+      data,
+      ...(campaign ? { campaign: { entryId: d.outbound_entry_id, testId: d.outbound_test_id } } : {}),
     };
     if (a.prepare) {
       const p = await a.prepare(db, w, out, env);
@@ -506,7 +523,7 @@ export async function runDelivery(connect: Connect, env: ChannelEnvironment, job
   }
   await tenant(connect, w, async (db) => {
     if (result.status === "failed") {
-      await setStatus(db, w, deliveryId, "failed", result.error);
+      await setStatus(db, w, deliveryId, "failed", result.error, undefined, result.suppress === "hard_bounce");
       if (result.suppress) await suppress(db, w, a.id, out.address, result.suppress, `delivery:${deliveryId}`);
     } else await setStatus(db, w, deliveryId, result.status, "", result.providerId);
   });
@@ -546,11 +563,28 @@ export async function readReplyTarget(db: Sql, w: string, principal: string, con
   };
 }
 
-async function setStatus(db: Sql, w: string, id: string, status: DeliveryStatus, error = "", providerId?: string) {
-  await db.query(
-    "UPDATE channel_deliveries SET status=$3,error=$4,provider_id=COALESCE($5,provider_id),updated_at=now() WHERE workspace_id=$1 AND id=$2",
+async function setStatus(db: Sql, w: string, id: string, status: DeliveryStatus, error = "", providerId?: string, bounced = false) {
+  const r = await db.query<{ outbound_entry_id: string | null }>(
+    "UPDATE channel_deliveries SET status=$3,error=$4,provider_id=COALESCE($5,provider_id),updated_at=now() WHERE workspace_id=$1 AND id=$2 RETURNING outbound_entry_id",
     [w, id, status, error, providerId ?? null],
   );
+  // Phase 13 O4a: an outbound email's delivery is mirrored on its entry (refused, bounced, delivered).
+  if (r.rows[0]?.outbound_entry_id) {
+    const { campaignDeliveryChanged } = await import("./email-campaign");
+    await campaignDeliveryChanged(db, w, id, status, error, bounced);
+  }
+}
+/** A test workspace's record of an outbound email: its subject. */
+async function campaignSubject(db: Sql, w: string, d: { outbound_entry_id: string | null; outbound_test_id: string | null }) {
+  const def = d.outbound_entry_id
+    ? (
+        await db.query<{ definition: { content?: { subject?: string } } }>(
+          "SELECT v.definition FROM outbound_entries e JOIN outbound_versions v ON v.workspace_id=e.workspace_id AND v.message_id=e.message_id AND v.version=e.version WHERE e.workspace_id=$1 AND e.id=$2",
+          [w, d.outbound_entry_id],
+        )
+      ).rows[0]?.definition
+    : (await db.query<{ definition: { content?: { subject?: string } } }>("SELECT definition FROM outbound_test_sends WHERE workspace_id=$1 AND id=$2", [w, d.outbound_test_id])).rows[0]?.definition;
+  return `Email: ${def?.content?.subject ?? ""}`;
 }
 
 const ORDER: DeliveryStatus[] = ["queued", "sent", "delivered", "read"];
@@ -573,7 +607,7 @@ export async function deliveryReport(
   ).rows[0];
   if (!d) return false;
   if (report.status === "failed") {
-    await setStatus(db, w, d.id, "failed", report.error);
+    await setStatus(db, w, d.id, "failed", report.error, undefined, report.suppress === "hard_bounce");
     if (report.suppress) await suppress(db, w, channel, d.address, report.suppress, `delivery:${d.id}`);
   } else if (ORDER.indexOf(report.status) > ORDER.indexOf(d.status)) await setStatus(db, w, d.id, report.status);
   return true;

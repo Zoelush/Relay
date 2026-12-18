@@ -76,6 +76,7 @@ const emailOutEnvironment = (env: Env, storage: EmailOutEnvironment["storage"]):
     storage,
     inboundDomain: env.RELAY_INBOUND_DOMAIN ?? "",
     sendingDomain: env.RELAY_SENDING_DOMAIN ?? env.RELAY_INBOUND_DOMAIN ?? "",
+    apiOrigin: env.RELAY_API_ORIGIN,
     region,
     key: env.RELAY_CONNECTOR_KEY,
   };
@@ -264,6 +265,8 @@ interface Env extends Partial<StorageEnv> {
   RELAY_SES_CONFIGURATION_SET?: string;
   RELAY_SES_TOPIC_ARN?: string;
   RELAY_SENDING_DOMAIN?: string;
+  /** Phase 13 O4a: this API's public address (https://api.example.com), for an outbound email's links. */
+  RELAY_API_ORIGIN?: string;
 }
 /** The AI index's model and store, when both bindings exist. */
 const knowledgeIndex = (env: Env): IndexEnvironment | undefined =>

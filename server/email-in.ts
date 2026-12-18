@@ -98,7 +98,9 @@ export async function acceptEmail(connect: Connect, env: EmailEnvironment, mail:
   // conversation's, `s-<token>`.
   const reply = /^r-([a-z0-9]{16,40})$/.exec(token)?.[1];
   const side = /^s-([a-z0-9]{16,40})$/.exec(token)?.[1];
-  if (!/^[a-z0-9_-]{1,100}$/.test(w) || (!reply && !side && !/^[a-z0-9]{4,40}$/.test(token))) return { accepted: false as const, reason: "No such address." };
+  // Phase 13 O4a: a reply to an outbound email, `c-<token>` (its entry's).
+  const campaign = /^c-([a-z0-9]{24})$/.exec(token)?.[1];
+  if (!/^[a-z0-9_-]{1,100}$/.test(w) || (!reply && !side && !campaign && !/^[a-z0-9]{4,40}$/.test(token))) return { accepted: false as const, reason: "No such address." };
   if (mail.raw.length > MAX_EMAIL_BYTES) return { accepted: false as const, reason: "The message is larger than 25 MB." };
   if (!env.storage?.putQuarantine) throw new DomainError("STORAGE_UNAVAILABLE", "Email storage isn't configured.", 503);
   const storage = env.storage;
@@ -107,7 +109,9 @@ export async function acceptEmail(connect: Connect, env: EmailEnvironment, mail:
       if (!(await emailEnabled(db, w))) return { accepted: false as const, reason: "No such address." };
       const brand = reply
         ? (await db.query<{ brand_id: string }>("SELECT brand_id FROM email_reply_addresses WHERE workspace_id=$1 AND token=$2", [w, reply])).rows[0]
-        : side
+        : campaign
+          ? await (await import("./email-campaign")).replyBrand(db, w, campaign)
+          : side
           ? (
               await db.query<{ brand_id: string }>(
                 "SELECT c.brand_id FROM side_conversations s JOIN conversations c ON c.workspace_id=s.workspace_id AND c.id=s.conversation_id WHERE s.workspace_id=$1 AND s.token=$2",
@@ -222,6 +226,13 @@ export async function receiveEmailJob(connect: Connect, env: EmailEnvironment, j
       // Mail to a conversation's reply address joins it first, whatever its headers say.
       const reply = /^[^+@]+\+r-([a-z0-9]{16,40})@/i.exec(inbound.envelope_to)?.[1]?.toLowerCase();
       if (reply) keys.threadKeys.unshift(`reply:${reply}`);
+      // Phase 13 O4a: a reply to an outbound email joins (or first makes) its conversation, which
+      // starts with the email. An automatic reply or a bounce makes nothing (E2's rules).
+      const campaign = /^[^+@]+\+c-([a-z0-9]{24})@/i.exec(inbound.envelope_to)?.[1]?.toLowerCase();
+      if (campaign && m.kind === "message" && !sideId) {
+        const key = await (await import("./email-campaign")).campaignThread(db, w, campaign);
+        if (key) keys.threadKeys.unshift(key);
+      }
       const r = sideId
         ? {
             ...(await receiveSideMail(db, w, sideId, { from: m.from, subject: m.subject, text: m.text || m.subject || "(no text)", messageId: m.messageId, kind: m.kind })),

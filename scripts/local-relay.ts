@@ -298,12 +298,14 @@ export async function startLocalRelay(
     examplePeople?: boolean;
     /** Outbound (phase 13 O2), on unless turned off. */
     outboundFlag?: boolean;
+    /** Email campaigns (phase 13 O4a), on unless turned off (production's flag is off by default). */
+    outboundEmailFlag?: boolean;
     /** Reporting (phase 14 R1), on unless turned off. */
     reportsFlag?: boolean;
     developerFlag?: boolean;
     /** Settings › Security (phase 16 C1), on unless turned off. */
     securityFlag?: boolean;
-    /** Development seed (phase 13 O2, O3): a live in-app chat welcoming pro users, an in-app subscription, and a banner draft. */
+    /** Development seed (phase 13 O2, O3, O4a): a live in-app chat welcoming pro users, an in-app subscription, a banner draft and an email campaign draft. */
     exampleOutbound?: boolean;
     /** Development seed (phase 12 E9): the demo's UK number takes calls, Zoe answers, the owner's phone is rung. */
     exampleVoice?: boolean;
@@ -494,6 +496,8 @@ export async function startLocalRelay(
     sendingDomain: LOCAL_SENDING_DOMAIN,
     region: LOCAL_SES_REGION,
     key: keys.connector,
+    // Phase 13 O4a: an outbound email's links come back to this API.
+    apiOrigin,
   };
   // The AI agent (phase 08): offline stand-ins locally, unless a test passes its own.
   env.ai = {
@@ -915,6 +919,11 @@ export async function startLocalRelay(
       await sql.query(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_v1'",
         [w, options.outboundFlag !== false],
+      );
+      // Email campaigns (phase 13, O4a).
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_email_v1'",
+        [w, options.outboundEmailFlag !== false],
       );
       // Events, subscriptions and segments (phase 13, O1).
       await sql.query(
@@ -1367,6 +1376,35 @@ export async function startLocalRelay(
         goal: null,
       };
       await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','maintenance','banner','Maintenance tonight','draft',$1,'owner','owner')", [JSON.stringify(banner)]);
+      // O4a: an email campaign draft to pro users, and the demo brand's postal address for its
+      // footer. It can go live once the brand's domain is proven (the example email seed does that).
+      if (options.outboundEmailFlag === false) return;
+      const paragraph = (...content: unknown[]) => ({ type: "paragraph", content });
+      const email = {
+        ...def,
+        type: "email",
+        content: {
+          text: "",
+          senderId: "owner",
+          subject: "What's new in Pro this month",
+          preheader: "Shared reports, and a faster inbox",
+          brandId: "default",
+          template: "default",
+          doc: {
+            type: "doc",
+            content: [
+              paragraph({ type: "text", text: "Hi " }, { type: "variable", attrs: { name: "contact.first_name", fallback: "there" } }, { type: "text", text: "," }),
+              paragraph({ type: "text", text: "Reports can now be shared with anyone at " }, { type: "variable", attrs: { name: "company.name", fallback: "your company" } }, { type: "text", text: ", and the inbox loads twice as fast." }),
+              paragraph({ type: "text", text: "Read what's new", marks: [{ type: "link", attrs: { href: "https://acme.example/whats-new" } }] }),
+            ],
+          },
+        },
+        subscriptionTypeId: "product-updates",
+        delivery: { mode: "once" },
+        goal: null,
+      };
+      await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','pro-news','email','Pro news','draft',$1,'owner','owner')", [JSON.stringify(email)]);
+      await q.query("INSERT INTO outbound_email_brands(workspace_id,brand_id,postal_address,default_template,updated_by) VALUES('demo','default','1 Demo Street, London','personal','owner') ON CONFLICT DO NOTHING");
     });
   handlers["whatsapp.receive"] = (job) => receiveWhatsAppJob(db.connect, whatsappEnv, job);
   handlers["whatsapp.check"] = (job) => checkWhatsAppNumberJob(db.connect, whatsappEnv, job);
