@@ -245,6 +245,24 @@ export function useSideMenu(area: string): SideMenuState {
 }
 
 /**
+ * A side menu with no room beside the conversation (`useMenuRoom` in agent/resize.tsx): put away
+ * for the time being, peeking back from its edge and "Show menu" as a hidden menu does. The choice
+ * is kept, so the menu comes back when there's room; asking to keep it open records that and shows
+ * it over the page until the mouse leaves.
+ */
+export function givingWay(state: SideMenuState, room: boolean): SideMenuState {
+  if (room) return state;
+  return {
+    ...state,
+    hidden: true,
+    setHidden(hidden) {
+      state.setHidden(hidden);
+      if (!hidden) state.hover.now(true);
+    },
+  };
+}
+
+/**
  * An area's side menu. Hidden, it leaves a thin edge that, like its "Show menu" button, brings
  * it back over the page while the mouse is there; Escape or moving away puts it away again.
  */

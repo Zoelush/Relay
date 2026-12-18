@@ -657,7 +657,7 @@ select.pg-copilot-compose:disabled { color:var(--pg-muted); cursor:default; }
 .pg-cv-rate { display:block; }
 .pg-cv-needs { display:block; color:var(--pg-danger-text); font-weight:600; }
 .pg-cv-edit { display:grid; gap:8px; width:100%; padding:10px; border:1px solid var(--pg-border); border-radius:8px; }
-@media (max-width: 1000px) { .pg-context { display:none; } }
+/* Whether the details panel has room beside the conversation is measured (agent/resize.tsx), not a fixed width. */
 /* Step D3: bulk selection, bulk bar, progress and undo. */
 .pg-row-wrap { display:flex; align-items:stretch; background:var(--pg-surface); }
 .pg-row-wrap .pg-row { flex:1; min-width:0; }
@@ -1012,17 +1012,22 @@ button.pg-account-item:not(:disabled):hover, a.pg-account-item:hover { backgroun
 .pg-thread-title .pg-thread-actions { margin-top:0; flex:0 1 auto; }
 .pg-thread-title .pg-activity, .pg-thread-title .pg-collision { order:3; flex-basis:100%; margin:0; }
 
-/* The composer: tabs and Macros on top, the message, then formatting beside Send. */
-.pg-composer { display:grid; grid-template-columns:minmax(0,auto) minmax(0,1fr); margin:0 20px 18px; }
-.pg-composer > *, .pg-composer .pg-editor-shell > * { grid-column:1 / -1; }
+/*
+ * The composer: tabs and Macros on top, the message, then formatting beside Send. Each part takes a
+ * line of its own but those two, which share the last line while both fit at their full width;
+ * otherwise Send moves to a line of its own on the right (the formatting buttons wrap only when the
+ * composer is narrower than they are), so Send never covers a formatting button.
+ */
+.pg-composer { display:flex; flex-wrap:wrap; align-items:center; margin:0 20px 18px; }
+.pg-composer > *, .pg-composer .pg-editor-shell > * { flex:1 0 100%; min-width:0; }
 .pg-composer .pg-editor-shell { display:contents; }
 .pg-composer:focus-within { border-color:var(--pg-accent); box-shadow:0 0 0 2px var(--pg-focus-soft); }
 .pg-composer.note:focus-within { border-color:var(--pg-note-fill); }
 .pg-composer .pg-modes { border-bottom:0; padding:8px 10px 0; }
 .pg-composer .pg-editor { min-height:64px; border:0; border-radius:0; background:transparent; padding:8px 14px; box-shadow:none; }
 .pg-composer .pg-editor:focus { box-shadow:none; }
-.pg-composer .pg-toolbar { grid-column:1; order:10; align-self:center; padding:6px 0 6px 10px; }
-.pg-composer > footer { grid-column:2; order:10; justify-content:flex-end; gap:10px; flex-wrap:wrap; padding:8px 12px 8px 4px; }
+.pg-composer .pg-toolbar { flex:1 1 auto; order:10; padding:6px 0 6px 10px; }
+.pg-composer > footer { flex:0 1 auto; order:10; margin-left:auto; justify-content:flex-end; gap:10px; flex-wrap:wrap; padding:8px 12px 8px 4px; }
 .pg-composer > footer > span:first-child { margin-right:auto; }
 .pg-macros-button { margin-left:6px; }
 .pg-modes .pg-macros-button kbd { font-size:10px; padding:0 4px; }
@@ -2674,6 +2679,13 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 @media (min-width: 851px) {
   .pg-inbox-panels[data-list-folded] > .pg-list { margin-right: calc(-1 * var(--panel-gap)); border-width: 0; box-shadow: none; }
 }
+/* Given way (no room beside the conversation, agent/resize.tsx), the details panel is shown over
+   the conversation's right side when asked for, like a peeking menu, with its own close button. */
+.pg-inbox-panels { position: relative; }
+.pg-inbox-panels > .pg-context[data-over] { position: absolute; top: var(--panel-gap); right: var(--panel-gap); bottom: var(--panel-gap); z-index: 25; max-width: calc(100% - 2 * var(--panel-gap)); box-shadow: 0 18px 48px var(--pg-shadow); outline: none; }
+.pg-context[data-over] > .pg-icon-action:first-child { justify-self: end; margin: -8px -6px -10px 0; display: inline-grid; place-items: center; width: 32px; height: 30px; padding: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--pg-text-2); cursor: pointer; }
+.pg-context[data-over] > .pg-icon-action:first-child:hover { background: var(--pg-hover); color: var(--pg-text); }
+.pg-context[data-over] > .pg-icon-action:first-child + * { border-top: 0; padding-top: 0; }
 /* The thread's header and the details panel's top line up with the card's rounded corners. */
 .pg-inbox-panels > .pg-thread > .pg-thread-title { border-top-left-radius: 15px; border-top-right-radius: 15px; }
 @media (max-width: 850px) { .pg-inbox-panels { --panel-gap: 6px; } }

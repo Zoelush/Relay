@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased: The inbox on a laptop screen: room for the conversation, and Send beside the formatting
+
+- **The conversation keeps its room** (440 pixels) with the inbox menu, the list and the details panel
+  all open. At 1280 pixels wide it had about 350. Now, when the list is already at its narrowest, the
+  inbox menu is put away for the time being. "Show menu" and the menu's edge still bring it back over
+  the page. Your choice to keep it open isn't changed, and the menu returns when the window is wider or
+  the details panel closes.
+- **In a smaller window** (about 1,000 to 1,110 pixels) that still isn't enough, so the details panel is
+  put away too. **Details** (or I) then shows it over the conversation; its close button or Escape puts
+  it away. It's back beside the conversation as soon as there's room. Below 1,000 pixels the details
+  panel used to be hidden with no way to see it; now Details shows it there too.
+- **Send no longer covers the formatting buttons.** In a narrow composer, the quote, code block and image
+  buttons were drawn under Send. Send now sits beside them when both fit, and on its own line below
+  them when they don't.
+
 ## Unreleased: The composer's buttons stay on one row
 
 - **Macros is back beside Reply.** With the details panel open, the conversation is at its 440 px

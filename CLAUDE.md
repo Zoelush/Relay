@@ -590,7 +590,9 @@ Knowledge's pages drawn as the panel's drawer).
   slides out on hover and can be pinned, and per-area side menus (`SideMenu`) that hide and peek
   back. New areas join the strip; their navigation goes in their own side menu. The inbox's
   conversation list is resized and folded at its edge (`agent/resize.tsx`); the conversation always
-  keeps `THREAD_MIN` (440 px), so a new panel beside it needs no change there. Team inboxes are
+  keeps `THREAD_MIN` (440 px), so a new panel beside it needs no change there: a wide list narrows
+  first, then the inbox menu is put away for the time being, then the details panel, shown over the
+  conversation when asked for (`usePanelRoom`, `roomForPanels`, `givingWay`). Team inboxes are
   built-in views named `team:<team id>`, kept in step with membership by initialize.
 - Settings (`agent/settings.tsx`, `server/settings.ts`; `docs/SETTINGS_PLAN.md`) is one area behind
   `settings_v1`, with pages at `#settings/<page>`. A new configurable feature gets a page there (or a

@@ -1,5 +1,6 @@
 import { TracePanel } from "./trace";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { api } from "./api";
 import { CanvasCards } from "./canvas";
 import { TicketPanel, type TicketContext } from "./tickets";
@@ -259,13 +260,49 @@ export function ContextSidebar({
   refresh,
   onOpen,
   onError,
+  onClose,
 }: {
   conversationId: string;
   /** Changes when the conversation's attributes change elsewhere, to reload. */
   refresh: number;
   onOpen: (id: string) => void;
   onError: (e: unknown) => void;
+  /**
+   * Given, the panel lies over the conversation (it has no room beside it, agent/resize.tsx): it
+   * takes the focus, and its close button or Escape puts it away.
+   */
+  onClose?: () => void;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  const over = !!onClose;
+  useEffect(() => {
+    if (over) panel.current?.focus();
+  }, [over]);
+  const frame = {
+    ref: panel,
+    className: "pg-context",
+    "aria-label": "Conversation details",
+    ...(onClose && {
+      "data-over": "",
+      tabIndex: -1,
+      onKeyDown: (e: { key: string; stopPropagation(): void }) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        onClose();
+      },
+    }),
+  };
+  const close = onClose && (
+    <button
+      type="button"
+      className="pg-icon-action"
+      aria-label="Hide conversation details"
+      title="Hide conversation details"
+      onClick={onClose}
+    >
+      <X size={15} aria-hidden="true" />
+    </button>
+  );
   const [data, setData] = useState<{
     id: string;
     context: Context;
@@ -288,17 +325,15 @@ export function ContextSidebar({
   const c = data?.id === conversationId ? data.context : null;
   if (!c)
     return (
-      <aside
-        className="pg-context"
-        aria-label="Conversation details"
-        aria-busy="true"
-      >
+      <aside {...frame} aria-busy="true">
+        {close}
         <p className="pg-empty">Loading details…</p>
       </aside>
     );
   const customer = c.customer;
   return (
-    <aside className="pg-context" aria-label="Conversation details">
+    <aside {...frame}>
+      {close}
       <section aria-labelledby="ctx-customer">
         <h3 id="ctx-customer">Customer</h3>
         {!customer ? (
