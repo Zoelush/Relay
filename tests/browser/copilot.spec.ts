@@ -140,3 +140,31 @@ test("switched off in Settings, a capability is gone from the inbox; at its budg
   await sql("DELETE FROM usage_limits WHERE meter='copilot_tokens'");
   await sql("DELETE FROM copilot_settings");
 });
+
+test("at 1440 × 900 with the conversation at its narrowest, the composer's top row stays on one line, with copilot in one menu", async ({ page }) => {
+  await conversation("Ada Rows", "Where did my parcel go?");
+  await openConversation(page, "Where did my parcel go?");
+  const thread = page.getByRole("region", { name: "Conversation timeline" });
+  const composer = thread.locator("form.pg-composer");
+  await expect(page.getByRole("complementary", { name: "Conversation details" })).toBeVisible();
+  // Menu, list and details all open: the conversation is at THREAD_MIN (agent/resize.tsx).
+  await expect.poll(async () => Math.round((await thread.boundingBox())!.width)).toBe(440);
+
+  // Reply, Internal note, the hint, Side conversation, Macros and Copilot share one line: in a narrow
+  // composer the last three keep their icons, and their names are their labels and tooltips.
+  const reply = (await composer.getByRole("button", { name: "Reply", exact: true }).boundingBox())!;
+  const frame = (await composer.boundingBox())!;
+  for (const control of [composer.getByRole("button", { name: /^Macros/ }), copilotButton(page)]) {
+    const box = (await control.boundingBox())!;
+    expect(Math.abs(box.y + box.height / 2 - (reply.y + reply.height / 2)), "on Reply's line").toBeLessThan(6);
+    expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
+  }
+  await expect(copilotButton(page)).toHaveAttribute("title", /Suggest a reply/);
+
+  // Copilot's actions are in its menu; Escape closes it back to its button.
+  for (const name of ["Suggest reply", "Ask copilot", "Summarize", "Similar conversations", "Writing help: Make shorter"])
+    await expect(await copilotItem(page, name)).toBeVisible();
+  await closeCopilot(page);
+  await expect(page.getByRole("menu", { name: "Copilot" })).toHaveCount(0);
+  await expect(copilotButton(page)).toBeFocused();
+});

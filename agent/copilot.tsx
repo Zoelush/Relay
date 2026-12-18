@@ -143,7 +143,7 @@ export function CopilotButtons({
           className="pg-copilot-menu"
           button={
             <>
-              <Sparkles size={14} aria-hidden="true" /> Copilot
+              <Sparkles size={14} aria-hidden="true" /> <span className="pg-modes-label">Copilot</span>
             </>
           }
           buttonLabel="Copilot"

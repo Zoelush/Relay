@@ -2704,8 +2704,10 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-inbox-panels .pg-composer { container: pg-composer / inline-size; }
 @container pg-composer (max-width: 560px) {
   .pg-modes .pg-macros-button { position: relative; padding: 7px 8px; }
-  .pg-modes .pg-macros-button .pg-modes-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .pg-modes .pg-macros-button .pg-modes-label, .pg-modes .pg-copilot-menu .pg-modes-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .pg-modes .pg-macros-button kbd { display: none; }
+  /* Copilot's menu too: its sparkle and chevron stay; its name is the button's label and tooltip. */
+  .pg-modes .pg-copilot-menu .pg-menu-button { position: relative; padding: 5px 7px; }
 }
 /* The conversation's header is compact, so its actions stay on one row in a narrow card. */
 .pg-inbox-panels > .pg-thread > .pg-thread-title { padding: 10px 14px; column-gap: 10px; }

@@ -5,7 +5,8 @@
 - **Copilot's actions are in one Copilot menu** above your reply, after Macros: Suggest reply, Ask
   copilot, Summarize, Similar conversations, Translate to (the customer's language) and Writing help.
   Before, each had its own button, and in a narrow conversation they took four lines above the
-  message; now that row takes two at most.
+  message. Now the row stays on one line: in a narrow composer the Copilot menu, like Side
+  conversation and Macros, shows just its icon, with its name in the tooltip.
 - **Catch up (3 new)** still appears as its own button, beside the menu, when there's something new.
 - While copilot is paused, the menu says why when you point at it, and its actions can't be chosen.
 - The help article "The agent copilot" and the inbox's pictures show the new menu.

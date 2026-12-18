@@ -3,7 +3,6 @@ import { startLocalRelay } from "../../scripts/local-relay";
 import { tenant } from "../../server/db";
 import { getIdentity } from "../../server/people";
 import { command } from "../../server/conversations";
-import { closeCopilot, copilotButton, copilotItem } from "./copilot-menu";
 
 /**
  * Conversation cards, the conversation header, the composer and the details card
@@ -318,44 +317,6 @@ test("between 1,000 and 1,112 pixels the details panel gives way too, and Detail
   await expect
     .poll(async () => (await thread.boundingBox())!.width)
     .toBeGreaterThanOrEqual(440);
-});
-
-test("at 1440 × 900 with the conversation at its narrowest, the composer's top row takes two lines at most, with copilot in one menu", async ({
-  page,
-}) => {
-  await conversation("Ada Rows", "Where did my parcel go?");
-  await open(page);
-  await card(page, "Where did my parcel go").click();
-  const thread = page.getByRole("region", { name: "Conversation timeline" });
-  const composer = thread.locator("form.pg-composer");
-  await expect(page.getByRole("complementary", { name: "Conversation details" })).toBeVisible();
-  // Menu, list and details all open: the conversation is at THREAD_MIN.
-  await expect.poll(async () => Math.round((await thread.boundingBox())!.width)).toBe(440);
-
-  // Every control in the row, by the line it sits on (centres within 12 pixels share a line).
-  const centres = await composer.locator(".pg-modes > *").evaluateAll((els) =>
-    els
-      .map((el) => el.getBoundingClientRect())
-      .filter((r) => r.width > 0)
-      .map((r) => r.y + r.height / 2),
-  );
-  const lines = centres
-    .sort((a, b) => a - b)
-    .reduce<number[]>((acc, y) => (acc.length && y - acc[acc.length - 1] < 12 ? acc : [...acc, y]), []);
-  expect(lines.length, "the composer's top row wraps onto more than two lines").toBeLessThanOrEqual(2);
-
-  // Macros and copilot's one menu are in the row, inside the composer; copilot's actions are in its menu.
-  const frame = (await composer.boundingBox())!;
-  for (const control of [composer.getByRole("button", { name: /^Macros/ }), copilotButton(page)]) {
-    const box = (await control.boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(frame.x);
-    expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
-  }
-  for (const name of ["Suggest reply", "Ask copilot", "Summarize", "Similar conversations", "Writing help: Make shorter"])
-    await expect(await copilotItem(page, name)).toBeVisible();
-  await closeCopilot(page);
-  await expect(page.getByRole("menu", { name: "Copilot" })).toHaveCount(0);
-  await expect(copilotButton(page)).toBeFocused();
 });
 
 test("a deleted last message previews the one before it, and a conversation with no messages says so", async ({
