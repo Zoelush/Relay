@@ -28,7 +28,7 @@ import {
 } from "../lib/rich-doc";
 
 /** The editor's content as Relay's restricted document, or null when there is no text. */
-export function editorDoc(editor: Editor, variables = false): RichDoc | null {
+export function editorDoc(editor: Editor, variables: boolean | "email" = false): RichDoc | null {
   try {
     const doc = normalizeDoc(editor.getJSON(), { variables });
     // The editor keeps an empty paragraph after lists and quotes; it is not content.
@@ -93,8 +93,8 @@ export function Composer({
   imageStatus: (attachmentId: string) => ImageStatus | undefined;
   /** Teammates and teams for @-mentions; null where mentions are not allowed (replies). */
   mentionables: Mentionable[] | null;
-  /** Macro bodies: allow variable placeholders. */
-  variables?: boolean;
+  /** Macro bodies: allow variable placeholders; "email" (O4a) for an email campaign's placeholders. */
+  variables?: boolean | "email";
 }) {
   const submit = useRef(onSubmit);
   const change = useRef(onChange);

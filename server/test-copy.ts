@@ -68,6 +68,8 @@ export const COPIED: { table: string; why?: string; uploads?: true }[] = [
   { table: "segments" },
   { table: "subscription_types" },
   { table: "outbound_settings" },
+  // O4a: each brand's email footer (postal address) and default template.
+  { table: "outbound_email_brands" },
   // Zoe: who she is, how she answers, and what she may use. Her connectors come without their
   // secrets, so a test run asks nobody's system until a key is put in here.
   { table: "ai_agents" },
@@ -137,7 +139,7 @@ export const NOT_COPIED: Record<string, string> = {
       "jobs", "job_events", "outbox", "idempotency_receipts", "inbox_counters", "inbox_filter_sets",
       "inbox_filter_members", "inbox_projection_dirty", "inbox_views", "inbox_view_folders",
       "inbox_view_memberships", "ticket_counters", "workflow_runs", "workflow_run_steps", "workflow_ticks",
-      "workflow_alerts", "outbound_messages", "outbound_message_tags", "outbound_versions", "import_runs", "import_admins", "outbound_entries", "outbound_occurrences",
+      "workflow_alerts", "outbound_messages", "outbound_message_tags", "outbound_versions", "import_runs", "import_admins", "outbound_entries", "outbound_occurrences", "outbound_test_sends",
       "outbound_contact_locks", "bulk_operations", "bulk_items", "knowledge_index_dirty",
       "knowledge_index_generations", "knowledge_chunks", "knowledge_chunk_vectors", "knowledge_search",
       "knowledge_revisions", "knowledge_duplicate_runs", "knowledge_duplicate_pairs",

@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { PersonTags, type PersonTag } from "./sidebar-tags";
-import { ArrowLeft, Megaphone, MessageSquare, Pause, Play, Plus, Send, Trash2 } from "lucide-react";
+import { ArrowLeft, Mail, Megaphone, MessageSquare, Pause, Play, Plus, Send, Trash2 } from "lucide-react";
 import { api } from "./api";
 import { EmptyState, LoadFailed, NoMatches } from "./empty";
 import { ShowMenuButton, SideMenu, useSideMenu } from "./shell";
 import { message } from "./settings-ui";
 import { RulesEditor, type Directory } from "./people";
-import type { OutboundDefinition, SendTimeRule } from "../lib/outbound";
+import { EMAIL_TEMPLATES, variableLabel, type OutboundDefinition, type OutboundType, type SendTimeRule } from "../lib/outbound";
+import { EMAIL_VARIABLES } from "../lib/rich-doc";
+import type { ComposerHandle } from "./composer";
+
+const Composer = lazy(() => import("./composer").then((m) => ({ default: m.Composer })));
 
 /**
  * Outbound (phase 13, step O3; docs/OUTBOUND_STEP3.md), behind `outbound_v1`, for managers, at
@@ -25,9 +29,13 @@ type Stats = {
   heldOut: number;
   suppressed: number;
   pending: number;
+  /** O4a: emails only. */
+  delivered?: number;
+  bounced?: number;
+  unsubscribed?: number;
   goal: null | { event: string; days: number; sent: { n: number; converted: number }; control: { n: number; converted: number }; verdict: string };
 };
-type Row = { id: string; title: string; type: "chat" | "banner"; state: string; liveVersion: number | null; updatedAt: string; stats: Stats };
+type Row = { id: string; title: string; type: OutboundType; state: string; liveVersion: number | null; updatedAt: string; stats: Stats };
 type Choices = {
   teammates: { id: string; name: string }[];
   subscriptions: { id: string; name: string }[];
@@ -37,17 +45,21 @@ type Choices = {
   /** P2a: for tag and company rules. */
   tags?: { id: string; name: string }[];
   companyAttributes?: string[];
+  /** O4a: email subscription types, the brands, and whether email campaigns are on. */
+  emailSubscriptions?: { id: string; name: string }[];
+  brands?: { id: string; name: string }[];
+  email?: boolean;
 };
 type List = { messages: Row[]; choices: Choices };
 type Detail = {
-  message: { id: string; title: string; type: "chat" | "banner"; state: string; liveVersion: number | null };
+  message: { id: string; title: string; type: OutboundType; state: string; liveVersion: number | null };
   /** Phase 01 P4c: its tags, which apply at once (they aren't part of a version). */
   tags: PersonTag[];
   draft: OutboundDefinition;
   problems: string[];
   versions: { version: number; effectiveAt: string; publishedBy: string }[];
   stats: Stats;
-  entries: { id: string; name: string; email: string | null; version: number; variant: string; status: string; reason: string; enteredAt: string | null; seenAt: string | null; repliedAt: string | null; clickedAt: string | null; dismissedAt: string | null }[];
+  entries: { id: string; name: string; email: string | null; version: number; variant: string; status: string; reason: string; enteredAt: string | null; seenAt: string | null; repliedAt: string | null; clickedAt: string | null; dismissedAt: string | null; deliveredAt?: string | null; bouncedAt?: string | null; unsubscribedAt?: string | null }[];
 };
 const VIEWS = [
   { id: "all", label: "All messages" },
@@ -56,7 +68,8 @@ const VIEWS = [
   { id: "paused", label: "Paused" },
 ] as const;
 const STATE: Record<string, string> = { live: "Live", draft: "Draft", paused: "Paused", archived: "Archived" };
-const TYPES = { chat: "Chat", banner: "Banner" } as const;
+const TYPES = { chat: "Chat", banner: "Banner", email: "Email" } as const;
+const TEMPLATE_NAMES = { plain: "Plain", personal: "Personal", company: "Company" } as const;
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : "—");
 
@@ -119,7 +132,7 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
   const [type, setType] = useState("");
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");
-  const [newType, setNewType] = useState<"chat" | "banner">("chat");
+  const [newType, setNewType] = useState<OutboundType>("chat");
   const [error, setError] = useState("");
   const rows = list.messages.filter((m) => (view === "all" || m.state === view) && (!type || m.type === type));
   return (
@@ -128,13 +141,14 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
         {menu}
         <div>
           <h2>{VIEWS.find((v) => v.id === view)?.label ?? "Messages"}</h2>
-          <p className="pg-muted">Reach people before they contact you: chats and banners in your product, to the people you choose, within the limits in Settings › Outbound.</p>
+          <p className="pg-muted">Reach people before they contact you: chats and banners in your product{list.choices.email ? " and emails" : ""}, to the people you choose, within the limits in Settings › Outbound.</p>
         </div>
         <div className="pg-settings-save">
           <select aria-label="Content type" value={type} onChange={(e) => setType(e.target.value)}>
             <option value="">All content types</option>
             <option value="chat">Chats</option>
             <option value="banner">Banners</option>
+            {list.choices.email && <option value="email">Emails</option>}
           </select>
           <button type="button" className="pg-primary" onClick={() => setCreating(true)}>
             <Plus size={14} aria-hidden="true" /> New message
@@ -162,9 +176,10 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
             </label>
             <label className="pg-settings-field">
               <span className="pg-settings-label">Type</span>
-              <select value={newType} onChange={(e) => setNewType(e.target.value as "chat" | "banner")}>
+              <select value={newType} onChange={(e) => setNewType(e.target.value as OutboundType)}>
                 <option value="chat">Chat</option>
                 <option value="banner">Banner</option>
+                {list.choices.email && <option value="email">Email</option>}
               </select>
             </label>
             <button type="submit" className="pg-primary">
@@ -198,7 +213,7 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
                     </button>
                   </th>
                   <td>
-                    {m.type === "chat" ? <MessageSquare size={13} aria-hidden="true" /> : <Megaphone size={13} aria-hidden="true" />} {TYPES[m.type]}
+                    {m.type === "chat" ? <MessageSquare size={13} aria-hidden="true" /> : m.type === "email" ? <Mail size={13} aria-hidden="true" /> : <Megaphone size={13} aria-hidden="true" />} {TYPES[m.type]}
                   </td>
                   <td>
                     <span className="pg-email-status" data-status={m.state === "live" ? "verified" : m.state === "paused" ? "failed" : "pending"}>
@@ -206,7 +221,7 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
                     </span>
                   </td>
                   <td>{m.stats.sent}</td>
-                  <td>{m.type === "chat" ? `${pct(m.stats.replied, m.stats.sent)} replied` : `${pct(m.stats.clicked, m.stats.sent)} clicked`}</td>
+                  <td>{m.type === "banner" ? `${pct(m.stats.clicked, m.stats.sent)} clicked` : `${pct(m.stats.replied, m.stats.sent)} replied`}</td>
                   <td>{m.stats.goal ? pct(m.stats.goal.sent.converted, m.stats.goal.sent.n) : "—"}</td>
                   <td>{when(m.updatedAt)}</td>
                 </tr>
@@ -296,7 +311,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
     segments: [],
     attributes: choices.attributes,
     events: choices.events,
-    subscriptions: choices.subscriptions.map((s) => ({ ...s, channel: "in_app" })),
+    subscriptions: [...choices.subscriptions.map((s) => ({ ...s, channel: "in_app" })), ...(choices.emailSubscriptions ?? []).map((s) => ({ ...s, channel: "email" }))],
     tags: choices.tags ?? [],
     companyAttributes: choices.companyAttributes ?? [],
   };
@@ -320,6 +335,24 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
           <button type="button" className="pg-zoe-secondary" onClick={() => void save()}>
             Save draft
           </button>
+          {m.type === "email" && (
+            <button
+              type="button"
+              className="pg-zoe-secondary"
+              onClick={async () => {
+                setError("");
+                setNotice("");
+                try {
+                  const r = await api<{ sentTo: string }>("outbound-message", { id, action: "test", definition: def });
+                  setNotice(`Test sent to ${r.sentTo}.`);
+                } catch (e) {
+                  setError(message(e, "The test couldn't be sent."));
+                }
+              }}
+            >
+              <Mail size={14} aria-hidden="true" /> Send a test
+            </button>
+          )}
           {m.state === "live" && (
             <button type="button" className="pg-zoe-secondary" onClick={() => void act({ action: "pause" }, "Paused: nothing more is sent.")}>
               <Pause size={14} aria-hidden="true" /> Pause
@@ -367,7 +400,9 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
         <div className="pg-outbound-columns">
           <div className="pg-settings-stack">
             <Section title="Content">
-              {def.type === "chat" ? (
+              {def.type === "email" ? (
+                <EmailContent def={def} choices={choices} set={set} messageId={m.id} />
+              ) : def.type === "chat" ? (
                 <>
                   <label className="pg-settings-field">
                     <span className="pg-settings-label">From</span>
@@ -436,7 +471,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
               </label>
               {/* P2a: the audience's own rules, grouped as a segment's are. */}
               <RulesEditor def={def.audience.rules} dir={dir} target="contacts" lead="and who match" onChange={(rules) => set({ audience: { ...def.audience, rules } })} />
-              <SendTimeRules rules={def.audience.sendTime} onChange={(sendTime) => set({ audience: { ...def.audience, sendTime } })} />
+              {def.type !== "email" && <SendTimeRules rules={def.audience.sendTime} onChange={(sendTime) => set({ audience: { ...def.audience, sendTime } })} />}
             </Section>
             <Section title="Delivery">
               <Delivery def={def} events={choices.events} set={set} />
@@ -446,7 +481,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                 <span className="pg-settings-label">Subscription type</span>
                 <select value={def.subscriptionTypeId} onChange={(e) => set({ subscriptionTypeId: e.target.value })}>
                   <option value="">Choose…</option>
-                  {choices.subscriptions.map((s) => (
+                  {(def.type === "email" ? (choices.emailSubscriptions ?? []) : choices.subscriptions).map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
                     </option>
@@ -512,7 +547,8 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                 <th scope="col">Group</th>
                 <th scope="col">Status</th>
                 <th scope="col">Entered</th>
-                <th scope="col">{def.type === "chat" ? "Replied" : "Clicked"}</th>
+                <th scope="col">{def.type === "banner" ? "Clicked" : "Replied"}</th>
+                {def.type === "email" && <th scope="col">Clicked</th>}
               </tr>
             </thead>
             <tbody>
@@ -525,7 +561,8 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                     {e.reason ? ` · ${e.reason}` : ""}
                   </td>
                   <td>{when(e.enteredAt)}</td>
-                  <td>{when(def.type === "chat" ? e.repliedAt : e.clickedAt)}</td>
+                  <td>{when(def.type === "banner" ? e.clickedAt : e.repliedAt)}</td>
+                  {def.type === "email" && <td>{when(e.clickedAt)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -736,8 +773,20 @@ function Delivery({ def, events, set }: { def: OutboundDefinition; events: strin
   );
 }
 
-function StatsView({ type, stats }: { type: "chat" | "banner"; stats: Stats }) {
-  const rows: [string, number | string][] = [
+function StatsView({ type, stats }: { type: OutboundType; stats: Stats }) {
+  const of = (n: number | undefined) => `${n ?? 0} (${pct(n ?? 0, stats.sent)})`;
+  const rows: [string, number | string][] = type === "email" ? [
+    ["Sent", stats.sent],
+    ["Delivered", of(stats.delivered)],
+    ["Opened (approximate)", of(stats.seen)],
+    ["Clicked", of(stats.clicked)],
+    ["Replied", of(stats.replied)],
+    ["Unsubscribed", of(stats.unsubscribed)],
+    ["Bounced", of(stats.bounced)],
+    ["Control group", stats.heldOut],
+    ["Not sent (not subscribed, no address, bounced)", stats.suppressed],
+    ["Waiting", stats.pending],
+  ] : [
     ["Sent", stats.sent],
     ["Seen", `${stats.seen} (${pct(stats.seen, stats.sent)})`],
     ...(type === "chat" ? ([["Replied", `${stats.replied} (${pct(stats.replied, stats.sent)})`]] as [string, string][]) : []),
@@ -769,6 +818,121 @@ function StatsView({ type, stats }: { type: "chat" | "banner"; stats: Stats }) {
           {stats.goal.verdict}
         </p>
       )}
+    </>
+  );
+}
+
+/**
+ * O4a: an email's content: its subject and preview text, sender, brand and template, and the body
+ * in the composer, where placeholders (each with a fallback for people it isn't known for) go in
+ * from the picker. The engine checks it all (`emailProblems`); this only edits it.
+ */
+function EmailContent({ def, choices, set, messageId }: { def: OutboundDefinition; choices: Choices; set: (x: Partial<OutboundDefinition>) => void; messageId: string }) {
+  const editor = useRef<ComposerHandle | null>(null);
+  const [variable, setVariable] = useState<string>("contact.first_name");
+  const [attribute, setAttribute] = useState(choices.attributes[0] ?? "");
+  const [fallback, setFallback] = useState("there");
+  const [error, setError] = useState("");
+  const c = def.content;
+  const content = (x: Partial<OutboundDefinition["content"]>) => set({ content: { ...c, ...x } });
+  const name = variable === "attribute" ? (attribute ? `attribute.${attribute}` : "") : variable;
+  return (
+    <>
+      <label className="pg-settings-field">
+        <span className="pg-settings-label">Subject</span>
+        <input maxLength={200} value={c.subject ?? ""} onChange={(e) => content({ subject: e.target.value })} />
+      </label>
+      <label className="pg-settings-field">
+        <span className="pg-settings-label">Preview text (optional)</span>
+        <input maxLength={200} placeholder="Shown after the subject in most inboxes" value={c.preheader ?? ""} onChange={(e) => content({ preheader: e.target.value })} />
+      </label>
+      <div className="pg-settings-row">
+        <label className="pg-settings-field">
+          <span className="pg-settings-label">From</span>
+          <select value={c.senderId ?? ""} onChange={(e) => content({ senderId: e.target.value })}>
+            {choices.teammates.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="pg-settings-field">
+          <span className="pg-settings-label">Brand</span>
+          <select value={c.brandId ?? "default"} onChange={(e) => content({ brandId: e.target.value })}>
+            {(choices.brands ?? []).map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="pg-settings-field">
+          <span className="pg-settings-label">Template</span>
+          <select value={c.template ?? "default"} onChange={(e) => content({ template: e.target.value as NonNullable<OutboundDefinition["content"]["template"]> })}>
+            <option value="default">The brand&apos;s default</option>
+            {EMAIL_TEMPLATES.map((t) => (
+              <option key={t} value={t}>
+                {TEMPLATE_NAMES[t]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="pg-variable-bar" role="group" aria-label="Placeholders">
+        <select aria-label="Placeholder" value={variable} onChange={(e) => setVariable(e.target.value)}>
+          {EMAIL_VARIABLES.map((v) => (
+            <option key={v} value={v}>
+              {variableLabel(v)}
+            </option>
+          ))}
+          {choices.attributes.length > 0 && <option value="attribute">An attribute…</option>}
+        </select>
+        {variable === "attribute" && (
+          <select aria-label="Attribute" value={attribute} onChange={(e) => setAttribute(e.target.value)}>
+            {choices.attributes.map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+          </select>
+        )}
+        {variable !== "brand.name" && variable !== "teammate.name" && (
+          <input aria-label="Fallback" maxLength={100} placeholder="Fallback" value={fallback} onChange={(e) => setFallback(e.target.value)} />
+        )}
+        <button
+          type="button"
+          disabled={!name}
+          // Keep focus in the editor: a focused button would be pressed again by the next space.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => editor.current?.insertVariable?.(name, variable === "brand.name" || variable === "teammate.name" ? "" : fallback)}
+        >
+          Insert placeholder
+        </button>
+      </div>
+      <Suspense
+        fallback={
+          <div className="pg-editor-shell" aria-busy="true">
+            Loading editor…
+          </div>
+        }
+      >
+        <Composer
+          handleRef={editor}
+          label="Email body"
+          placeholder="Write the email…"
+          value={{ key: messageId, doc: c.doc ?? null }}
+          disabled={false}
+          onChange={(doc) => content({ doc })}
+          onSubmit={() => undefined}
+          onFiles={() => setError("Emails can't hold images yet: link to them instead.")}
+          imageStatus={() => undefined}
+          mentionables={null}
+          variables="email"
+        />
+      </Suspense>
+      {error && <p className="pg-attr-error">{error}</p>}
+      <p className="pg-muted">Every email ends with why they get it, a link to unsubscribe or choose what they get, and the brand&apos;s postal address. Replies come to the inbox as a conversation.</p>
     </>
   );
 }

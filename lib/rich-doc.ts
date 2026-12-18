@@ -18,7 +18,7 @@ export type RichInline =
 /** A macro placeholder, filled with plain text on the server when the macro is applied. */
 export type RichVariable = {
   type: "variable";
-  attrs: { name: MacroVariable; fallback: string };
+  attrs: { name: MacroVariable | EmailVariable; fallback: string };
 };
 /** Values a macro may insert. Company fields arrive with companies in phase 1. */
 export const MACRO_VARIABLES = [
@@ -30,6 +30,27 @@ export const MACRO_VARIABLES = [
   "brand.name",
 ] as const;
 export type MacroVariable = (typeof MACRO_VARIABLES)[number];
+/**
+ * Phase 13 O4a: what an outbound email may say about its recipient, filled at send time. A contact
+ * attribute is `attribute.<name>` (its name as defined, P1a). Checked against the workspace's
+ * attributes when the email is published.
+ */
+export const EMAIL_VARIABLES = [
+  "contact.first_name",
+  "contact.name",
+  "contact.email",
+  "company.name",
+  "brand.name",
+  "teammate.name",
+] as const;
+export type EmailVariable =
+  | (typeof EMAIL_VARIABLES)[number]
+  | `attribute.${string}`;
+const ATTRIBUTE_VARIABLE = /^attribute\.[A-Za-z0-9_.-]{1,64}$/;
+export const isEmailVariable = (name: unknown): name is EmailVariable =>
+  typeof name === "string" &&
+  ((EMAIL_VARIABLES as readonly string[]).includes(name) ||
+    ATTRIBUTE_VARIABLE.test(name));
 /** A mention of a teammate or team. The server rewrites `label` from the directory at send. */
 export type RichMention = {
   type: "mention";
@@ -142,7 +163,8 @@ export function safeHref(href: unknown): string {
 /** Validates any input and returns a rebuilt document containing only allowed content. */
 export function normalizeDoc(
   input: unknown,
-  options: { variables?: boolean; article?: boolean } = {},
+  /** `variables`: a macro's (true) or (O4a) an outbound email's ("email"). */
+  options: { variables?: boolean | "email"; article?: boolean } = {},
 ): RichDoc {
   const article = options.article === true;
   const limits = article
@@ -214,7 +236,11 @@ export function normalizeDoc(
         if (!options.variables)
           fail("Fill in the macro's variables before sending.");
         const attrs = isObject(n.attrs) ? n.attrs : {};
-        if (!MACRO_VARIABLES.includes(attrs.name as MacroVariable))
+        if (
+          options.variables === "email"
+            ? !isEmailVariable(attrs.name)
+            : !MACRO_VARIABLES.includes(attrs.name as MacroVariable)
+        )
           fail("Use a supported variable.");
         const fallback =
           typeof attrs.fallback === "string"
@@ -222,7 +248,7 @@ export function normalizeDoc(
             : "";
         out.push({
           type: "variable",
-          attrs: { name: attrs.name as MacroVariable, fallback },
+          attrs: { name: attrs.name as MacroVariable | EmailVariable, fallback },
         });
       } else if (n.type === "mention") {
         const attrs = isObject(n.attrs) ? n.attrs : {};
@@ -607,7 +633,7 @@ export function relabelMentions(
  */
 export function fillVariables(
   doc: RichDoc,
-  values: Partial<Record<MacroVariable, string>>,
+  values: Partial<Record<MacroVariable | EmailVariable, string>>,
 ): RichDoc {
   const inline = (content: RichInline[]): RichInline[] =>
     content.flatMap((n) => {

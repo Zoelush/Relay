@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased: Email campaigns in Outbound
+
+- **Outbound can send emails** to the people you choose, behind `outbound_email_v1` (off by default). Write
+  a subject, preview text and the body in the composer, with placeholders such as first name, company
+  name or any attribute, each with a fallback for people it isn't known for. Choose who it's from, the
+  brand, and a template: Plain, Personal (the sender's name above) or Company (the brand's logo and
+  colour). Send yourself a test first; it goes to your sign-in address, marked "[Test]".
+- **It can't go live until the brand can send:** its domain proven in Settings › Email and its postal
+  address set in Settings › Outbound. The editor lists what's missing from the start.
+- **Every email lets people leave in one click,** from their mail app (the List-Unsubscribe headers Gmail
+  and Yahoo ask bulk senders for) or from the footer's link to their preferences. Nothing is sent to
+  anyone who said no to the message's subscription type, has no email address, or whose address bounced.
+- **A reply comes to the inbox** as a conversation that starts with the email they got.
+- **Its numbers:** sent, delivered, opened (approximate), clicked, replied, unsubscribed and bounced. Links
+  to the domains you list in Settings › Outbound aren't tracked.
+
 ## Unreleased: Copilot in one menu in the composer
 
 - **Copilot's actions are in one Copilot menu** above your reply, after Macros: Suggest reply, Ask

@@ -91,4 +91,74 @@ Each step ships the usual: migration and rollback, seed, unit tests, an end-to-e
     - **Banners are drawn by the loader** in an open shadow root, in the brand's colours. Clicks and closes are recorded on the person's own entry only.
     - **The scope (O1 to O3) is complete.**
 
+14. **O4 decisions** (18 December 2026, after "Outbound O4 to O9"):
+    - **O4 is split in three,** one step and one PR each: **O4a**, email campaigns; **O4b**, posts in the
+      messenger and audiences from a CSV upload; **O4c**, broadcasts over WhatsApp (approved templates
+      only), SMS and Discord. O5 to O9 follow in order, each planned before it starts.
+    - **An email campaign makes a conversation only when someone replies,** as Intercom does: the send is
+      the person's ledger entry, and a reply opens a conversation that starts with the campaign email.
+    - **Emails use built-in templates,** with no custom HTML.
+    - **Seen in Intercom** (read-only, 18 December 2026; nothing changed, sent or published): Settings ›
+      Outbound has Subscriptions, Newsfeeds, News labels, Customization and Email templates. Email
+      templates are four built-in ones (Plain, Personal, Company, and a legacy Personal), one chosen as the
+      workspace's default, plus custom templates from a visual designer or HTML. Customization lists
+      domains excluded from click tracking ("universal links"). This account has only banners, so no email
+      or post editor was opened (opening "New message" makes a draft).
+
+## O4a: email campaigns (decided 18 December 2026; done locally, `docs/OUTBOUND_STEP4.md`, except point 8, which waits for a decision)
+
+**What's there:** the engine (`admit`, caps, quiet hours, holdout, goals, versions), subscription types with
+the signed preference page (`/v1/preferences/<token>`), and E3's sending: `channel_deliveries`, sent only by
+`runDelivery` after `mayDeliver`, through the email adapter's `send`, with SES bounces and complaints becoming
+suppressions, and test workspaces recording instead of sending. **What's missing:** a delivery isn't tied to a
+conversation part yet; there's no unsubscribe header or link, no click or open tracking, no template, and no
+postal address to put in a footer.
+
+**Scope:**
+1. **A third type, `email`** (flag `outbound_email_v1`, off by default): a subject, a preheader, the body in
+   the composer's document format, a sender (a teammate) and a brand; one-off, ongoing, event-triggered and
+   recurring as the engine allows. Publishing is refused, with the reason, while the brand's sending domain
+   isn't verified (E3) or the brand has no postal address.
+2. **Templates:** Plain (reads as a person's email), Personal (the sender's name and photo above), and
+   Company (the brand's logo and colour as a header). Each brand picks its default; a message may pick
+   another. The HTML is built by one fixed renderer from the document (no HTML from teammates), and the
+   plain-text part is generated from the same document.
+3. **Personalisation:** `{{first_name}}`, `{{name}}`, `{{company.name}}` and contact attributes, each with a
+   required fallback, filled at send time from the contact's facts; an unknown placeholder is refused at
+   publish.
+4. **Delivery through the one path:** `channel_deliveries` gains `outbound_entry_id`; a row names either a
+   part or an entry (a check enforces exactly one). `runDelivery` renders an entry's version and sends it
+   through the email adapter's `send` after `mayDeliver`, so suppressions, subscriptions, the spend pause,
+   test workspaces and SES feedback all apply unchanged. Large sends are the existing batched launch jobs
+   at `max_per_minute`.
+5. **Unsubscribing:** every email carries a signed link to the preference page in its footer and the
+   one-click `List-Unsubscribe` and `List-Unsubscribe-Post` headers (RFC 8058, which Gmail and Yahoo
+   require of bulk senders). The one-click POST opts the person out of that message's subscription type,
+   is recorded with its history, and needs no page.
+6. **Replies:** the Reply-To is the brand's inbound address with a token for the entry. A reply opens a
+   conversation (open, on the team's normal routing) whose first part is the campaign email as the sender's
+   outbound message, then the customer's reply; the entry is marked replied. Auto-replies and bounces never
+   count (E2's rules).
+7. **Clicks and opens:** links are rewritten to a signed Relay redirect that records the click on the
+   person's entry and sends them on; domains listed in Settings › Outbound are left alone. Opens are an
+   image request and are shown as approximate (mail apps fetch images on their own). Links pass the link
+   policy (`assertLinksAllowed`) at save, as teammates' links do.
+8. **A lead identified on the site:** a click to one of the brand's allowed websites carries a single-use
+   token valid for 10 minutes. The messenger exchanges it at boot and continues as that lead. It never
+   signs anyone in as a user: a user still needs their signed JWT, and the device stays unverified.
+9. **A test send** to the teammate's own address, marked as a test, never counted or recorded on anyone.
+10. **Numbers:** sent, delivered, opened (approximate), clicked, replied, unsubscribed, bounced and the
+    goal against the holdout, in the message's stats and the reporting projection.
+11. **Settings:** the brand's postal address (email footers) and default template, and the domains that
+    skip click tracking, in Settings › Outbound.
+
+**Not in O4a:** custom HTML templates, a visual template designer, A/B subject lines (O5), and sending from
+addresses outside the brand's verified domain.
+
+**Ships with:** migration 0131 and its rollback, seed (one draft campaign in the demo), unit tests (rendering,
+plain text, placeholders, the one-click unsubscribe, the reply threading, the click token), an end-to-end
+happy path (write, test-send, publish, the stand-in outbox gets it, a click and a reply land) and failure
+path (publish refused without a verified domain; an opted-out contact gets nothing), a CHANGELOG entry and
+`docs/OUTBOUND_STEP4.md`.
+
 Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3).

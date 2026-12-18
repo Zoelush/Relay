@@ -88,6 +88,7 @@ Locally, `.dev.vars` holds what's needed, and `npm run dev:relay` sets the rest 
 | `RELAY_SES_CONFIGURATION_SET` | Variable | For email out | Publishes deliveries, bounces and complaints to the SNS topic. |
 | `RELAY_SES_TOPIC_ARN` | Variable | For email out | The SNS topic whose subscription is `/v1/hooks/ses`. |
 | `RELAY_SENDING_DOMAIN` | Variable | No | Relay's own sending domain (the inbound one unless set). |
+| `RELAY_API_ORIGIN` | Variable | For email campaigns | This Worker's public address (`https://api.example.com`), for a campaign email's links, open image and unsubscribe address (phase 13 O4a). Without it, campaign emails fail rather than go without them. |
 
 ### Billing
 
