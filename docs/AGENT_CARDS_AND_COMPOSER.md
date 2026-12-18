@@ -42,7 +42,7 @@ While it was being built, the user also asked for **chat bubbles** like Intercom
 - **Right:** the SLA chip, then the existing actions.
 
 **The composer:**
-- **Top:** Reply and Internal note, then a hint ("Visible to the customer" or "Only your team can see this"), then a **Macros** button. It opens the macro picker, as M does.
+- **Top:** Reply and Internal note, then a hint ("Visible to the customer" or "Only your team can see this"), then a **Macros** button. It opens the macro picker, as M does. Then **Side conversation** and composer apps, then one **Copilot** menu (`CopilotButtons` in `agent/copilot.tsx`, 18 December 2026): Suggest reply, Ask copilot, Summarize, Similar conversations, Translate to … and, under its heading, Writing help's five actions, each shown only when the teammate may use it. **Catch up (N new)** stays a button beside it, since it's offered only when there's something new. Paused, the menu says why and nothing in it can be chosen. Phase 10 had given each action its own button, and in a conversation at its narrowest (440 pixels, a 398-pixel composer) the row wrapped onto four lines. Now, with Side conversation and Macros keeping only their icons in a composer under 560 pixels (#153), Copilot does the same (its sparkle and chevron; its name is the button's label and tooltip), and the whole row stays on one line. A menu item under a heading is named with it ("Writing help: Make shorter"; `group` in `agent/menu.tsx`).
 - **Below the message:** the formatting buttons, then Send. When the two don't fit side by side, Send moves to a line of its own on the right, so it never covers a formatting button (fixed 16 December 2026: the composer was a two-column grid whose formatting column took its full width first, and Send overflowed leftwards over the quote, code block and image buttons in a 314-pixel composer).
 - **The channel label** ("Messenger") is gone; the hint already says who will see it.
 - **The whole composer** highlights while you're typing in it.
@@ -83,7 +83,6 @@ The list's target is 150 ms at p95. The load script had also still asked for the
 
 | Item | When |
 |---|---|
-| The AI button in the composer | phase 10 (the agent copilot) |
 | The Copilot tab beside Details | phase 10 |
 | Customer avatars from photos | needs a contact photo, not in the people model yet |
 | Filter chips above the list (Assigned to, Tag, Channel, Brand) | deferred; saved views do this today |
@@ -105,9 +104,10 @@ The list's target is 150 ms at p95. The load script had also still asked for the
   - cards with initials, name, time, "Note:", "You:" and an unlabelled customer message
   - the priority flag, the assignee, and the 112-pixel card height
   - the header's avatar, name and title heading
-  - the composer's layout: tabs and Macros on one line, formatting beside Send below the message
+  - the composer's layout: tabs and Macros on one line, formatting beside Send below the message (at 1,680 pixels, where the composer has room for it)
   - at 1280 × 800 with the details panel open: the conversation keeps 440 pixels (the inbox menu gives way and peeks back), and Send covers no formatting button in either mode, there and in a 700-pixel window
   - at 1,050 and 1,001 pixels: the details panel gives way, the conversation keeps 440 pixels, Details shows the panel over it (Escape, I and its close button), the saved choice is unchanged, and at 1280 it's back beside the conversation
+  - in `tests/browser/copilot.spec.ts` (copilot on), at 1440 × 900 with the conversation at its narrowest: Reply, Macros and the Copilot menu share one line inside the composer, copilot's actions are in the menu, and Escape closes it back to its button
   - Macros opening the picker
   - the details card's name and type
   - **chat bubbles:** the customer's on the left and the team's on the right, in different colours, with the note on the team's side

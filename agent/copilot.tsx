@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Menu, type MenuItem } from "./menu";
 import { BookOpen, Check, History, Languages, ListCollapse, Lock, MessageCircleQuestion, Pencil, SearchCheck, Sparkles, Square, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { api, chosenWorkspace, InboxError, UNAVAILABLE, UNREACHABLE } from "./api";
 import type { CopilotAccess, CopilotCapability, CopilotEvent, CopilotSource } from "../lib/copilot";
@@ -78,7 +79,13 @@ export async function streamCopilot(body: Record<string, unknown>, onEvent: (e: 
   }
 }
 
-/** The buttons beside Reply and Internal note: each shown only when the teammate may use it. */
+/**
+ * Copilot in the composer's top row: one Copilot menu, after Macros, with what the teammate may use
+ * (suggest a reply, ask, summarize, similar conversations, translate the reply, and writing help
+ * under its heading), so the row stays one or two lines in a conversation at its narrowest
+ * (THREAD_MIN). Catch up stays a button of its own: it's offered only when there's something new.
+ * Paused, the menu stays and says why, and what's in it can't be chosen.
+ */
 export function CopilotButtons({
   access,
   onOpen,
@@ -101,58 +108,58 @@ export function CopilotButtons({
 }) {
   if (!access) return null;
   const show = (c: CopilotCapability) => !access.capabilities[c].why && (c !== "suggest" || canReply);
-  const title = (c: CopilotCapability, label: string) => (access.paused ? access.paused : label);
+  const paused = !!access.paused;
+  const items: MenuItem[] = [];
+  const add = (c: CopilotCapability, label: string, icon: ReactNode) =>
+    show(c) && items.push({ value: c, label, icon, disabled: paused });
+  add("suggest", "Suggest reply", <Sparkles size={14} />);
+  add("ask", "Ask copilot", <MessageCircleQuestion size={14} />);
+  add("summarize", "Summarize", <ListCollapse size={14} />);
+  add("similar", "Similar conversations", <SearchCheck size={14} />);
+  if (show("translate") && canReply && translateTo)
+    items.push({
+      value: "translate",
+      label: `Translate to ${languageName(translateTo) || translateTo}`,
+      icon: <Languages size={14} />,
+      disabled: paused,
+      divider: items.length > 0,
+    });
+  if (show("compose"))
+    (Object.keys(COMPOSE_ACTIONS) as ComposeAction[]).forEach((a, i) =>
+      items.push({
+        value: "compose:" + a,
+        label: COMPOSE_ACTIONS[a],
+        // No icon of its own, but its room kept, so the group lines up with the rest.
+        icon: <svg width={14} height={14} aria-hidden="true" />,
+        group: "Writing help",
+        disabled: paused,
+        divider: i === 0 && items.length > 0,
+      }),
+    );
   return (
     <>
-      {show("suggest") && (
-        <button type="button" className="pg-copilot-button" disabled={!!access.paused} title={title("suggest", "Copilot drafts a reply from your knowledge")} onClick={() => onOpen("suggest")}>
-          <Sparkles size={14} aria-hidden="true" /> Suggest reply
-        </button>
-      )}
-      {show("ask") && (
-        <button type="button" className="pg-copilot-button" disabled={!!access.paused} title={title("ask", "Ask copilot about this conversation")} onClick={() => onOpen("ask")}>
-          <MessageCircleQuestion size={14} aria-hidden="true" /> Ask copilot
-        </button>
-      )}
-      {show("summarize") && (
-        <button type="button" className="pg-copilot-button" disabled={!!access.paused} title={title("summarize", "Copilot summarizes this conversation")} onClick={() => onOpen("summarize")}>
-          <ListCollapse size={14} aria-hidden="true" /> Summarize
-        </button>
+      {items.length > 0 && (
+        <Menu
+          className="pg-copilot-menu"
+          button={
+            <>
+              <Sparkles size={14} aria-hidden="true" /> <span className="pg-modes-label">Copilot</span>
+            </>
+          }
+          buttonLabel="Copilot"
+          menuLabel="Copilot"
+          title={access.paused ?? "Suggest a reply, ask, summarize, translate or get writing help"}
+          items={items}
+          onSelect={(value) => {
+            if (value === "translate") onTranslate();
+            else if (value.startsWith("compose:")) onCompose(value.slice(8) as ComposeAction);
+            else onOpen(value as CopilotCapability);
+          }}
+        />
       )}
       {show("catchup") && newSince >= CATCH_UP_FROM && (
-        <button type="button" className="pg-copilot-button pg-copilot-catchup" disabled={!!access.paused} title={title("catchup", "What changed since you last looked")} onClick={() => onOpen("catchup")}>
+        <button type="button" className="pg-copilot-button pg-copilot-catchup" disabled={paused} title={access.paused ?? "What changed since you last looked"} onClick={() => onOpen("catchup")}>
           <History size={14} aria-hidden="true" /> Catch up ({newSince} new)
-        </button>
-      )}
-      {show("similar") && (
-        <button type="button" className="pg-copilot-button" disabled={!!access.paused} title={title("similar", "Resolved conversations like this one")} onClick={() => onOpen("similar")}>
-          <SearchCheck size={14} aria-hidden="true" /> Similar conversations
-        </button>
-      )}
-      {show("compose") && (
-        // A native list: keyboard and screen readers know it, and choosing runs it at once.
-        <select
-          className="pg-copilot-button pg-copilot-compose"
-          aria-label="Writing help"
-          title={title("compose", "Copilot rewrites the selected text, or the whole draft")}
-          disabled={!!access.paused}
-          value=""
-          onMouseDown={(e) => e.stopPropagation()}
-          onChange={(e) => {
-            if (e.target.value) onCompose(e.target.value as ComposeAction);
-          }}
-        >
-          <option value="">Writing help…</option>
-          {(Object.keys(COMPOSE_ACTIONS) as ComposeAction[]).map((a) => (
-            <option key={a} value={a}>
-              {COMPOSE_ACTIONS[a]}
-            </option>
-          ))}
-        </select>
-      )}
-      {show("translate") && canReply && translateTo && (
-        <button type="button" className="pg-copilot-button" disabled={!!access.paused} title={title("translate", "Copilot translates your reply into the customer's language")} onClick={onTranslate}>
-          <Languages size={14} aria-hidden="true" /> Translate to {languageName(translateTo) || translateTo}
         </button>
       )}
     </>

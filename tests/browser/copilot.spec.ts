@@ -3,6 +3,7 @@ import { startLocalRelay } from "../../scripts/local-relay";
 import { tenant } from "../../server/db";
 import { getIdentity } from "../../server/people";
 import { command } from "../../server/conversations";
+import { chooseCopilot, closeCopilot, copilotButton, copilotItem } from "./copilot-menu";
 
 /**
  * The agent copilot, K1 (phase 10; docs/COPILOT_STEP1.md): a suggested reply streamed beside the
@@ -45,7 +46,7 @@ test("a suggested reply streams in with its sources, is inserted marked as copil
   const id = await conversation("Ada Lovelace", "Hello, how soon do replies arrive?");
   await openConversation(page, "how soon do replies arrive?");
 
-  await page.getByRole("button", { name: "Suggest reply" }).click();
+  await chooseCopilot(page, "Suggest reply");
   const panel = page.getByRole("region", { name: "Suggested reply" });
   await expect(panel).toContainText("Only you can see this");
   await expect(panel.locator(".pg-copilot-text")).toContainText("Hi Ada, thanks for getting in touch.", { timeout: 15000 });
@@ -78,7 +79,7 @@ test("a suggested reply streams in with its sources, is inserted marked as copil
   expect(JSON.stringify(sent.data)).not.toMatch(/copilot/i);
 
   // Ask copilot: an answer for the teammate, nothing to insert.
-  await page.getByRole("button", { name: "Ask copilot" }).click();
+  await chooseCopilot(page, "Ask copilot");
   const ask = page.getByRole("region", { name: "Ask copilot" });
   await ask.getByRole("textbox", { name: "Question for copilot" }).fill("How does a customer start a conversation?");
   await ask.getByRole("textbox", { name: "Question for copilot" }).press("Enter");
@@ -115,8 +116,9 @@ test("switched off in Settings, a capability is gone from the inbox; at its budg
   await expect(page.getByRole("checkbox", { name: "Suggested replies for Support teammate" })).toBeDisabled();
 
   await openConversation(page, "Where is my invoice?");
-  await expect(page.getByRole("button", { name: "Ask copilot" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Suggest reply" })).toHaveCount(0);
+  await expect(await copilotItem(page, "Ask copilot")).toBeVisible();
+  await expect(await copilotItem(page, "Suggest reply")).toHaveCount(0);
+  await closeCopilot(page);
 
   // The budget: a limit on the copilot tokens meter, already used up.
   await sql("INSERT INTO usage_limits(workspace_id,meter,units) VALUES('demo','copilot_tokens',1) ON CONFLICT (workspace_id,meter) DO UPDATE SET units=1");
@@ -126,9 +128,10 @@ test("switched off in Settings, a capability is gone from the inbox; at its budg
   await page.reload();
   await page.getByRole("navigation", { name: "Inbox views" }).getByRole("button", { name: /^All/ }).click();
   await page.getByTestId("virtual-conversations").locator(".pg-card", { hasText: "Where is my invoice?" }).click();
-  const askButton = page.getByRole("button", { name: "Ask copilot" });
-  await expect(askButton).toBeDisabled();
-  await expect(askButton).toHaveAttribute("title", "Copilot is paused. This period's limit for copilot tokens (1) is reached.");
+  // Paused: the Copilot menu says why, and nothing in it can be chosen.
+  await expect(copilotButton(page)).toHaveAttribute("title", "Copilot is paused. This period's limit for copilot tokens (1) is reached.");
+  await expect(await copilotItem(page, "Ask copilot")).toBeDisabled();
+  await closeCopilot(page);
   // The page says so too.
   await page.goto(relay.hostOrigin + "/agent#settings/copilot");
   await expect(page.getByRole("alert")).toHaveText(/Copilot is paused\. This period's limit for copilot tokens \(1\) is reached\./);
@@ -136,4 +139,32 @@ test("switched off in Settings, a capability is gone from the inbox; at its budg
   // Put back what this test changed, for any spec after it.
   await sql("DELETE FROM usage_limits WHERE meter='copilot_tokens'");
   await sql("DELETE FROM copilot_settings");
+});
+
+test("at 1440 × 900 with the conversation at its narrowest, the composer's top row stays on one line, with copilot in one menu", async ({ page }) => {
+  await conversation("Ada Rows", "Where did my parcel go?");
+  await openConversation(page, "Where did my parcel go?");
+  const thread = page.getByRole("region", { name: "Conversation timeline" });
+  const composer = thread.locator("form.pg-composer");
+  await expect(page.getByRole("complementary", { name: "Conversation details" })).toBeVisible();
+  // Menu, list and details all open: the conversation is at THREAD_MIN (agent/resize.tsx).
+  await expect.poll(async () => Math.round((await thread.boundingBox())!.width)).toBe(440);
+
+  // Reply, Internal note, the hint, Side conversation, Macros and Copilot share one line: in a narrow
+  // composer the last three keep their icons, and their names are their labels and tooltips.
+  const reply = (await composer.getByRole("button", { name: "Reply", exact: true }).boundingBox())!;
+  const frame = (await composer.boundingBox())!;
+  for (const control of [composer.getByRole("button", { name: /^Macros/ }), copilotButton(page)]) {
+    const box = (await control.boundingBox())!;
+    expect(Math.abs(box.y + box.height / 2 - (reply.y + reply.height / 2)), "on Reply's line").toBeLessThan(6);
+    expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
+  }
+  await expect(copilotButton(page)).toHaveAttribute("title", /Suggest a reply/);
+
+  // Copilot's actions are in its menu; Escape closes it back to its button.
+  for (const name of ["Suggest reply", "Ask copilot", "Summarize", "Similar conversations", "Writing help: Make shorter"])
+    await expect(await copilotItem(page, name)).toBeVisible();
+  await closeCopilot(page);
+  await expect(page.getByRole("menu", { name: "Copilot" })).toHaveCount(0);
+  await expect(copilotButton(page)).toBeFocused();
 });

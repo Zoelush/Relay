@@ -3,6 +3,7 @@ import { startLocalRelay } from "../../scripts/local-relay";
 import { tenant } from "../../server/db";
 import { getIdentity } from "../../server/people";
 import { command } from "../../server/conversations";
+import { chooseCopilot, closeCopilot, copilotItem } from "./copilot-menu";
 
 /**
  * The agent copilot, K3 (phase 10; docs/COPILOT_STEP3.md): writing help on the draft; a
@@ -67,21 +68,21 @@ test("a French conversation is translated once switched on and rated; a reply is
   const reply = page.getByRole("textbox", { name: "Reply message" });
   await reply.click();
   await page.keyboard.type("your refund is on its way. It usually takes five working days. Let me know if you need anything.");
-  await page.getByRole("combobox", { name: "Writing help" }).selectOption("shorter");
+  await chooseCopilot(page, "Writing help: Make shorter");
   const help = page.getByRole("region", { name: "Writing help · Make shorter" });
   await expect(help.locator(".pg-copilot-text")).toHaveText("your refund is on its way.", { timeout: 15000 });
   await help.getByRole("button", { name: "Replace" }).click();
   await expect(help).toBeHidden();
   await expect(reply).toHaveText("your refund is on its way.");
   // And its grammar fixed.
-  await page.getByRole("combobox", { name: "Writing help" }).selectOption("grammar");
+  await chooseCopilot(page, "Writing help: Fix grammar");
   const grammar = page.getByRole("region", { name: "Writing help · Fix grammar" });
   await expect(grammar.locator(".pg-copilot-text")).toHaveText("Your refund is on its way.", { timeout: 15000 });
   await grammar.getByRole("button", { name: "Replace" }).click();
   await expect(reply).toHaveText("Your refund is on its way.");
 
   // Translated into the customer's language: an editable draft, marked until it's edited or sent.
-  await page.getByRole("button", { name: "Translate to French" }).click();
+  await chooseCopilot(page, "Translate to French");
   const translation = page.getByRole("region", { name: "Translation" });
   await expect(translation.locator(".pg-copilot-text")).toHaveText("(fr) Your refund is on its way.", { timeout: 15000 });
   await translation.getByRole("button", { name: "Use translation" }).click();
@@ -112,11 +113,11 @@ test("writing help needs some text; with translation switched off in Settings, n
   await openConversation(page, "mon colis n'est toujours");
 
   // An empty draft: nothing is sent to copilot.
-  await page.getByRole("combobox", { name: "Writing help" }).selectOption("friendlier");
+  await chooseCopilot(page, "Writing help: Make friendlier");
   await expect(page.getByRole("alert").filter({ hasText: "Write something first" })).toBeVisible();
   await expect(page.locator(".pg-copilot")).toHaveCount(0);
   // Translating a reply needs one written first.
-  await page.getByRole("button", { name: "Translate to French" }).click();
+  await chooseCopilot(page, "Translate to French");
   await expect(page.getByRole("alert").filter({ hasText: "Write your reply first, in your own language." })).toBeVisible();
 
   // A manager switches translation off, sets the tone and adds a glossary term.
@@ -133,9 +134,10 @@ test("writing help needs some text; with translation switched off in Settings, n
   await expect(page.getByRole("list", { name: "Glossary" })).toContainText("Relay kept as it is");
 
   await openConversation(page, "mon colis n'est toujours");
-  await expect(page.getByRole("combobox", { name: "Writing help" })).toBeVisible();
+  await expect(await copilotItem(page, "Writing help: Make shorter")).toBeVisible();
   await expect(page.getByRole("group", { name: "Translation", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Translate to French" })).toHaveCount(0);
+  await expect(await copilotItem(page, "Translate to French")).toHaveCount(0);
+  await closeCopilot(page);
   // Nothing was translated or spent for this conversation.
   expect((await sql("SELECT count(*)::int AS n FROM ai_model_calls WHERE kind='copilot' AND capability<>'triage' AND conversation_id=$1", [conversationId]))[0].n).toBe(0);
 

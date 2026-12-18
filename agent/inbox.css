@@ -557,8 +557,9 @@ kbd { font:11px ui-monospace, monospace; border:1px solid var(--pg-border-strong
 .pg-copilot-actions .pg-copilot-insert { background:var(--pg-tint-violet); color:var(--pg-on-accent); border-color:var(--pg-tint-violet); }
 .pg-copilot-chip { justify-self:start; display:inline-flex; align-items:center; gap:4px; white-space:nowrap; color:var(--pg-tint-violet); background:var(--pg-tint-violet-bg); border-radius:10px; padding:1px 8px; font-size:11px; margin:6px 14px 0; }
 /* Phase 10 K3: writing help, the translation bar, translations under messages, and the glossary. */
-select.pg-copilot-compose { background:none; border:0; font:inherit; font-size:13px; cursor:pointer; padding:2px 0; }
-select.pg-copilot-compose:disabled { color:var(--pg-muted); cursor:default; }
+/* The composer's Copilot menu (agent/copilot.tsx): a mode-row button in copilot's colour. */
+.pg-modes .pg-copilot-menu .pg-menu-button { color:var(--pg-tint-violet); }
+.pg-modes .pg-copilot-menu .pg-menu-button:hover, .pg-modes .pg-copilot-menu .pg-menu-button[aria-expanded="true"] { background:var(--pg-hover); }
 .pg-copilot-translate-bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:6px 14px; padding:6px 10px; border-radius:8px; background:var(--pg-tint-violet-bg); color:var(--pg-text); font-size:12px; }
 .pg-copilot-translate-bar > svg { color:var(--pg-tint-violet); }
 .pg-copilot-translate-bar button { background:none; border:1px solid var(--pg-border-strong); border-radius:6px; padding:2px 8px; color:var(--pg-text); cursor:pointer; font-size:12px; }
@@ -890,6 +891,7 @@ button.pg-account-item:not(:disabled):hover, a.pg-account-item:hover { backgroun
 .pg-menu-detail { color:var(--pg-muted); font-size:12px; font-variant-numeric:tabular-nums; }
 .pg-menu-check { color:var(--pg-accent); }
 .pg-menu-empty { margin:6px 9px; color:var(--pg-muted); font-size:12px; }
+.pg-menu-heading { margin:4px 9px 2px; color:var(--pg-text-3); font-size:11.5px; font-weight:600; }
 
 /* The conversation header: icon actions with tooltips, then Close (Intercom-style). */
 .pg-header-icons { display:inline-flex; align-items:center; gap:4px; }
@@ -2702,8 +2704,10 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-inbox-panels .pg-composer { container: pg-composer / inline-size; }
 @container pg-composer (max-width: 560px) {
   .pg-modes .pg-macros-button { position: relative; padding: 7px 8px; }
-  .pg-modes .pg-macros-button .pg-modes-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .pg-modes .pg-macros-button .pg-modes-label, .pg-modes .pg-copilot-menu .pg-modes-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .pg-modes .pg-macros-button kbd { display: none; }
+  /* Copilot's menu too: its sparkle and chevron stay; its name is the button's label and tooltip. */
+  .pg-modes .pg-copilot-menu .pg-menu-button { position: relative; padding: 5px 7px; }
 }
 /* The conversation's header is compact, so its actions stay on one row in a narrow card. */
 .pg-inbox-panels > .pg-thread > .pg-thread-title { padding: 10px 14px; column-gap: 10px; }
