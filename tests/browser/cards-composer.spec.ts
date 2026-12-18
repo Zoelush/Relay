@@ -17,6 +17,9 @@ test.beforeAll(async () => {
     inboxViews: true,
     // The AI agent (phase 08) would reply and become the cards' latest message.
     aiAgent: false,
+    // Copilot (phase 10 K4) would retitle the conversations whenever its job runs, so the titles
+    // this test finds cards and headings by would change under it.
+    copilotFlag: false,
   });
 });
 test.afterAll(async () => {
