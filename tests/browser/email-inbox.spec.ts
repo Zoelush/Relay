@@ -103,7 +103,9 @@ test("Zoe's draft on email waits for a teammate, who discards it: nothing is sen
   const c = (await tenant(relay.db.connect, "demo", (db) => db.query<{ conversation_id: string }>("SELECT conversation_id FROM email_inbound ORDER BY received_at DESC LIMIT 1"))).rows[0].conversation_id;
   await tenant(relay.db.connect, "demo", async (db) => append(db, "demo", await conversation(db, "demo", c), { type: "ai", id: "default" }, "ai_reply", "Returns are free within 30 days.", {}));
   const before = relay.email.outbox.length;
-  await open(page, "How do returns work?");
+  // Without the question mark: copilot (phase 10 K4) may title the conversation "How do returns work"
+  // before the list loads, and Zoe's draft is then the card's latest message.
+  await open(page, "How do returns work");
   const draft = timeline(page).locator(".pg-message", { hasText: "Returns are free" });
   await expect(draft.locator(".pg-delivery")).toHaveText("Waiting for a teammate's approval");
   await draft.getByRole("button", { name: "Discard" }).click();
