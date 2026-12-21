@@ -218,7 +218,7 @@ export const NO_PERSONAL_DATA: Record<string, string> = {
       "email_settings", "event_definitions", "help_centers", "help_node_locales", "help_nodes", "help_placements", "help_redirects", "inbox_filter_sets",
       "inbox_view_folders", "inbox_views", "knowledge_chunk_vectors", "knowledge_chunks", "knowledge_duplicate_dismissals", "knowledge_duplicate_pairs",
       "knowledge_files", "knowledge_locales", "knowledge_records", "knowledge_revisions", "knowledge_search", "knowledge_source_pages", "knowledge_sources",
-      "macros", "messenger_drafts", "messenger_versions", "meta_pages", "outbound_messages", "article_tags", "outbound_message_tags", "import_connections", "import_runs", "import_admins", "outbound_settings", "outbound_versions", "portal_domains",
+      "macros", "messenger_drafts", "messenger_versions", "meta_pages", "outbound_messages", "article_tags", "outbound_message_tags", "import_connections", "import_runs", "import_admins", "outbound_settings", "outbound_email_brands", "outbound_versions", "portal_domains",
       "portal_settings", "role_capabilities", "roles", "security_settings", "segments", "sla_policies", "sms_accounts", "sms_numbers", "sms_prices",
       "sso_connections", "sso_domains", "sso_role_mappings", "subscription_types", "tags", "teams", "ticket_states", "ticket_transitions",
       "ticket_type_attributes", "ticket_types", "voice_agents", "voice_settings", "webhook_subscriptions", "whatsapp_numbers", "whatsapp_templates",
@@ -255,7 +255,7 @@ export const NO_PERSONAL_DATA: Record<string, string> = {
     [
       "teammates", "teammate_credentials", "teammate_sessions", "teammate_invitations", "teammate_presence_changes", "teammate_recovery_codes",
       "teammate_teams", "teammate_two_factor", "teammate_challenges", "sso_identities", "sso_logins", "api_tokens", "oauth_codes", "oauth_grants",
-      "oauth_refresh_tokens", "email_alerts", "ai_incidents", "ai_monitor_checks", "ai_monitor_runs", "ai_review_days", "bulk_operations",
+      "oauth_refresh_tokens", "email_alerts", "outbound_test_sends", "ai_incidents", "ai_monitor_checks", "ai_monitor_runs", "ai_review_days", "bulk_operations",
     ].map((t) => [t, TEAMMATES]),
   ),
   ...Object.fromEntries(

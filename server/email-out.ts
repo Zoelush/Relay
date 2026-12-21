@@ -32,6 +32,8 @@ export type EmailOutEnvironment = {
   storage?: AttachmentStorage;
   /** Where replies come back (reply addresses). */
   inboundDomain: string;
+  /** Phase 13 O4a: Relay's public API address, for an outbound email's links (RELAY_API_ORIGIN). */
+  apiOrigin?: string;
   /** Relay's own sending domain: brands without a proven domain send from it. */
   sendingDomain: string;
   /** The provider's region (its bounce MX). */
@@ -180,6 +182,8 @@ type Prepared = {
   /** E4: copied in (Cc, shown) and blind-copied (Bcc), each past the same gate. */
   cc: string[];
   bcc: string[];
+  /** Phase 13 O4a: an outbound email's own headers (List-Unsubscribe), written by `buildEmail`. */
+  headers?: Record<string, string>;
 };
 const ADDRESS = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/;
 /** Copies, normalised: at most ten, each a real address, none twice. */
@@ -219,6 +223,7 @@ async function replyToken(db: Sql, w: string, conversationId: string, brandId: s
 export async function prepareEmail(db: Sql, w: string, out: Outbound, env: ChannelEnvironment): Promise<{ data: Prepared } | { defer: Date } | { refuse: string }> {
   const e = envOf(env);
   if (!e?.sender) return { refuse: "Email sending isn't set up for Relay yet." };
+  if (out.campaign) return prepareCampaignEmail(db, w, out, e);
   const c = (
     await db.query<{ brand_id: string; title: string | null; brand: string; token: string | null; support_address: string | null; away_content: boolean | null }>(
       `SELECT c.brand_id,c.title,b.name AS brand,s.token,s.support_address,s.away_content FROM conversations c JOIN brands b ON b.workspace_id=c.workspace_id AND b.id=c.brand_id
@@ -390,6 +395,52 @@ export async function prepareEmail(db: Sql, w: string, out: Outbound, env: Chann
   };
 }
 
+/**
+ * Phase 13 O4a: an outbound email (or its test send), rendered for its person by
+ * `prepareCampaign`, from the brand's proven domain (a test send may use Relay's address), within
+ * the same rate as every email from that domain.
+ */
+async function prepareCampaignEmail(db: Sql, w: string, out: Outbound, e: EmailOutEnvironment): Promise<{ data: Prepared } | { defer: Date } | { refuse: string }> {
+  const { prepareCampaign } = await import("./email-campaign");
+  const c = await prepareCampaign(db, w, out.campaign!, { apiOrigin: e.apiOrigin, inboundDomain: e.inboundDomain });
+  if ("refuse" in c) return c;
+  const s = (await db.query<{ token: string; support_address: string | null }>("SELECT token,support_address FROM email_settings WHERE workspace_id=$1 AND brand_id=$2", [w, c.brandId])).rows[0];
+  if (!s?.token) return { refuse: "The brand has no email address yet: open Settings › Email." };
+  const ownDomain = s.support_address?.split("@")[1]?.toLowerCase() ?? null;
+  const proven = ownDomain
+    ? (await db.query<{ rate_per_minute: number }>("SELECT rate_per_minute FROM email_domains WHERE workspace_id=$1 AND domain=$2 AND status='verified'", [w, ownDomain])).rows[0]
+    : undefined;
+  const domain = proven ? ownDomain! : e.sendingDomain.toLowerCase();
+  const counted = await db.query(
+    `INSERT INTO email_send_counts(workspace_id,domain,minute,sent) VALUES($1,$2,date_trunc('minute',now()),1)
+     ON CONFLICT (workspace_id,domain,minute) DO UPDATE SET sent=email_send_counts.sent+1 WHERE email_send_counts.sent<$3 RETURNING sent`,
+    [w, domain, proven ? proven.rate_per_minute : SHARED_RATE_PER_MINUTE],
+  );
+  if (!counted.rows.length) {
+    const next = (await db.query<{ at: string }>("SELECT date_trunc('minute',now())+interval '1 minute' AS at")).rows[0].at;
+    return { defer: new Date(next) };
+  }
+  await db.query("UPDATE channel_deliveries SET domain=$3 WHERE workspace_id=$1 AND id=$2", [w, out.deliveryId, domain]);
+  const brand = (await db.query<{ name: string }>("SELECT name FROM brands WHERE workspace_id=$1 AND id=$2", [w, c.brandId])).rows[0]?.name ?? "";
+  return {
+    data: {
+      from: { address: proven ? s.support_address!.toLowerCase() : `${w}+${s.token}@${e.sendingDomain}`, name: c.senderName },
+      replyTo: { address: c.replyTo ?? `${w}+${s.token}@${e.inboundDomain}`, name: brand },
+      subject: c.subject,
+      messageId: `${out.deliveryId}@${domain}`,
+      inReplyTo: null,
+      references: [],
+      html: c.html,
+      text: c.text,
+      attachment: null,
+      auto: false,
+      cc: [],
+      bcc: [],
+      headers: c.headers,
+    },
+  };
+}
+
 /** Outside any transaction: built and handed to the provider. */
 export async function sendEmail(out: Outbound, env: ChannelEnvironment): Promise<SendResult> {
   const e = envOf(env);
@@ -415,7 +466,7 @@ export async function sendEmail(out: Outbound, env: ChannelEnvironment): Promise
     html: p.html,
     attachments: files,
     // An away email is automatic: out-of-office replies to it are suppressed, and loops can't start.
-    headers: p.auto ? { "Auto-Submitted": "auto-generated", "X-Auto-Response-Suppress": "All" } : {},
+    headers: { ...(p.auto ? { "Auto-Submitted": "auto-generated", "X-Auto-Response-Suppress": "All" } : {}), ...(p.headers ?? {}) },
   });
   try {
     const sent = await e.sender.sendRaw({

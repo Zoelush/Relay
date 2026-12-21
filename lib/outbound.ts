@@ -1,4 +1,5 @@
 import { segmentProblems, type SegmentDefinition } from "./segments";
+import { normalizeDoc, plainText, type RichBlock, type RichDoc, type RichInline } from "./rich-doc";
 
 /**
  * Outbound messages (phase 13, step O2; docs/OUTBOUND_STEP2.md): what a message is, checked here
@@ -20,11 +21,15 @@ export type SendTimeRule =
   | { field: "device"; op: "is"; value: "desktop" | "mobile" }
   | { field: "locale"; op: "is" | "starts_with"; value: string }
   | { field: "open_conversation"; op: "is"; value: boolean };
-export type OutboundType = "chat" | "banner";
+export type OutboundType = "chat" | "banner" | "email";
+/** O4a: an email's look, built by one fixed renderer (no HTML from teammates); "default" is the brand's. */
+export const EMAIL_TEMPLATES = ["plain", "personal", "company"] as const;
+export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 /**
  * What's said. A chat: its text, from a teammate. A banner (O3): its text (300 characters), at the
  * top or bottom of the page, whether it can be closed, and an optional action (a label and an https
- * link).
+ * link). An email (O4a): its subject, preheader and body (the composer's document, with
+ * placeholders), from a teammate, for a brand, in a template; `text` is the body as plain text.
  */
 export type OutboundContent = {
   text: string;
@@ -32,6 +37,11 @@ export type OutboundContent = {
   position?: "top" | "bottom";
   dismissible?: boolean;
   action?: { label: string; url: string } | null;
+  subject?: string;
+  preheader?: string;
+  doc?: RichDoc | null;
+  brandId?: string;
+  template?: EmailTemplate | "default";
 };
 export type OutboundDefinition = {
   type: OutboundType;
@@ -51,7 +61,7 @@ export type OutboundDefinition = {
   startAt: string | null;
   stopAt: string | null;
 };
-export const OUTBOUND_TYPES = ["chat", "banner"] as const;
+export const OUTBOUND_TYPES = ["chat", "banner", "email"] as const;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const EVENT = /^[A-Za-z0-9][A-Za-z0-9 _.:-]{0,99}$/;
 
@@ -59,7 +69,12 @@ const EVENT = /^[A-Za-z0-9][A-Za-z0-9 _.:-]{0,99}$/;
 export function blankDefinition(type: OutboundType, senderId: string): OutboundDefinition {
   return {
     type,
-    content: type === "chat" ? { text: "", senderId } : { text: "", position: "top", dismissible: true, action: null },
+    content:
+      type === "chat"
+        ? { text: "", senderId }
+        : type === "email"
+          ? { text: "", senderId, subject: "", preheader: "", doc: null, brandId: "default", template: "default" }
+          : { text: "", position: "top", dismissible: true, action: null },
     subscriptionTypeId: "",
     audience: { segmentId: "all-users", rules: { match: "all", rules: [] }, sendTime: [] },
     delivery: { mode: "once" },
@@ -93,6 +108,10 @@ export function outboundProblems(d: OutboundDefinition): string[] {
       }
       if (!ok) out.push("The banner's button opens an https address.");
     }
+  } else if (d.type === "email") {
+    out.push(...emailProblems(d.content ?? ({} as OutboundContent)));
+    if (Array.isArray(d.audience?.sendTime) && d.audience.sendTime.length) out.push("Page rules are for in-app messages: an email has none.");
+    if (d.delivery?.mode === "ongoing" && d.reentry?.mode === "every") out.push("An ongoing email goes once, or once a period.");
   } else {
     if (typeof d.content?.text !== "string" || !d.content.text.trim() || d.content.text.length > 5000) out.push("Write the message (5,000 characters at most).");
     if (typeof d.content?.senderId !== "string" || !d.content.senderId) out.push("Choose who it's from.");
@@ -143,6 +162,66 @@ export function outboundProblems(d: OutboundDefinition): string[] {
   for (const k of ["startAt", "stopAt"] as const)
     if (d[k] !== null && (typeof d[k] !== "string" || !Number.isFinite(Date.parse(d[k]!)))) out.push(`${k === "startAt" ? "Start" : "Stop"} at a date and time.`);
   if (d.startAt && d.stopAt && Date.parse(d.stopAt) <= Date.parse(d.startAt)) out.push("Stop after it starts.");
+  return out;
+}
+
+/** O4a: an email's own checks (its subject, body, sender, brand and template; each placeholder's fallback). */
+export function emailProblems(c: OutboundContent): string[] {
+  const out: string[] = [];
+  if (typeof c.subject !== "string" || !c.subject.trim() || c.subject.length > 200) out.push("Write the subject (200 characters at most).");
+  if (c.preheader !== undefined && (typeof c.preheader !== "string" || c.preheader.length > 200)) out.push("Keep the preview text to 200 characters.");
+  if (typeof c.senderId !== "string" || !c.senderId) out.push("Choose who it's from.");
+  if (typeof c.brandId !== "string" || !c.brandId) out.push("Choose the brand it's sent for.");
+  if (c.template !== "default" && !(EMAIL_TEMPLATES as readonly string[]).includes(String(c.template))) out.push("Choose its template.");
+  let doc: RichDoc | null = null;
+  try {
+    doc = c.doc ? normalizeDoc(c.doc, { variables: "email" }) : null;
+  } catch (e) {
+    out.push(`The email's text: ${(e as Error).message}`);
+    return out;
+  }
+  if (!doc || !plainText(doc).trim()) out.push("Write the email.");
+  else {
+    if (blocksOf(doc).some((b) => b.type === "image")) out.push("Emails can't hold images yet: link to them instead.");
+    for (const v of emailVariablesOf(doc))
+      if (!PERSONAL.has(v.name) && !v.fallback.trim()) out.push(`Give “${variableLabel(v.name)}” a fallback, for people it isn't known for.`);
+  }
+  return [...new Set(out)];
+}
+/** Placeholders that are always known (the brand and the sender) need no fallback. */
+const PERSONAL = new Set(["brand.name", "teammate.name"]);
+const EMAIL_LABELS: Record<string, string> = {
+  "contact.first_name": "First name",
+  "contact.name": "Name",
+  "contact.email": "Email",
+  "company.name": "Company name",
+  "brand.name": "Brand name",
+  "teammate.name": "Sender's name",
+};
+export const variableLabel = (name: string) => EMAIL_LABELS[name] ?? (name.startsWith("attribute.") ? name.slice("attribute.".length) : name);
+function blocksOf(doc: RichDoc): RichBlock[] {
+  const out: RichBlock[] = [];
+  const walk = (b: RichBlock) => {
+    out.push(b);
+    if (b.type === "blockquote") b.content.forEach(walk);
+    if (b.type === "bulletList" || b.type === "orderedList") b.content.forEach((i) => i.content.forEach(walk));
+  };
+  doc.content.forEach(walk);
+  return out;
+}
+/** Every placeholder in an email's body, in order. */
+export function emailVariablesOf(doc: RichDoc) {
+  const out: { name: string; fallback: string }[] = [];
+  for (const b of blocksOf(doc))
+    if (b.type === "paragraph") for (const n of (b.content ?? []) as RichInline[]) if (n.type === "variable") out.push({ name: n.attrs.name, fallback: n.attrs.fallback });
+  return out;
+}
+/** Every link in an email's body, in order (each becomes its click-tracked link). */
+export function emailLinksOf(doc: RichDoc) {
+  const out: string[] = [];
+  for (const b of blocksOf(doc))
+    if (b.type === "paragraph")
+      for (const n of (b.content ?? []) as RichInline[]) if (n.type === "text") for (const m of n.marks ?? []) if (m.type === "link") out.push(m.attrs.href);
   return out;
 }
 

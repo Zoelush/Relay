@@ -88,3 +88,76 @@ export function composeAway(m: { brand: string; replies: Said[]; content: boolea
   const text = [lead, ...(m.content ? m.replies.flatMap((r) => ["", `${r.author}:`, r.body]) : []), "", "--", footer].join("\n");
   return { html, text };
 }
+
+/**
+ * Phase 13 O4a: an outbound email, in one of the fixed templates (no HTML from teammates). Plain
+ * reads as a person's email; Personal puts the sender's name above; Company puts the brand's logo
+ * (or name) on a band of its colour. The body is the composer's document with its placeholders
+ * already filled and its links already rewritten; the plain text is made from the same document.
+ * The footer always carries the postal address and the unsubscribe link (bulk mail must).
+ */
+export type CampaignLook = { template: "plain" | "personal" | "company"; brand: string; sender: string; color: string; logo: string | null };
+export type CampaignFooter = { postal: string; reason: string; unsubscribe: string };
+export function composeCampaign(m: { look: CampaignLook; preheader: string; doc: unknown; text: string; footer: CampaignFooter; openUrl: string | null }) {
+  const { look } = m;
+  const colour = /^#[0-9a-fA-F]{6}$/.test(look.color) ? look.color : INK;
+  const html =
+    "<!doctype html>" +
+    renderToStaticMarkup(
+      <html>
+        {/* An email's document, rendered on the server: not a Next page. */}
+        {/* eslint-disable-next-line @next/next/no-head-element */}
+        <head>
+          <meta charSet="utf-8" />
+          <meta name="viewport" content="width=device-width" />
+        </head>
+        <body style={{ margin: 0, padding: "16px", background: PAPER, color: INK, font: "15px/1.5 -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" }}>
+          {/* The preview text mail apps show beside the subject; never shown in the email itself. */}
+          {m.preheader && <div style={{ display: "none", maxHeight: 0, overflow: "hidden", opacity: 0, fontSize: "1px", lineHeight: "1px" }}>{m.preheader}</div>}
+          <div style={{ maxWidth: "600px" }}>
+            {look.template === "company" && (
+              <div style={{ background: colour, padding: "16px", marginBottom: "16px", borderRadius: "6px" }}>
+                {look.logo ? (
+                  // An email: there is no image optimiser, only the address the mail client loads.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={look.logo} alt={look.brand} height={32} style={{ display: "block", height: "32px", width: "auto" }} />
+                ) : (
+                  <strong style={{ color: PAPER, fontSize: "18px" }}>{look.brand}</strong>
+                )}
+              </div>
+            )}
+            {look.template === "personal" && (
+              <table role="presentation" style={{ marginBottom: "16px", borderCollapse: "collapse" }}>
+                <tbody>
+                  <tr>
+                    <td style={{ width: "36px", height: "36px", borderRadius: "18px", background: colour, color: PAPER, textAlign: "center", fontWeight: 600 }}>
+                      {(look.sender.trim()[0] ?? "?").toUpperCase()}
+                    </td>
+                    <td style={{ paddingLeft: "10px" }}>
+                      <strong>{look.sender}</strong>
+                      <br />
+                      <span style={{ color: MUTED, fontSize: "13px" }}>{look.brand}</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            )}
+            <RichText doc={m.doc} fallback={m.text} />
+          </div>
+          <p style={{ color: MUTED, fontSize: "12px", borderTop: `1px solid ${RULE}`, paddingTop: "8px", marginTop: "24px" }}>
+            {m.footer.reason}{" "}
+            <a href={m.footer.unsubscribe} style={{ color: MUTED }}>
+              Unsubscribe or choose what you get
+            </a>
+            <br />
+            {look.brand}, {m.footer.postal}
+          </p>
+          {/* The open image: approximate (mail clients load or block images as they choose). */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {m.openUrl && <img src={m.openUrl} alt="" width={1} height={1} style={{ display: "block", width: "1px", height: "1px", border: 0 }} />}
+        </body>
+      </html>,
+    );
+  const text = [m.text, "", "--", `${m.footer.reason} Unsubscribe or choose what you get: ${m.footer.unsubscribe}`, `${look.brand}, ${m.footer.postal}`].join("\n");
+  return { html, text };
+}

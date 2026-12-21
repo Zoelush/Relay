@@ -305,9 +305,9 @@ const SOURCES: Source[] = [
   {
     name: "outbound",
     select: `SELECT e.id,e.message_id,m.type,e.variant,e.status,e.entered_at,e.seen_at,e.clicked_at,e.dismissed_at,e.replied_at,
-               GREATEST(e.created_at,e.entered_at,e.seen_at,e.clicked_at,e.dismissed_at,e.replied_at) AS changed
+               GREATEST(e.created_at,e.entered_at,e.seen_at,e.clicked_at,e.dismissed_at,e.replied_at,e.delivered_at,e.bounced_at,e.unsubscribed_at) AS changed
              FROM outbound_entries e JOIN outbound_messages m ON m.workspace_id=e.workspace_id AND m.id=e.message_id
-             WHERE e.workspace_id=$1 AND GREATEST(e.created_at,e.entered_at,e.seen_at,e.clicked_at,e.dismissed_at,e.replied_at)>$2::timestamptz ORDER BY 11 LIMIT 5000`,
+             WHERE e.workspace_id=$1 AND GREATEST(e.created_at,e.entered_at,e.seen_at,e.clicked_at,e.dismissed_at,e.replied_at,e.delivered_at,e.bounced_at,e.unsubscribed_at)>$2::timestamptz ORDER BY 11 LIMIT 5000`,
     upsert: `INSERT INTO a_outbound(workspace_id,id,message_id,type,variant,status,entered_at,seen_at,clicked_at,dismissed_at,replied_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
              ON CONFLICT (workspace_id,id) DO UPDATE SET status=EXCLUDED.status,entered_at=EXCLUDED.entered_at,seen_at=EXCLUDED.seen_at,clicked_at=EXCLUDED.clicked_at,dismissed_at=EXCLUDED.dismissed_at,replied_at=EXCLUDED.replied_at`,
     values: (r) => [r.id, r.message_id, r.type, r.variant, r.status, ts(r.entered_at), ts(r.seen_at), ts(r.clicked_at), ts(r.dismissed_at), ts(r.replied_at)],

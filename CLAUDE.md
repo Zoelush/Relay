@@ -283,7 +283,8 @@ E8, Slack and Discord (`server/community.ts`), is done locally (`docs/OMNICHANNE
 `channel_voice_v1`), is done locally (`docs/OMNICHANNEL_STEP9.md`): phase 12's plan is complete. Phase 13 (`docs/OUTBOUND_PLAN.md`): O1,
 events, subscription types and segments (`segments_v1`), and O2, the engine and in-app chats (`server/outbound.ts`, `outbound_v1`),
 and O3, the Outbound area (`agent/outbound.tsx`, `#outbound`) and banners, are done locally (`docs/OUTBOUND_STEP1.md` to `STEP3.md`):
-the scope (O1 to O3) is complete; O4 to O9 wait until asked. Phase 14 (`docs/REPORTING_PLAN.md`, scope R1 to R4): R1 (the store
+the scope (O1 to O3) is complete. O4a, email campaigns (`server/email-campaign.ts`, `outbound_email_v1`), is done locally
+(`docs/OUTBOUND_STEP4.md`), without point 8 (the lead token), which waits for a decision; O4b onwards wait until asked. Phase 14 (`docs/REPORTING_PLAN.md`, scope R1 to R4): R1 (the store
 and dictionary) and R2 (datasets, the query layer `server/reports.ts`, and the benchmark) and R3 (the Reports area, `agent/reports.tsx`,
 `#reports`, in the strip before Outbound) and R4 (the live dashboard, `agent/live.tsx`, `#reports/live`, linked from the inbox menu) are done locally
 (`docs/REPORTING_STEP1.md` to `STEP4.md`, `reports_v1`): the scope (R1 to R4) is complete; R5 to R7 wait until asked. The live dashboard
@@ -421,7 +422,10 @@ compares them). Contact attributes in reports are the snapshot taken when the co
 name and email are live. Durations use only phase 06's `businessMilliseconds`. A banner is drawn only by the loader (`showBanner`, its own shadow
 root, brand colours from `theme.css`); clicks and closes are recorded only on the person's own entry (`outboundAction`). Every
 outbound message to a person goes through `admit` (their lock row, re-entry, holdout, subscription, quiet hours, both caps, then the
-type's delivery); never send outbound around it, and keep `tests/postgres/outbound.test.ts` (the burst) passing. A contact in a
+type's delivery); never send outbound around it, and keep `tests/postgres/outbound.test.ts` (the burst) passing. A campaign
+email is a `channel_deliveries` row naming exactly one of a part, an entry or a test (`channel_deliveries_one_source`), built
+only by `composeCampaign` from the document (no HTML from teammates), with the one-click unsubscribe headers; a click redirects
+only to the email's own nth link, and a GET never unsubscribes anyone. A contact in a
 message stays on the version they entered. A segment rule has one meaning: `lib/segments.ts` (`matches`) and its SQL
 (`compileSegment`, `server/segments.ts`) must agree, and `tests/segments.test.ts`'s corpus holds them to it; a new rule gets both
 and corpus cases. What a contact gets is only `effectiveSubscriptions` (`server/subscriptions.ts`), checked again by `mayDeliver`
