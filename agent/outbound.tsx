@@ -1,13 +1,14 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { PersonTags, type PersonTag } from "./sidebar-tags";
-import { ArrowLeft, Download, Mail, Megaphone, MessageSquare, Newspaper, Pause, Play, Plus, Send, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, Download, Mail, Megaphone, MessageCircle, MessageSquare, Newspaper, Pause, Play, Plus, Send, Smartphone, Trash2, Upload } from "lucide-react";
 import { api } from "./api";
 import { EmptyState, LoadFailed, NoMatches } from "./empty";
 import { ShowMenuButton, SideMenu, useSideMenu } from "./shell";
 import { message } from "./settings-ui";
 import { RulesEditor, type Directory } from "./people";
-import { EMAIL_TEMPLATES, variableLabel, type OutboundDefinition, type OutboundType, type SendTimeRule } from "../lib/outbound";
-import { EMAIL_VARIABLES } from "../lib/rich-doc";
+import { EMAIL_TEMPLATES, isSent, smsBody, STOP_LINE, variableLabel, type OutboundDefinition, type OutboundType, type SendTimeRule, type TemplateParam } from "../lib/outbound";
+import { MAX_SEGMENTS, segmentsOf } from "../lib/sms";
+import { EMAIL_VARIABLES, normalizeDoc } from "../lib/rich-doc";
 import { csvCell } from "../lib/csv";
 import type { ComposerHandle } from "./composer";
 
@@ -52,7 +53,19 @@ type Choices = {
   email?: boolean;
   /** O4b: whether posts can be made. */
   posts?: boolean;
+  /** O4c: whether texts and WhatsApp broadcasts can be made, their subscription types, the brands that can text, the approved templates. */
+  broadcasts?: {
+    sms: boolean;
+    whatsapp: boolean;
+    smsSubscriptions: { id: string; name: string }[];
+    whatsappSubscriptions: { id: string; name: string }[];
+    smsBrands: string[];
+    templates: Template[];
+  };
 };
+type Template = { id: string; name: string; language: string; category: string; body: string; params: number; brandId: string; phone: string };
+/** O4c: a text's estimated cost, with the live size. */
+type Estimate = { people: number; withNumber: number; segments: number; totals: { currency: string; amount: number }[]; estimated: boolean; unpriced: number };
 /** O4b: the list a message's draft names (an uploaded CSV). */
 type ListInfo = { id: string; fileName: string; rows: number; matched: number; people: number; uploadedAt: string };
 type ListUpload = { listId: string; rows: number; matched: number; header: string[]; unmatched: string[][] };
@@ -76,7 +89,7 @@ const VIEWS = [
   { id: "paused", label: "Paused" },
 ] as const;
 const STATE: Record<string, string> = { live: "Live", draft: "Draft", paused: "Paused", archived: "Archived" };
-const TYPES = { chat: "Chat", banner: "Banner", email: "Email", post: "Post" } as const;
+const TYPES = { chat: "Chat", banner: "Banner", email: "Email", post: "Post", sms: "Text", whatsapp: "WhatsApp" } as const;
 const TEMPLATE_NAMES = { plain: "Plain", personal: "Personal", company: "Company" } as const;
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : "—");
@@ -158,6 +171,8 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
             <option value="banner">Banners</option>
             {list.choices.email && <option value="email">Emails</option>}
             {list.choices.posts && <option value="post">Posts</option>}
+            {list.choices.broadcasts?.sms && <option value="sms">Texts</option>}
+            {list.choices.broadcasts?.whatsapp && <option value="whatsapp">WhatsApp</option>}
           </select>
           <button type="button" className="pg-primary" onClick={() => setCreating(true)}>
             <Plus size={14} aria-hidden="true" /> New message
@@ -190,6 +205,8 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
                 <option value="banner">Banner</option>
                 {list.choices.email && <option value="email">Email</option>}
                 {list.choices.posts && <option value="post">Post</option>}
+                {list.choices.broadcasts?.sms && <option value="sms">Text (SMS)</option>}
+                {list.choices.broadcasts?.whatsapp && <option value="whatsapp">WhatsApp</option>}
               </select>
             </label>
             <button type="submit" className="pg-primary">
@@ -223,7 +240,7 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
                     </button>
                   </th>
                   <td>
-                    {m.type === "chat" ? <MessageSquare size={13} aria-hidden="true" /> : m.type === "email" ? <Mail size={13} aria-hidden="true" /> : m.type === "post" ? <Newspaper size={13} aria-hidden="true" /> : <Megaphone size={13} aria-hidden="true" />} {TYPES[m.type]}
+                    {m.type === "chat" ? <MessageSquare size={13} aria-hidden="true" /> : m.type === "email" ? <Mail size={13} aria-hidden="true" /> : m.type === "post" ? <Newspaper size={13} aria-hidden="true" /> : m.type === "sms" ? <Smartphone size={13} aria-hidden="true" /> : m.type === "whatsapp" ? <MessageCircle size={13} aria-hidden="true" /> : <Megaphone size={13} aria-hidden="true" />} {TYPES[m.type]}
                   </td>
                   <td>
                     <span className="pg-email-status" data-status={m.state === "live" ? "verified" : m.state === "paused" ? "failed" : "pending"}>
@@ -284,13 +301,18 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
   }, [load]);
   // The live size: the audience as it stands, a moment after the last change.
   const asked = useRef(0);
-  const audience = def ? JSON.stringify(def.audience) : "";
+  // O4c: a text's estimate changes with its words and brand too.
+  const audience = def ? JSON.stringify([def.audience, def.type === "sms" ? def.content : null]) : "";
   useEffect(() => {
     if (!def) return;
     const n = ++asked.current;
     const t = setTimeout(() => {
-      api<{ count: number; sendTimeRules: number }>("outbound-message", { action: "audience", definition: def })
-        .then((r) => n === asked.current && setSize(`${r.count} ${r.count === 1 ? "person matches" : "people match"} now${r.sendTimeRules ? ", then the page rules when they visit" : ""}.`))
+      api<{ count: number; sendTimeRules: number; estimate?: Estimate }>("outbound-message", { action: "audience", definition: def })
+        .then(
+          (r) =>
+            n === asked.current &&
+            setSize(`${r.count} ${r.count === 1 ? "person matches" : "people match"} now${r.sendTimeRules ? ", then the page rules when they visit" : ""}.${r.estimate ? ` ${estimateText(r.estimate)}` : ""}`),
+        )
         .catch((e) => n === asked.current && setSize(message(e, "The audience can't be counted.")));
     }, 300);
     return () => clearTimeout(t);
@@ -321,7 +343,12 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
     segments: [],
     attributes: choices.attributes,
     events: choices.events,
-    subscriptions: [...choices.subscriptions.map((s) => ({ ...s, channel: "in_app" })), ...(choices.emailSubscriptions ?? []).map((s) => ({ ...s, channel: "email" }))],
+    subscriptions: [
+      ...choices.subscriptions.map((s) => ({ ...s, channel: "in_app" })),
+      ...(choices.emailSubscriptions ?? []).map((s) => ({ ...s, channel: "email" })),
+      ...(choices.broadcasts?.smsSubscriptions ?? []).map((s) => ({ ...s, channel: "sms" })),
+      ...(choices.broadcasts?.whatsappSubscriptions ?? []).map((s) => ({ ...s, channel: "whatsapp" })),
+    ],
     tags: choices.tags ?? [],
     companyAttributes: choices.companyAttributes ?? [],
   };
@@ -410,8 +437,10 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
         <div className="pg-outbound-columns">
           <div className="pg-settings-stack">
             <Section title="Content">
-              {def.type === "email" || def.type === "post" ? (
-                <EmailContent kind={def.type} def={def} choices={choices} set={set} messageId={m.id} />
+              {def.type === "email" || def.type === "post" || def.type === "sms" ? (
+                <EmailContent kind={def.type === "sms" ? "text" : def.type} def={def} choices={choices} set={set} messageId={m.id} />
+              ) : def.type === "whatsapp" ? (
+                <WhatsAppContent def={def} choices={choices} set={set} />
               ) : def.type === "chat" ? (
                 <>
                   <label className="pg-settings-field">
@@ -491,7 +520,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                 }}
                 onRemove={() => set({ audience: { ...def.audience, listId: null } })}
               />
-              {def.type !== "email" && <SendTimeRules rules={def.audience.sendTime} onChange={(sendTime) => set({ audience: { ...def.audience, sendTime } })} />}
+              {!isSent(def.type) && <SendTimeRules rules={def.audience.sendTime} onChange={(sendTime) => set({ audience: { ...def.audience, sendTime } })} />}
             </Section>
             <Section title="Delivery">
               <Delivery def={def} events={choices.events} set={set} />
@@ -501,7 +530,14 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                 <span className="pg-settings-label">Subscription type</span>
                 <select value={def.subscriptionTypeId} onChange={(e) => set({ subscriptionTypeId: e.target.value })}>
                   <option value="">Choose…</option>
-                  {(def.type === "email" ? (choices.emailSubscriptions ?? []) : choices.subscriptions).map((s) => (
+                  {(def.type === "email"
+                    ? (choices.emailSubscriptions ?? [])
+                    : def.type === "sms"
+                      ? (choices.broadcasts?.smsSubscriptions ?? [])
+                      : def.type === "whatsapp"
+                        ? (choices.broadcasts?.whatsappSubscriptions ?? [])
+                        : choices.subscriptions
+                  ).map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
                     </option>
@@ -806,6 +842,15 @@ function StatsView({ type, stats }: { type: OutboundType; stats: Stats }) {
     ["Control group", stats.heldOut],
     ["Not sent (not subscribed, no address, bounced)", stats.suppressed],
     ["Waiting", stats.pending],
+  ] : type === "sms" || type === "whatsapp" ? [
+    ["Sent", stats.sent],
+    ["Delivered", of(stats.delivered)],
+    ...(type === "whatsapp" ? ([["Read", of(stats.seen)]] as [string, string][]) : []),
+    ["Replied", of(stats.replied)],
+    ["Unsubscribed (STOP)", of(stats.unsubscribed)],
+    ["Control group", stats.heldOut],
+    [type === "whatsapp" ? "Not sent (not subscribed, not opted in, no number, failed)" : "Not sent (not subscribed, opted out, no number, failed)", stats.suppressed],
+    ["Waiting", stats.pending],
   ] : [
     ["Sent", stats.sent],
     ["Seen", `${stats.seen} (${pct(stats.seen, stats.sent)})`],
@@ -854,7 +899,7 @@ function StatsView({ type, stats }: { type: OutboundType; stats: Stats }) {
  * from the picker. The engine checks it all (`emailProblems`); this only edits it. O4b: a post's is
  * its title, its sender and the same body.
  */
-function EmailContent({ kind, def, choices, set, messageId }: { kind: "email" | "post"; def: OutboundDefinition; choices: Choices; set: (x: Partial<OutboundDefinition>) => void; messageId: string }) {
+function EmailContent({ kind, def, choices, set, messageId }: { kind: "email" | "post" | "text"; def: OutboundDefinition; choices: Choices; set: (x: Partial<OutboundDefinition>) => void; messageId: string }) {
   const editor = useRef<ComposerHandle | null>(null);
   const [variable, setVariable] = useState<string>("contact.first_name");
   const [attribute, setAttribute] = useState(choices.attributes[0] ?? "");
@@ -864,9 +909,10 @@ function EmailContent({ kind, def, choices, set, messageId }: { kind: "email" | 
   const content = (x: Partial<OutboundDefinition["content"]>) => set({ content: { ...c, ...x } });
   const name = variable === "attribute" ? (attribute ? `attribute.${attribute}` : "") : variable;
   const post = kind === "post";
+  const text = kind === "text";
   return (
     <>
-      {post ? (
+      {text ? null : post ? (
         <label className="pg-settings-field">
           <span className="pg-settings-label">Post title</span>
           <input maxLength={120} value={c.title ?? ""} onChange={(e) => content({ title: e.target.value })} />
@@ -885,7 +931,7 @@ function EmailContent({ kind, def, choices, set, messageId }: { kind: "email" | 
       )}
       <div className="pg-settings-row">
         <label className="pg-settings-field">
-          <span className="pg-settings-label">From</span>
+          <span className="pg-settings-label">{text ? "Replies come to" : "From"}</span>
           <select value={c.senderId ?? ""} onChange={(e) => content({ senderId: e.target.value })}>
             {choices.teammates.map((t) => (
               <option key={t.id} value={t.id}>
@@ -894,7 +940,20 @@ function EmailContent({ kind, def, choices, set, messageId }: { kind: "email" | 
             ))}
           </select>
         </label>
-        {!post && (
+        {text && (
+          <label className="pg-settings-field">
+            <span className="pg-settings-label">Brand</span>
+            <select value={c.brandId ?? "default"} onChange={(e) => content({ brandId: e.target.value })}>
+              {(choices.brands ?? []).map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                  {choices.broadcasts?.smsBrands.includes(b.id) ? "" : " (no number to text from)"}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {kind === "email" && (
           <>
             <label className="pg-settings-field">
               <span className="pg-settings-label">Brand</span>
@@ -960,24 +1019,145 @@ function EmailContent({ kind, def, choices, set, messageId }: { kind: "email" | 
       >
         <Composer
           handleRef={editor}
-          label={post ? "Post body" : "Email body"}
-          placeholder={post ? "Write the post…" : "Write the email…"}
+          label={text ? "Text" : post ? "Post body" : "Email body"}
+          placeholder={text ? "Write the text…" : post ? "Write the post…" : "Write the email…"}
           value={{ key: messageId, doc: c.doc ?? null }}
           disabled={false}
           onChange={(doc) => content({ doc })}
           onSubmit={() => undefined}
-          onFiles={() => setError(`${post ? "Posts" : "Emails"} can't hold images yet: link to them instead.`)}
+          onFiles={() => setError(text ? "Texts can't hold images: link to them instead." : `${post ? "Posts" : "Emails"} can't hold images yet: link to them instead.`)}
           imageStatus={() => undefined}
           mentionables={null}
           variables="email"
         />
       </Suspense>
       {error && <p className="pg-attr-error">{error}</p>}
+      {text && <TextLength def={def} choices={choices} />}
       <p className="pg-muted">
-        {post
+        {text
+          ? `Sent from the brand's number in each person's country (else its default), to people who agreed to texts, outside quiet hours. "${STOP_LINE}" is added unless it already says how to opt out. Replies come to the inbox as a conversation.`
+          : post
           ? "The messenger opens on the post when they next visit; once closed, it stays at the top of Home until they dismiss it. Replies come to the inbox as a conversation."
           : "Every email ends with why they get it, a link to unsubscribe or choose what they get, and the brand's postal address. Replies come to the inbox as a conversation."}
       </p>
+    </>
+  );
+}
+
+/** O4c: a text's estimated cost, in words. */
+function estimateText(e: Estimate) {
+  if (!e.withNumber) return "Nobody in it has a phone number yet.";
+  const money = e.totals.map((t) => new Intl.NumberFormat(undefined, { style: "currency", currency: t.currency }).format(t.amount)).join(" + ");
+  const parts = [`${e.withNumber} with a number × ${e.segments} segment${e.segments === 1 ? "" : "s"}`];
+  if (money) parts.push(`about ${money}${e.estimated ? " at Relay's rough prices (set yours in Settings › SMS)" : ""}`);
+  if (e.unpriced) parts.push(`${e.unpriced} in countries with no price set`);
+  return `Estimated cost: ${parts.join(", ")}. Only those subscribed are sent it.`;
+}
+
+/** O4c: a text's length as it'll be sent (each placeholder's fallback, the brand's and sender's names, the opt-out line). */
+function TextLength({ def, choices }: { def: OutboundDefinition; choices: Choices }) {
+  let s = { units: 0, segments: 0, encoding: "GSM-7" };
+  try {
+    const doc = normalizeDoc(def.content.doc ?? null, { variables: "email" });
+    if (doc) {
+      const brand = choices.brands?.find((b) => b.id === def.content.brandId)?.name ?? "";
+      const sender = choices.teammates.find((t) => t.id === def.content.senderId)?.name ?? "";
+      s = segmentsOf(smsBody(doc, { "brand.name": brand, "teammate.name": sender }));
+    }
+  } catch {
+    // The document's own problem is said with the others.
+  }
+  const over = s.segments > MAX_SEGMENTS;
+  return (
+    <p className={over ? "pg-attr-error" : "pg-muted"} aria-label="Text length">
+      {s.units} characters · {s.segments} segment{s.segments === 1 ? "" : "s"} ({MAX_SEGMENTS} at most){s.encoding === "UCS-2" ? " · an emoji or non-Latin letter makes each segment shorter" : ""}
+    </p>
+  );
+}
+
+/**
+ * O4c: a WhatsApp broadcast's content: one of the brand's approved templates (Meta allows nothing
+ * else outside the 24-hour window) and its values, each fixed text or a placeholder with a fallback.
+ * Templates are written and reviewed in Settings › WhatsApp.
+ */
+function WhatsAppContent({ def, choices, set }: { def: OutboundDefinition; choices: Choices; set: (x: Partial<OutboundDefinition>) => void }) {
+  const c = def.content;
+  const templates = choices.broadcasts?.templates ?? [];
+  const t = templates.find((x) => x.id === c.templateId);
+  const params = c.params ?? [];
+  const content = (x: Partial<OutboundDefinition["content"]>) => set({ content: { ...c, ...x } });
+  const setParam = (i: number, p: TemplateParam) => content({ params: params.map((q, j) => (j === i ? p : q)) });
+  const preview = t ? t.body.replace(/\{\{(\d+)\}\}/g, (all, n) => {
+    const p = params[Number(n) - 1];
+    return p ? (p.variable ? `[${variableLabel(p.variable)}]` : p.text || all) : all;
+  }) : "";
+  return (
+    <>
+      <div className="pg-settings-row">
+        <label className="pg-settings-field">
+          <span className="pg-settings-label">Template</span>
+          <select
+            value={c.templateId ?? ""}
+            onChange={(e) => {
+              const next = templates.find((x) => x.id === e.target.value);
+              content({ templateId: e.target.value, params: Array.from({ length: next?.params ?? 0 }, (_, i) => params[i] ?? { variable: null, text: "" }) });
+            }}
+          >
+            <option value="">Choose…</option>
+            {templates.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name} ({x.language}) · {x.category}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="pg-settings-field">
+          <span className="pg-settings-label">Replies come to</span>
+          <select value={c.senderId ?? ""} onChange={(e) => content({ senderId: e.target.value })}>
+            {choices.teammates.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {!templates.length && <p className="pg-muted">No approved templates yet: submit one for review in Settings › WhatsApp.</p>}
+      {t && (
+        <>
+          <p className="pg-muted">
+            From {t.phone || "the brand's number"}. Meta prices and reviews {t.category} templates as {t.category === "marketing" ? "marketing: use it for offers and news" : t.category === "utility" ? "utility: about something they asked for" : "authentication"}.
+          </p>
+          {params.map((p, i) => (
+            <div className="pg-settings-row" key={i} role="group" aria-label={`Value ${i + 1}`}>
+              <label className="pg-settings-field">
+                <span className="pg-settings-label">{`{{${i + 1}}}`}</span>
+                <select value={p.variable ?? ""} onChange={(e) => setParam(i, { variable: e.target.value || null, text: p.text })}>
+                  <option value="">Fixed text</option>
+                  {EMAIL_VARIABLES.map((v) => (
+                    <option key={v} value={v}>
+                      {variableLabel(v)}
+                    </option>
+                  ))}
+                  {choices.attributes.map((a) => (
+                    <option key={a} value={`attribute.${a}`}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="pg-settings-field">
+                <span className="pg-settings-label">{p.variable ? "Fallback" : "Text"}</span>
+                <input maxLength={200} value={p.text} onChange={(e) => setParam(i, { variable: p.variable, text: e.target.value })} />
+              </label>
+            </div>
+          ))}
+          <blockquote className="pg-muted pg-template-preview" aria-label="Template preview">
+            {preview}
+          </blockquote>
+        </>
+      )}
+      <p className="pg-muted">Sent only to numbers that opted in to WhatsApp messages and are subscribed. Replies come to the inbox as a conversation, and open the 24-hour window.</p>
     </>
   );
 }

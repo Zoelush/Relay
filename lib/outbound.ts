@@ -1,5 +1,5 @@
 import { segmentProblems, type SegmentDefinition } from "./segments";
-import { normalizeDoc, plainText, type RichBlock, type RichDoc, type RichInline } from "./rich-doc";
+import { isEmailVariable, normalizeDoc, plainText, type RichBlock, type RichDoc, type RichInline } from "./rich-doc";
 
 /**
  * Outbound messages (phase 13, step O2; docs/OUTBOUND_STEP2.md): what a message is, checked here
@@ -21,7 +21,7 @@ export type SendTimeRule =
   | { field: "device"; op: "is"; value: "desktop" | "mobile" }
   | { field: "locale"; op: "is" | "starts_with"; value: string }
   | { field: "open_conversation"; op: "is"; value: boolean };
-export type OutboundType = "chat" | "banner" | "email" | "post";
+export type OutboundType = "chat" | "banner" | "email" | "post" | "sms" | "whatsapp";
 /** O4a: an email's look, built by one fixed renderer (no HTML from teammates); "default" is the brand's. */
 export const EMAIL_TEMPLATES = ["plain", "personal", "company"] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
@@ -31,7 +31,12 @@ export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
  * link). An email (O4a): its subject, preheader and body (the composer's document, with
  * placeholders), from a teammate, for a brand, in a template; `text` is the body as plain text. A
  * post (O4b): its title and body (the same document, no images), from a teammate, in the messenger.
+ * A text (O4c): its body (the same document, sent as plain text) from a brand's number, with
+ * `senderId` the teammate a reply's conversation starts from. A WhatsApp broadcast (O4c): one of the
+ * brand's approved templates (`templateId`) and its values (`params`), each fixed text or a
+ * placeholder with its fallback.
  */
+export type TemplateParam = { variable: string | null; text: string };
 export type OutboundContent = {
   text: string;
   senderId?: string;
@@ -44,6 +49,8 @@ export type OutboundContent = {
   brandId?: string;
   template?: EmailTemplate | "default";
   title?: string;
+  templateId?: string;
+  params?: TemplateParam[];
 };
 export type OutboundDefinition = {
   type: OutboundType;
@@ -64,7 +71,10 @@ export type OutboundDefinition = {
   startAt: string | null;
   stopAt: string | null;
 };
-export const OUTBOUND_TYPES = ["chat", "banner", "email", "post"] as const;
+export const OUTBOUND_TYPES = ["chat", "banner", "email", "post", "sms", "whatsapp"] as const;
+/** O4c: the types sent to a person's address (an entry is a delivery), not shown in the messenger. */
+export const SENT_TYPES = ["email", "sms", "whatsapp"] as const;
+export const isSent = (t: string) => (SENT_TYPES as readonly string[]).includes(t);
 const LIST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const EVENT = /^[A-Za-z0-9][A-Za-z0-9 _.:-]{0,99}$/;
@@ -80,7 +90,11 @@ export function blankDefinition(type: OutboundType, senderId: string): OutboundD
           ? { text: "", senderId, subject: "", preheader: "", doc: null, brandId: "default", template: "default" }
           : type === "post"
             ? { text: "", senderId, title: "", doc: null }
-            : { text: "", position: "top", dismissible: true, action: null },
+            : type === "sms"
+              ? { text: "", senderId, doc: null, brandId: "default" }
+              : type === "whatsapp"
+                ? { text: "", senderId, templateId: "", params: [] }
+                : { text: "", position: "top", dismissible: true, action: null },
     subscriptionTypeId: "",
     audience: { segmentId: "all-users", rules: { match: "all", rules: [] }, sendTime: [] },
     delivery: { mode: "once" },
@@ -120,6 +134,11 @@ export function outboundProblems(d: OutboundDefinition): string[] {
     if (d.delivery?.mode === "ongoing" && d.reentry?.mode === "every") out.push("An ongoing email goes once, or once a period.");
   } else if (d.type === "post") {
     out.push(...postProblems(d.content ?? ({} as OutboundContent)));
+  } else if (d.type === "sms" || d.type === "whatsapp") {
+    out.push(...(d.type === "sms" ? smsProblems(d.content ?? ({} as OutboundContent)) : whatsappProblems(d.content ?? ({} as OutboundContent))));
+    const name = d.type === "sms" ? "A text" : "A WhatsApp message";
+    if (Array.isArray(d.audience?.sendTime) && d.audience.sendTime.length) out.push(`Page rules are for in-app messages: ${name.toLowerCase()} has none.`);
+    if (d.delivery?.mode === "ongoing" && d.reentry?.mode === "every") out.push(`An ongoing ${d.type === "sms" ? "text" : "WhatsApp message"} goes once, or once a period.`);
   } else {
     if (typeof d.content?.text !== "string" || !d.content.text.trim() || d.content.text.length > 5000) out.push("Write the message (5,000 characters at most).");
     if (typeof d.content?.senderId !== "string" || !d.content.senderId) out.push("Choose who it's from.");
@@ -193,10 +212,69 @@ export function postProblems(c: OutboundContent): string[] {
   out.push(...bodyProblems(c.doc, "post"));
   return [...new Set(out)];
 }
-/** An email's or a post's body: the composer's document with placeholders, no images, each placeholder with its fallback. */
-function bodyProblems(raw: RichDoc | null | undefined, kind: "email" | "post"): string[] {
+/** O4c: a text's own checks (its sender, brand and body; the length is the server's, with the brand's name). */
+export function smsProblems(c: OutboundContent): string[] {
   const out: string[] = [];
-  const name = kind === "email" ? "email" : "post";
+  if (typeof c.senderId !== "string" || !c.senderId) out.push("Choose who replies come to.");
+  if (typeof c.brandId !== "string" || !c.brandId) out.push("Choose the brand it's sent for.");
+  out.push(...bodyProblems(c.doc, "text"));
+  return [...new Set(out)];
+}
+/** O4c: a WhatsApp broadcast's own checks (its template and each value: fixed text, or a placeholder with a fallback). */
+export function whatsappProblems(c: OutboundContent): string[] {
+  const out: string[] = [];
+  if (typeof c.senderId !== "string" || !c.senderId) out.push("Choose who replies come to.");
+  if (typeof c.templateId !== "string" || !c.templateId) out.push("Choose one of the brand's approved templates.");
+  if (!Array.isArray(c.params) || c.params.length > 20) out.push("Fill in the template's values.");
+  else
+    c.params.forEach((p, i) => {
+      const where = `Value ${i + 1}`;
+      if (!p || typeof p !== "object" || typeof p.text !== "string" || p.text.length > 200) out.push(`${where}: 200 characters at most.`);
+      // Meta refuses values with line breaks, tabs or four spaces in a row.
+      else if (/[\n\t]| {4}/.test(p.text)) out.push(`${where}: one line, without tabs or runs of spaces.`);
+      else if (p.variable === null || p.variable === undefined) {
+        if (!p.text.trim()) out.push(`${where}: write it, or choose a placeholder.`);
+      } else if (!isEmailVariable(p.variable)) out.push(`${where}: choose a placeholder.`);
+      else if (!PERSONAL.has(p.variable) && !p.text.trim()) out.push(`${where}: give “${variableLabel(p.variable)}” a fallback, for people it isn't known for.`);
+    });
+  return [...new Set(out)];
+}
+/** O4c: what every broadcast text ends with, unless it already says how to opt out (carriers expect it). */
+export const STOP_LINE = "Reply STOP to opt out.";
+/** A document with its placeholders filled (a value, else the fallback): the server's `personalise` without links. */
+export function fillVariables(doc: RichDoc, values: Record<string, string>): RichDoc {
+  const inline = (content: RichInline[]): RichInline[] =>
+    content.flatMap((n): RichInline[] => {
+      if (n.type !== "variable") return [n];
+      const name = n.attrs.name.startsWith("attribute.") ? n.attrs.name.toLowerCase() : n.attrs.name;
+      const text = (values[name]?.trim() || n.attrs.fallback).slice(0, 500);
+      return text ? [{ type: "text", text }] : [];
+    });
+  const block = (b: RichBlock): RichBlock => {
+    if (b.type === "paragraph") return b.content ? { ...b, content: inline(b.content) } : b;
+    if (b.type === "blockquote") return { ...b, content: b.content.map(block) };
+    if (b.type === "bulletList" || b.type === "orderedList") return { ...b, content: b.content.map((i) => ({ ...i, content: i.content.map(block) })) };
+    return b;
+  };
+  return { type: "doc", content: doc.content.map(block) };
+}
+/** O4c: a text as it's sent: the document filled for the person, as plain text, then the opt-out line. */
+export function smsBody(doc: RichDoc, values: Record<string, string>) {
+  const text = plainText(fillVariables(doc, values)).trim();
+  return /\bSTOP\b/.test(text) ? text : `${text}\n\n${STOP_LINE}`;
+}
+/** O4c: a template's values for a person: fixed text, or the placeholder's value (else its fallback), on one line. */
+export function templateValues(params: TemplateParam[], values: Record<string, string>) {
+  return params.map((p) => {
+    if (!p.variable) return p.text;
+    const name = p.variable.startsWith("attribute.") ? p.variable.toLowerCase() : p.variable;
+    return (values[name]?.trim() || p.text).replace(/\s+/g, " ").slice(0, 200);
+  });
+}
+/** An email's, a post's or a text's body: the composer's document with placeholders, no images, each placeholder with its fallback. */
+function bodyProblems(raw: RichDoc | null | undefined, kind: "email" | "post" | "text"): string[] {
+  const out: string[] = [];
+  const name = kind;
   let doc: RichDoc | null = null;
   try {
     doc = raw ? normalizeDoc(raw, { variables: "email" }) : null;
@@ -205,7 +283,7 @@ function bodyProblems(raw: RichDoc | null | undefined, kind: "email" | "post"): 
   }
   if (!doc || !plainText(doc).trim()) out.push(`Write the ${name}.`);
   else {
-    if (blocksOf(doc).some((b) => b.type === "image")) out.push(`${kind === "email" ? "Emails" : "Posts"} can't hold images yet: link to them instead.`);
+    if (blocksOf(doc).some((b) => b.type === "image")) out.push(`${kind === "text" ? "Texts can't hold images" : `${kind === "email" ? "Emails" : "Posts"} can't hold images yet`}: link to them instead.`);
     for (const v of emailVariablesOf(doc))
       if (!PERSONAL.has(v.name) && !v.fallback.trim()) out.push(`Give “${variableLabel(v.name)}” a fallback, for people it isn't known for.`);
   }

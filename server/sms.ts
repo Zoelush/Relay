@@ -68,6 +68,15 @@ async function fromNumber(db: Sql, w: string, conversationId: string, to: string
     )
   ).rows[0];
 }
+/** O4c: a broadcast's number: its brand's in the person's country, else its default, else any of its numbers. */
+async function brandNumber(db: Sql, w: string, brandId: string, to: string) {
+  return (
+    await db.query<{ id: string; phone: string }>(
+      "SELECT n.id,n.phone FROM sms_numbers n WHERE n.workspace_id=$1 AND n.status='connected' AND n.brand_id=$2 ORDER BY (n.calling_code=$3) DESC,n.is_default DESC,n.created_at LIMIT 1",
+      [w, brandId, callingCode(to)],
+    )
+  ).rows[0];
+}
 async function priceOf(db: Sql, w: string, code: string) {
   const own = (await db.query<{ per_segment: string; currency: string }>("SELECT per_segment,currency FROM sms_prices WHERE workspace_id=$1 AND calling_code=$2", [w, code])).rows[0];
   if (own) return { perSegment: Number(own.per_segment), currency: own.currency, estimated: false };
@@ -103,9 +112,20 @@ export const smsChannel: ChannelAdapter = {
     if (!e?.api || !e.key || !e.hookOrigin) return { refuse: "SMS isn't set up for Relay yet." };
     const c = await credentials(db, w, e.key);
     if (!c || c.status !== "connected") return { refuse: "The Twilio account isn't connected." };
-    const from = await fromNumber(db, w, out.conversationId, out.address);
+    // Phase 13 O4c: a broadcast, rendered for the person, from its brand's number.
+    let body: string;
+    let from: { phone: string } | undefined;
+    if (out.campaign?.entryId) {
+      const b = await (await import("./outbound-broadcasts")).broadcastFor(db, w, out.campaign.entryId);
+      if ("refuse" in b) return b;
+      if (b.kind !== "sms") return { refuse: "That broadcast isn't a text." };
+      from = await brandNumber(db, w, b.brandId, out.address);
+      body = b.text;
+    } else {
+      from = await fromNumber(db, w, out.conversationId, out.address);
+      body = withOptions(out.text, out.options);
+    }
     if (!from) return { refuse: "The brand has no number to text from." };
-    const body = withOptions(out.text, out.options);
     const s = segmentsOf(body);
     if (s.segments > MAX_SEGMENTS) return { refuse: `Too long for a text: ${s.segments} segments (${MAX_SEGMENTS} at most).` };
     return {
@@ -219,6 +239,8 @@ export async function receiveSmsJob(connect: Connect, env: SmsEnvironment, job: 
           // Opted out: a suppression record, kept for good (lifting it is recorded, not erased).
           await suppress(db, w, "sms", phone, "opt_out", `keyword:${p.MessageSid}`);
           await db.query("UPDATE sms_consents SET revoked_at=now() WHERE workspace_id=$1 AND phone=$2 AND revoked_at IS NULL", [w, phone]);
+          // Phase 13 O4c: a STOP after a broadcast is that broadcast's unsubscribe.
+          await (await import("./outbound-broadcasts")).broadcastStopped(db, w, "sms", phone, number.brand_id);
         } else if (START.test(text)) {
           await db.query(
             "UPDATE suppressions SET lifted_at=now(),note=CASE WHEN note='' THEN 'Opted back in (START).' ELSE note END WHERE workspace_id=$1 AND channel='sms' AND address=$2 AND reason='opt_out' AND lifted_at IS NULL",
@@ -231,13 +253,15 @@ export async function receiveSmsJob(connect: Connect, env: SmsEnvironment, job: 
           const out = (await db.query("SELECT 1 FROM suppressions WHERE workspace_id=$1 AND channel='sms' AND address=$2 AND lifted_at IS NULL", [w, phone])).rows.length;
           if (!out) await db.query("INSERT INTO sms_consents(workspace_id,id,phone,source) VALUES($1,$2,$3,'customer_message') ON CONFLICT DO NOTHING", [w, crypto.randomUUID(), phone]);
         }
+        // Phase 13 O4c: a reply to a broadcast (within its window) goes to the broadcast's conversation.
+        const broadcast = STOP.test(text) || START.test(text) ? null : await (await import("./outbound-broadcasts")).broadcastThread(db, w, "sms", phone, number.brand_id);
         const r = await receiveInbound(db, w, smsChannel, {
           externalId: p.MessageSid,
           address: phone,
           // Anyone can claim a number by text: unverified.
           verified: false,
           text,
-          threadKeys: [],
+          threadKeys: broadcast ? [broadcast] : [],
           fallback: { key: `sms:${number.id}:${phone}`, days: THREAD_DAYS },
           brandId: number.brand_id,
           data: { sms: { numberId: number.id } },

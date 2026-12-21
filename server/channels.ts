@@ -578,12 +578,18 @@ async function setStatus(db: Sql, w: string, id: string, status: DeliveryStatus,
 async function campaignSubject(db: Sql, w: string, d: { outbound_entry_id: string | null; outbound_test_id: string | null }) {
   const def = d.outbound_entry_id
     ? (
-        await db.query<{ definition: { content?: { subject?: string } } }>(
+        await db.query<{ definition: { type?: string; content?: { subject?: string } } }>(
           "SELECT v.definition FROM outbound_entries e JOIN outbound_versions v ON v.workspace_id=e.workspace_id AND v.message_id=e.message_id AND v.version=e.version WHERE e.workspace_id=$1 AND e.id=$2",
           [w, d.outbound_entry_id],
         )
       ).rows[0]?.definition
-    : (await db.query<{ definition: { content?: { subject?: string } } }>("SELECT definition FROM outbound_test_sends WHERE workspace_id=$1 AND id=$2", [w, d.outbound_test_id])).rows[0]?.definition;
+    : (await db.query<{ definition: { type?: string; content?: { subject?: string } } }>("SELECT definition FROM outbound_test_sends WHERE workspace_id=$1 AND id=$2", [w, d.outbound_test_id])).rows[0]?.definition;
+  // O4c: a broadcast is recorded as what it would have said.
+  if (d.outbound_entry_id && (def?.type === "sms" || def?.type === "whatsapp")) {
+    const b = await (await import("./outbound-broadcasts")).broadcastFor(db, w, d.outbound_entry_id);
+    if ("refuse" in b) return `${def.type === "sms" ? "Text" : "WhatsApp"}: ${b.refuse}`;
+    return b.kind === "sms" ? `Text: ${b.text}` : `WhatsApp template ${b.name} (${b.language}): ${b.params.join(" | ")}`;
+  }
   return `Email: ${def?.content?.subject ?? ""}`;
 }
 
