@@ -73,15 +73,44 @@ async function audienceOf(db: Sql, w: string, def: OutboundDefinition): Promise<
   }
   return out;
 }
+const LIST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 async function inAudience(db: Sql, w: string, def: OutboundDefinition, contactId: string, now: number) {
+  // O4b: an uploaded list first; a list that's gone reaches nobody. Merges don't move rows, so the
+  // person is in it when anyone merged into them (at any depth) is.
+  const list = def.audience.listId;
+  if (
+    list &&
+    (!LIST_ID.test(list) ||
+      !(
+        await db.query(
+          `WITH RECURSIVE family AS (SELECT $3::text AS id UNION SELECT k.id FROM contacts k JOIN family f ON k.merged_into_contact_id=f.id WHERE k.workspace_id=$1)
+           SELECT 1 FROM outbound_list_members WHERE workspace_id=$1 AND list_id=$2 AND contact_id IN (SELECT id FROM family) LIMIT 1`,
+          [w, list, contactId],
+        )
+      ).rows.length)
+  )
+    return false;
   // P2a: one indexed query per part (`inSegment`), the same meaning as `matches`.
   for (const part of await audienceOf(db, w, def)) if (!(await inSegment(db, w, part, contactId, now))) return false;
   return true;
 }
+/**
+ * O4b: the list's half of `audienceWhere` (the same meaning as `inAudience`'s): its members and
+ * whoever they've been merged into, worked out once (`c` is only ever a surviving contact).
+ */
+function listWhere(def: OutboundDefinition, params: unknown[]) {
+  const list = def.audience.listId;
+  if (!list) return "";
+  if (!LIST_ID.test(list)) return " AND false";
+  params.push(list);
+  const n = params.length;
+  return ` AND c.id IN (WITH RECURSIVE up(id) AS (SELECT contact_id FROM outbound_list_members WHERE workspace_id=$1 AND list_id=$${n}
+    UNION SELECT k.merged_into_contact_id FROM contacts k JOIN up ON k.id=up.id WHERE k.workspace_id=$1 AND k.merged_into_contact_id IS NOT NULL) SELECT id FROM up)`;
+}
 /** The contacts an audience reaches now, as SQL (for the live size, and a fixed audience's snapshot). */
 export async function audienceWhere(db: Sql, w: string, def: OutboundDefinition, params: unknown[], now: number) {
   const parts = await audienceOf(db, w, def);
-  return `c.workspace_id=$1 AND c.merged_into_contact_id IS NULL AND ${parts.map((p) => compileSegment(p, params, now)).join(" AND ")}`;
+  return `c.workspace_id=$1 AND c.merged_into_contact_id IS NULL AND ${parts.map((p) => compileSegment(p, params, now)).join(" AND ")}${listWhere(def, params)}`;
 }
 
 /** Each entry's key: once ever, once a period, or every occurrence. */
@@ -186,9 +215,9 @@ function chatDelivery(w: string, m: Live, def: OutboundDefinition, version: numb
   };
 }
 
-type Try = { m: Live; def: OutboundDefinition; version: number; key: string; occurrence: string };
+export type Try = { m: Live; def: OutboundDefinition; version: number; key: string; occurrence: string };
 /** Who's asking, on what page, and the live messages of a type they could get, in order. */
-async function prepare(db: Sql, w: string, identityId: string, type: OutboundDefinition["type"], ctx: Omit<PageContext, "openConversation">, now: Date) {
+export async function prepare(db: Sql, w: string, identityId: string, type: OutboundDefinition["type"], ctx: Omit<PageContext, "openConversation">, now: Date) {
   if (!(await outboundOn(db, w))) return null;
   const mapping = (await db.query<{ contact_id: string }>("SELECT contact_id FROM identity_contact_mappings WHERE workspace_id=$1 AND identity_id=$2", [w, identityId])).rows[0];
   if (!mapping) return null;
@@ -206,7 +235,7 @@ async function prepare(db: Sql, w: string, identityId: string, type: OutboundDef
   return { contactId, live, page: { ...ctx, openConversation: open } as PageContext };
 }
 /** Entries waiting for them (on the version they entered) first, then ongoing messages they match now. */
-async function tries(db: Sql, w: string, contactId: string, live: Live[], now: Date) {
+export async function tries(db: Sql, w: string, contactId: string, live: Live[], now: Date) {
   const pending = (
     await db.query<{ message_id: string; version: number; entry_key: string; occurrence: string }>(
       "SELECT message_id,version,entry_key,occurrence FROM outbound_entries WHERE workspace_id=$1 AND contact_id=$2 AND status='pending' AND due_at<=$3 AND message_id=ANY($4::text[]) ORDER BY due_at,id",
@@ -431,13 +460,13 @@ export async function outboundReplied(db: Sql, w: string, conversationId: string
 /* ------------------------------------------------------------------------------------------ */
 /* Managing messages (the Outbound area arrives in O3; O2 is the API)                          */
 
-async function managed(db: Sql, w: string, principal: string) {
+export async function managed(db: Sql, w: string, principal: string) {
   const t = await authorize(db, w, principal, "workspace.manage");
   assert(await outboundOn(db, w), "OUTBOUND_DISABLED", "Outbound is not enabled for this workspace.", 404);
   return t;
 }
 /** What's wrong with a definition here (on top of its own checks): its type, sender and segment. */
-async function problemsHere(db: Sql, w: string, def: OutboundDefinition) {
+async function problemsHere(db: Sql, w: string, def: OutboundDefinition, messageId?: string) {
   const out = outboundProblems(def);
   // O4a: what the brand lacks is said from the start, whatever the email still needs.
   if (out.length && def.type === "email") return [...out, ...(await (await import("./email-campaign")).brandProblems(db, w, def.content.brandId ?? ""))];
@@ -446,7 +475,16 @@ async function problemsHere(db: Sql, w: string, def: OutboundDefinition) {
   if (!type || type.archived_at) out.push("Its subscription type isn't available.");
   else if (def.type === "email" && type.channel !== "email") out.push("An email needs an email subscription type.");
   else if (def.type !== "email" && type.channel !== "in_app") out.push("An in-app message needs an in-app subscription type.");
-  if (def.type === "chat" && !(await db.query("SELECT 1 FROM teammates WHERE workspace_id=$1 AND id=$2", [w, def.content.senderId])).rows.length) out.push("Choose a teammate to send it.");
+  if ((def.type === "chat" || def.type === "post") && !(await db.query("SELECT 1 FROM teammates WHERE workspace_id=$1 AND id=$2", [w, def.content.senderId])).rows.length) out.push("Choose a teammate to send it.");
+  // O4b: a post's placeholders name real attributes, as an email's do; posts only while they're on.
+  if (def.type === "post") {
+    const { placeholderProblems } = await import("./email-campaign");
+    if (!(await (await import("./outbound-posts")).postsOn(db, w))) out.push("Posts are not enabled for this workspace.");
+    out.push(...(await placeholderProblems(db, w, def.content.doc, "post")));
+  }
+  // O4b: the list must be one uploaded for this message.
+  const list = def.audience.listId;
+  if (list && messageId && !(await db.query("SELECT 1 FROM outbound_lists WHERE workspace_id=$1 AND id=$2 AND message_id=$3", [w, list, messageId])).rows.length) out.push("Its list isn't available: upload it again.");
   // O4a: an email's brand must send from a proven domain with a postal address, and its placeholders name real attributes.
   if (def.type === "email") {
     const { emailProblemsHere } = await import("./email-campaign");
@@ -530,6 +568,8 @@ export async function readOutbound(db: Sql, w: string, principal: string) {
       emailSubscriptions: await rows<{ id: string; name: string }>("SELECT id,name FROM subscription_types WHERE workspace_id=$1 AND channel='email' AND archived_at IS NULL ORDER BY lower(name),id"),
       brands: await rows<{ id: string; name: string }>("SELECT id,name FROM brands WHERE workspace_id=$1 ORDER BY id='default' DESC,lower(name),id"),
       email: await (await import("./email-campaign")).campaignsOn(db, w),
+      // O4b: whether posts can be made.
+      posts: await (await import("./outbound-posts")).postsOn(db, w),
       // P2a: only segments of people can be an audience.
       segments: [...PREDEFINED.map((x) => ({ id: x.id, name: x.name })), ...(await rows<{ id: string; name: string }>("SELECT id,name FROM segments WHERE workspace_id=$1 AND archived_at IS NULL AND target='contacts' ORDER BY lower(name),id"))],
       events: (await rows<{ name: string }>("SELECT name FROM event_definitions WHERE workspace_id=$1 AND archived_at IS NULL ORDER BY lower(name)")).map((r) => r.name),
@@ -557,7 +597,9 @@ export async function readOutboundMessage(db: Sql, w: string, principal: string,
     // Phase 01 P4c: its tags (the choices are `readOutbound`'s `choices.tags`).
     tags: (await outboundTagsOf(db, w, [m.id]))[m.id],
     draft: m.draft,
-    problems: await problemsHere(db, w, m.draft),
+    problems: await problemsHere(db, w, m.draft, m.id),
+    // O4b: the uploaded list its draft names, if any.
+    list: await (await import("./outbound-posts")).listOf(db, w, m.id, m.draft.audience?.listId),
     versions: (
       await db.query<{ version: number; effective_at: Date; published_by: string }>("SELECT version,effective_at,published_by FROM outbound_versions WHERE workspace_id=$1 AND message_id=$2 ORDER BY version", [w, m.id])
     ).rows.map((v) => ({ version: v.version, effectiveAt: new Date(v.effective_at).toISOString(), publishedBy: v.published_by })),
@@ -614,8 +656,10 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
     const title = typeof p.title === "string" ? p.title.trim() : undefined;
     if (title !== undefined && (!title || title.length > 120)) invalid("Name the message (120 characters at most).");
     if (p.action === "create") {
-      if (p.type !== "chat" && p.type !== "banner" && p.type !== "email") invalid("Choose the message type: chat, banner or email.");
-      const type = p.type as "chat" | "banner" | "email";
+      if (p.type !== "chat" && p.type !== "banner" && p.type !== "email" && p.type !== "post") invalid("Choose the message type: chat, banner, email or post.");
+      const type = p.type as "chat" | "banner" | "email" | "post";
+      // O4b: posts only once they're on.
+      if (type === "post" && !(await (await import("./outbound-posts")).postsOn(db, w))) invalid("Posts are not enabled for this workspace.");
       // O4a: emails only once they're on (with email itself).
       if (type === "email" && !(await (await import("./email-campaign")).campaignsOn(db, w))) invalid("Email campaigns are not enabled for this workspace.");
       const id = crypto.randomUUID();
@@ -636,11 +680,11 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
       const def = (p.definition ?? m.draft) as OutboundDefinition;
       if (!def || typeof def !== "object" || def.type !== m.type) invalid("A message's type stays as it was made.");
       if (JSON.stringify(def).length > 50_000) invalid("That message is too large.");
-      // O4a: an email's links keep to the workspace's link policy, as teammates' replies do.
-      if (def.type === "email" && def.content?.doc) await (await import("./link-policy")).assertLinksAllowed(db, w, "", def.content.doc);
+      // O4a: an email's (O4b: and a post's) links keep to the workspace's link policy, as teammates' replies do.
+      if ((def.type === "email" || def.type === "post") && def.content?.doc) await (await import("./link-policy")).assertLinksAllowed(db, w, "", def.content.doc);
       await db.query("UPDATE outbound_messages SET draft=$3,title=COALESCE($4,title),updated_by=$5,updated_at=now() WHERE workspace_id=$1 AND id=$2", [w, id, JSON.stringify(def), title ?? null, t.id]);
     } else if (p.action === "publish") {
-      const problems = await problemsHere(db, w, m.draft);
+      const problems = await problemsHere(db, w, m.draft, id);
       if (problems.length) invalid(problems[0]);
       const at = p.at ? new Date(String(p.at)) : new Date();
       if (!Number.isFinite(at.getTime()) || at.getTime() < Date.now() - 60_000) invalid("Schedule the change for a time to come.");

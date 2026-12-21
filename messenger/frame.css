@@ -756,3 +756,86 @@ footer strong {
 .empty-state.failed {
   border-style: solid;
 }
+/* Phase 13 O4b: a post, opened in full, and the cards that keep it at the top of Home. */
+.post {
+  padding: 18px 22px 24px;
+}
+.post-bar {
+  display: flex;
+  justify-content: space-between;
+}
+.text-button {
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  color: var(--muted);
+}
+.text-button:hover {
+  color: var(--text);
+}
+.post-from {
+  margin: 18px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.post h1 {
+  font-size: 24px;
+  letter-spacing: -0.5px;
+}
+.post-body {
+  line-height: 1.6;
+}
+.post-body a {
+  color: var(--accent-text);
+}
+.post-reply {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  margin-top: 22px;
+}
+.post-reply textarea {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.post-reply button {
+  border: 0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-weight: 600;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.post-reply .error {
+  flex-basis: 100%;
+  margin: 0;
+}
+.post-cards {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+.post-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0;
+}
+.post-open {
+  flex: 1;
+  display: grid;
+  gap: 4px;
+  text-align: start;
+  background: none;
+  border: 0;
+  padding: 14px 0 14px 16px;
+}
+.post-open small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.post-card .icon-button {
+  margin: 8px 8px 0 0;
+}

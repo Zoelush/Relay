@@ -120,6 +120,10 @@ const en = {
   failedRequest: "Couldn't load this request",
   failedPage: "Couldn't load this page",
   tryAgain: "Try again",
+  // Phase 13 O4b: posts, opened in the messenger and kept at the top of Home.
+  postDismiss: "Dismiss",
+  posts: "News",
+  postFrom: "From {name}",
 };
 export type Dictionary = typeof en;
 const ar: typeof en = {
@@ -238,6 +242,9 @@ const ar: typeof en = {
   failedRequest: "تعذّر تحميل هذا الطلب",
   failedPage: "تعذّر تحميل هذه الصفحة",
   tryAgain: "حاول مرة أخرى",
+  postDismiss: "تجاهل",
+  posts: "الأخبار",
+  postFrom: "من {name}",
 };
 export function language(locale: string, brandLocale = "en") {
   const dictionaries: Record<string, typeof en> = { en, ar, ...more };

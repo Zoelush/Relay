@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased: Posts in the messenger, and audiences from a CSV
+
+- **Outbound can show posts in the messenger,** behind `outbound_post_v1` (off by default). A post has a
+  title, a sender and a body written in the composer, with the same placeholders as emails. It holds text
+  and links, but no images yet.
+- **The messenger opens on a new post** for the people it reaches, personalised, with a reply box. Once
+  closed, it stays as a card at the top of Home until they dismiss it. It's counted once.
+- **A reply comes to the inbox** as a conversation that starts with the post they read.
+- **Its numbers:** sent, seen, clicked, replied and dismissed.
+- **Any message can be aimed at a list:** upload a CSV (2 MB and 20,000 rows at most) with an email or
+  user_id column. Only people already in Relay are matched, and nobody is added. Rows that matched nobody
+  can be downloaded straight after the upload; they aren't kept. The audience is the list and the
+  segment and the rules. Uploading again replaces the list from the next publish.
+
 ## Unreleased: Email campaigns in Outbound
 
 - **Outbound can send emails** to the people you choose, behind `outbound_email_v1` (off by default). Write

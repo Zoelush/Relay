@@ -230,6 +230,7 @@ import { apiEvents, changeEvents, messengerEvent, readEvents } from "./events";
 import { changePeople, readPeople, segmentsOn } from "./segments";
 import { changeSubscriptionTypes, preferencePage, readSubscriptionTypes } from "./subscriptions";
 import { changeOutboundMessage, changeOutboundSettings, dueBanner, dueInApp, outboundAction, outboundOn, outboundSeen, readOutbound, readOutboundEmail, readOutboundMessage } from "./outbound";
+import { duePost, postReply, postsFor, uploadList } from "./outbound-posts";
 import { changeOutboundEmail, trackClick, trackOpen, unsubscribe } from "./email-campaign";
 import { deviceOf } from "../lib/outbound";
 import { readReportingStatus, reportFlow, reportMetric, reportsOn, type AnalyticsStore } from "./analytics";
@@ -1834,6 +1835,7 @@ async function routeApi(
               "/v1/agent/outbound-message",
               "/v1/agent/outbound-settings",
               "/v1/agent/outbound-email",
+              "/v1/agent/outbound-list",
               "/v1/agent/report-metric",
               "/v1/agent/report-flow",
               "/v1/agent/developer-token",
@@ -2431,6 +2433,9 @@ async function routeApi(
         if (url.pathname === "/v1/agent/outbound-settings")
           // Phase 13 O2: the cap across all outbound, quiet hours and the timezone.
           return json(await tenant(env.connect, workspace, (db) => changeOutboundSettings(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
+        if (url.pathname === "/v1/agent/outbound-list")
+          // Phase 13 O4b: a CSV uploaded as a message's list (matched to people; never creating anyone).
+          return json(await tenant(env.connect, workspace, (db) => uploadList(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
         if (url.pathname === "/v1/agent/outbound-email")
           // Phase 13 O4a: a brand's postal address and default template, or the domains clicks aren't tracked on.
           return json(await tenant(env.connect, workspace, (db) => changeOutboundEmail(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
@@ -4059,6 +4064,9 @@ async function routeApi(
     }
     if (url.pathname === "/v1/messenger/unread" && req.method === "GET")
       return json(await unreadSnapshot(env, s));
+    if (url.pathname === "/v1/messenger/posts" && req.method === "GET")
+      // Phase 13 O4b: the posts shown to this person and not dismissed, for Home.
+      return json({ posts: await tenant(env.connect, s.workspace, (db) => postsFor(db, s.workspace, s)) });
     if (url.pathname === "/v1/messenger/history" && req.method === "GET")
       return json(
         await historyPage(
@@ -4183,9 +4191,19 @@ async function routeApi(
           const locale = (await db.query<{ locale: string | null }>("SELECT locale FROM messenger_sessions WHERE workspace_id=$1 AND id=$2", [s.workspace, s.sessionId])).rows[0]?.locale ?? "";
           const ctx = { pageUrl: pageUrl(p.pageUrl) ?? "", device: deviceOf(req.headers.get("user-agent") ?? ""), locale };
           // O3: a banner for this page too (at most one), shown until they close it.
-          return { outbound: await dueInApp(db, s.workspace, s, ctx), banners: await dueBanner(db, s.workspace, s, ctx) };
+          const outbound = await dueInApp(db, s.workspace, s, ctx);
+          // O4b: a new post (at most one), unless a chat is opening.
+          return { outbound, banners: await dueBanner(db, s.workspace, s, ctx), posts: outbound.length ? [] : await duePost(db, s.workspace, s, ctx) };
         });
         if (result.outbound.length) await env.notify?.(s.workspace, "");
+        return json(result);
+      }
+      if (url.pathname === "/v1/messenger/post-reply") {
+        // Phase 13 O4b: a reply to a post, which makes its conversation the first time.
+        const result = await tenant(env.connect, s.workspace, (db) =>
+          postReply(db, s.workspace, { type: "contact", identityId: s.identityId, brandId: s.brandId, verified: s.verified, originTimezone: s.originTimezone }, key, String(p.entryId ?? ""), String(p.text ?? "")),
+        );
+        await env.notify?.(s.workspace, result.conversationId);
         return json(result);
       }
       if (url.pathname === "/v1/messenger/outbound")

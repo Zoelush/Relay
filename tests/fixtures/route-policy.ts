@@ -183,6 +183,7 @@ export const ROUTE_POLICY: Record<string, RoutePolicy> = {
   "POST outbound-message": { needs: "workspace.manage" },
   "POST outbound-settings": { needs: "workspace.manage" },
   "POST outbound-email": { needs: "workspace.manage" },
+  "POST outbound-list": { needs: "workspace.manage" },
   "POST people": { needs: "contacts.personal_data" },
   "POST companies": { needs: "contacts.personal_data" },
   "POST people-settings": { needs: "workspace.manage", body: { messengerSetsCompanies: false } },

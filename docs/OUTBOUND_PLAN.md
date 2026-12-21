@@ -161,4 +161,55 @@ happy path (write, test-send, publish, the stand-in outbox gets it, a click and 
 path (publish refused without a verified domain; an opted-out contact gets nothing), a CHANGELOG entry and
 `docs/OUTBOUND_STEP4.md`.
 
-Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3).
+## O4b: posts in the messenger, and audiences from a CSV (done locally, 21 December 2026: `docs/OUTBOUND_STEP5.md`)
+
+**Decided 21 December 2026:** a post opens as a full post; people can reply, as with chats; a CSV
+matches existing people only; posts are text and links (no images) in this step.
+
+**What's there:** in-app delivery when the messenger asks (`/v1/messenger/due`, after boot and on each
+page change) through `admit`; chats as conversations made closed; banners kept until closed; O4a's
+document with placeholders and fallbacks, and its "reply opens a conversation that starts with the
+message" (`campaignThread`). **What's missing:** a long-form message type in the messenger, and any way
+to aim a message at a list of people who share no attribute or tag.
+
+**Scope:**
+1. **A fourth type, `post`** (flag `outbound_post_v1`, off by default): a title (120 characters), a
+   sender (a teammate), and a body in the same document as an email (formatting, links, placeholders
+   with fallbacks; no images). In-app subscription types, send-time rules and every delivery mode, as
+   for chats.
+2. **Shown as a full post:** when it's due (at most one post a page view, and not while a chat opens),
+   the messenger opens on the post: the sender's name, the title and the body, personalised. Closing
+   it keeps it as a card at the top of Home until it's dismissed there (or stops being live); it's
+   counted once. Seen when it's first shown, dismissed when they dismiss it. Links are recorded as
+   clicks on their entry.
+3. **Replies:** a reply box under the post. The first reply opens a conversation (open, normal
+   routing) whose first part is the post as its sender's message, then the reply; the entry is
+   marked replied, and the post's card in Home goes to that conversation from then on.
+4. **Audiences from a CSV** (for every type): in the editor, "Upload a list" takes a CSV (2 MB and
+   20,000 rows at most, a header row, an `email` or `user_id` column). Rows are matched to people
+   already in Relay, by verified email first, then any email, then user id; nobody is created. The
+   upload says how many matched and lists the unmatched rows to download, which aren't kept. The
+   list becomes part of the audience (in the list AND the segment AND the rules); a list can be
+   replaced, not edited. Lists are kept per message, and a person erased is gone from them.
+5. **Numbers:** sent, seen, clicked, replied and dismissed, then the control group, not subscribed
+   and waiting, and the goal against the holdout.
+
+**How:** posts are a third in-app kind beside chats and banners in `/v1/messenger/due` (`duePost`, its
+own `prepare` and `tries`, through `admit`), with the shown post's document rendered by the
+messenger's existing `RichText` (no HTML). `campaignThread`'s "reply opens a conversation that starts
+with the message" is shared with posts. The CSV is parsed by one RFC 4180 parser (`lib/csv.ts`) in
+the API, under its own body limit; matched contact ids go in `outbound_list_members`, and
+`audienceWhere` and `inAudience` both check membership, so the live size and the send agree.
+
+**Not in O4b:** images in posts, reactions, a "news" space (O6), creating contacts from a CSV, and
+lists shared between messages.
+
+**Ships with:** migration 0132 and its rollback, seed (a post draft, and a small list on a draft),
+unit tests (the post's checks, due and shown once, dismissing, replies opening a conversation, the
+CSV parser and matching, membership in both the live size and the send, per workspace, the
+rollback), an end-to-end happy path (a post set live, opened in the messenger, a link clicked and a
+reply landing in the inbox; a CSV uploaded and its people counted) and failure path (an opted-out
+person never sees it; a CSV with no email or user_id column is refused with the reason, and unmatched
+rows are reported, not created), a CHANGELOG entry and `docs/OUTBOUND_STEP5.md`.
+
+Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b).

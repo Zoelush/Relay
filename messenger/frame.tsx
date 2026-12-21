@@ -246,7 +246,11 @@ type Init = {
   page?: string;
   /** Phase 13 O2: an outbound chat to open first. */
   conversation?: string;
+  /** Phase 13 O4b: a post to open first (its entry). */
+  post?: string;
 };
+/** Phase 13 O4b: a post shown to this person (`/v1/messenger/posts`), personalised by the server. */
+type Post = { entryId: string; title: string; sender: string; doc: unknown; text: string; conversationId: string | null };
 const query = new URLSearchParams(location.search),
   parentOrigin = query.get("parent") ?? "",
   channel = query.get("channel");
@@ -265,7 +269,7 @@ const sound = () => {
   osc.stop(ctx.currentTime + 0.15);
   osc.onended = () => void ctx.close();
 };
-function Messenger({ boot, api, open: initialOpen, preview, page, conversation: outboundFirst }: Init) {
+function Messenger({ boot, api, open: initialOpen, preview, page, conversation: outboundFirst, post: postFirst }: Init) {
   const { strings: t, locale, dir } = language(boot.locale, boot.brand.locale);
   // Messenger settings M1: what this customer's audience (visitor or verified user) sees.
   const m3 = boot.brand.messenger3;
@@ -482,6 +486,69 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
   useEffect(() => {
     if (outboundFirst && !preview) outbound.current(outboundFirst);
   }, [outboundFirst, preview]);
+  // Phase 13 O4b: posts. A new one opens the messenger on it; once seen it's a card at the top of
+  // Home until dismissed. Replying makes its conversation (the post first), which then opens.
+  const [posts, setPosts] = useState<Post[]>([]),
+    [postOpen, setPostOpen] = useState<string | null>(null),
+    [postDraft, setPostDraft] = useState(""),
+    [postError, setPostError] = useState(""),
+    [postSending, setPostSending] = useState(false);
+  const loadPosts = useCallback(
+    () =>
+      preview
+        ? Promise.resolve([] as Post[])
+        : request<{ posts: Post[] }>("posts").then((r) => {
+            setPosts(r.posts);
+            return r.posts;
+          }),
+    [request, preview],
+  );
+  const showPost = useRef<(id: string) => void>(() => {});
+  useEffect(() => {
+    showPost.current = (id) => {
+      void loadPosts()
+        .catch(() => [] as Post[])
+        .then((list) => {
+          const p = list.find((x) => x.entryId === id);
+          // Gone (dismissed or no longer live): nothing to open.
+          if (!p) return;
+          if (p.conversationId) return select(p.conversationId);
+          setPostOpen(id);
+          setPostDraft("");
+          setPostError("");
+          setSpace("post");
+        });
+    };
+  });
+  useEffect(() => {
+    if (postFirst && !preview) showPost.current(postFirst);
+    else void loadPosts().catch(() => {});
+  }, [postFirst, preview, loadPosts]);
+  const dismissPost = (id: string) => {
+    setPosts((list) => list.filter((p) => p.entryId !== id));
+    if (postOpen === id) {
+      setPostOpen(null);
+      setSpace("home");
+    }
+    void request("outbound", { entryId: id, action: "dismissed" }).catch(() => {});
+  };
+  const replyToPost = async (id: string) => {
+    if (!postDraft.trim() || postSending) return;
+    setPostSending(true);
+    setPostError("");
+    try {
+      const r = await request<{ conversationId: string }>("post-reply", { entryId: id, text: postDraft });
+      setPostDraft("");
+      setPostOpen(null);
+      setPosts((list) => list.map((p) => (p.entryId === id ? { ...p, conversationId: r.conversationId } : p)));
+      outbound.current(r.conversationId);
+    } catch (e) {
+      setPostError((e as Error).message);
+    } finally {
+      setPostSending(false);
+    }
+  };
+  const openedPost = postOpen ? posts.find((p) => p.entryId === postOpen) : undefined;
   // The brand's colours, light and dark (messenger M2), from the boot: a draft shows at once. Text
   // on them, and links in them, are worked out to stay readable (M4, lib/brand-colours.ts).
   const brandColor = String(boot.brand.color ?? "");
@@ -529,6 +596,8 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
           setSpace(data.space);
         // Phase 13 O2: an outbound chat for them, opened on its conversation.
         if (typeof data.conversation === "string") outbound.current(data.conversation);
+        // Phase 13 O4b: a new post for them, opened.
+        if (typeof data.post === "string") showPost.current(data.post);
         setTimeout(
           () => document.querySelector<HTMLButtonElement>(".close")?.focus(),
           0,
@@ -1010,9 +1079,64 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
         </button>
       </header>
       <main>
+        {space === "post" && openedPost && (
+          <article className="post" aria-labelledby="post-title">
+            <div className="post-bar">
+              <button className="text-button" onClick={() => setSpace("home")}>
+                ← {t.helpBack}
+              </button>
+              <button className="text-button" onClick={() => dismissPost(openedPost.entryId)}>
+                {t.postDismiss}
+              </button>
+            </div>
+            <p className="post-from">{t.postFrom.replace("{name}", openedPost.sender || boot.brand.name)}</p>
+            <h1 id="post-title">{openedPost.title}</h1>
+            <div
+              className="post-body"
+              onClick={(e) => {
+                // A link in the post, counted once as clicked (it opens as any link does).
+                if ((e.target as HTMLElement).closest("a")) void request("outbound", { entryId: openedPost.entryId, action: "clicked" }).catch(() => {});
+              }}
+            >
+              <RichText doc={openedPost.doc} fallback={openedPost.text} />
+            </div>
+            <form
+              className="post-reply"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void replyToPost(openedPost.entryId);
+              }}
+            >
+              <textarea aria-label={t.portalReply} placeholder={t.portalReply} maxLength={5000} rows={2} value={postDraft} onChange={(e) => setPostDraft(e.target.value)} />
+              <button type="submit" disabled={!postDraft.trim() || postSending}>
+                {t.portalSend}
+              </button>
+              {postError && (
+                <p role="alert" className="error">
+                  {postError}
+                </p>
+              )}
+            </form>
+          </article>
+        )}
         {space === "home" && (
           <div className="home">
             {noticeBanner}
+            {posts.length > 0 && (
+              <section className="post-cards" aria-label={t.posts}>
+                {posts.map((p) => (
+                  <div className="card post-card" key={p.entryId}>
+                    <button className="post-open" onClick={() => (p.conversationId ? outbound.current(p.conversationId) : showPost.current(p.entryId))}>
+                      <small>{t.postFrom.replace("{name}", p.sender || boot.brand.name)}</small>
+                      <strong>{p.title}</strong>
+                    </button>
+                    <button className="icon-button" aria-label={`${t.postDismiss}: ${p.title}`} onClick={() => dismissPost(p.entryId)}>
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </section>
+            )}
             <div
               className={"intro" + (hero ? " hero" : "")}
               style={hero ? { background: hero } : undefined}

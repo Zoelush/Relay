@@ -284,7 +284,8 @@ E8, Slack and Discord (`server/community.ts`), is done locally (`docs/OMNICHANNE
 events, subscription types and segments (`segments_v1`), and O2, the engine and in-app chats (`server/outbound.ts`, `outbound_v1`),
 and O3, the Outbound area (`agent/outbound.tsx`, `#outbound`) and banners, are done locally (`docs/OUTBOUND_STEP1.md` to `STEP3.md`):
 the scope (O1 to O3) is complete. O4a, email campaigns (`server/email-campaign.ts`, `outbound_email_v1`), is done locally
-(`docs/OUTBOUND_STEP4.md`), without point 8 (the lead token), which waits for a decision; O4b onwards wait until asked. Phase 14 (`docs/REPORTING_PLAN.md`, scope R1 to R4): R1 (the store
+(`docs/OUTBOUND_STEP4.md`), without point 8 (the lead token), which waits for a decision. O4b, posts in the messenger and
+audiences from a CSV (`server/outbound-posts.ts`, `lib/csv.ts`, `outbound_post_v1`), is done locally (`docs/OUTBOUND_STEP5.md`); O5 onwards wait until asked. Phase 14 (`docs/REPORTING_PLAN.md`, scope R1 to R4): R1 (the store
 and dictionary) and R2 (datasets, the query layer `server/reports.ts`, and the benchmark) and R3 (the Reports area, `agent/reports.tsx`,
 `#reports`, in the strip before Outbound) and R4 (the live dashboard, `agent/live.tsx`, `#reports/live`, linked from the inbox menu) are done locally
 (`docs/REPORTING_STEP1.md` to `STEP4.md`, `reports_v1`): the scope (R1 to R4) is complete; R5 to R7 wait until asked. The live dashboard

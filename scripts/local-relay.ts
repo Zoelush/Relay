@@ -300,6 +300,8 @@ export async function startLocalRelay(
     outboundFlag?: boolean;
     /** Email campaigns (phase 13 O4a), on unless turned off (production's flag is off by default). */
     outboundEmailFlag?: boolean;
+    /** Posts and lists (phase 13 O4b), on unless turned off (production's flag is off by default). */
+    outboundPostFlag?: boolean;
     /** Reporting (phase 14 R1), on unless turned off. */
     reportsFlag?: boolean;
     developerFlag?: boolean;
@@ -925,6 +927,11 @@ export async function startLocalRelay(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_email_v1'",
         [w, options.outboundEmailFlag !== false],
       );
+      // Posts and lists (phase 13, O4b).
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_post_v1'",
+        [w, options.outboundPostFlag !== false],
+      );
       // Events, subscriptions and segments (phase 13, O1).
       await sql.query(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='segments_v1'",
@@ -1376,10 +1383,40 @@ export async function startLocalRelay(
         goal: null,
       };
       await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','maintenance','banner','Maintenance tonight','draft',$1,'owner','owner')", [JSON.stringify(banner)]);
+      const paragraph = (...content: unknown[]) => ({ type: "paragraph", content });
+      // O4b: a post draft for the beta testers, a small list uploaded for it (Ada and Grace; its
+      // third row matched nobody, so it isn't kept).
+      if (options.outboundPostFlag !== false) {
+        const listId = "0b4b0000-0000-4000-8000-000000000001";
+        const post = {
+          ...def,
+          type: "post",
+          content: {
+            text: "",
+            senderId: "owner",
+            title: "Shared reports are here",
+            doc: {
+              type: "doc",
+              content: [
+                paragraph({ type: "text", text: "Hi " }, { type: "variable", attrs: { name: "contact.first_name", fallback: "there" } }, { type: "text", text: ", thanks for testing the beta." }),
+                paragraph({ type: "text", text: "Reports can now be shared with anyone on your team. Tell us what you think: just reply here." }),
+                paragraph({ type: "text", text: "See how it works", marks: [{ type: "link", attrs: { href: "https://acme.example/shared-reports" } }] }),
+              ],
+            },
+          },
+          audience: { segmentId: null, rules: { match: "all", rules: [] }, sendTime: [], listId },
+          goal: null,
+        };
+        await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','beta-post','post','Beta: shared reports','draft',$1,'owner','owner')", [JSON.stringify(post)]);
+        await q.query("INSERT INTO outbound_lists(workspace_id,id,message_id,file_name,row_count,matched,created_by) VALUES('demo',$1,'beta-post','beta-testers.csv',3,2,'owner')", [listId]);
+        await q.query(
+          "INSERT INTO outbound_list_members(workspace_id,list_id,contact_id) SELECT DISTINCT 'demo',$1,contact_id FROM contact_emails WHERE workspace_id='demo' AND lower(email) IN ('ada@example.com','grace@example.com') ON CONFLICT DO NOTHING",
+          [listId],
+        );
+      }
       // O4a: an email campaign draft to pro users, and the demo brand's postal address for its
       // footer. It can go live once the brand's domain is proven (the example email seed does that).
       if (options.outboundEmailFlag === false) return;
-      const paragraph = (...content: unknown[]) => ({ type: "paragraph", content });
       const email = {
         ...def,
         type: "email",
