@@ -25,8 +25,9 @@ test("a banner draft is set live from the editor; a customer sees it, clicks it 
   const list = page.getByRole("table", { name: "Messages" });
   await expect(list.getByRole("row", { name: /Welcome to Pro/ })).toContainText("Live");
   await expect(list.getByRole("row", { name: /Maintenance tonight/ })).toContainText("Draft");
-  // Rows keep their own height: the list never stretches to fill the page (L4c2b).
-  expect((await list.boundingBox())!.height).toBeLessThan(200);
+  // Rows keep their own height: the list never stretches to fill the page (L4c2b). Measured per
+  // row, so more seeded messages (O4c's) don't change what it checks.
+  expect((await list.boundingBox())!.height / (await list.getByRole("row").count())).toBeLessThan(45);
   await page.getByLabel("Content type").selectOption("banner");
   await expect(list.getByRole("row")).toHaveCount(2, { timeout: 5000 });
   await list.getByRole("button", { name: "Maintenance tonight" }).click();
