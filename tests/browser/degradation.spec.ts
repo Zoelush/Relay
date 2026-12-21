@@ -77,7 +77,7 @@ test("live updates down: the inbox and the messenger say so and keep up by polli
   };
   const ada = (await sql<{ id: string }>("SELECT id FROM contacts WHERE external_id='ada-demo'"))[0].id;
   await call("POST", "/conversations", { contact_id: ada, body: "Can I change my billing date?" });
-  const card = page.getByRole("button", { name: /Can I change my billing date\?/ }).first();
+  const card = page.getByRole("button", { name: /Can I change my billing date/ }).first();
   await expect(card).toBeVisible({ timeout: 15000 });
   // A reply made elsewhere reaches the open conversation.
   await card.click();

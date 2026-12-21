@@ -73,7 +73,7 @@ test("a type made in Settings, a record from the API, and a customer's records i
   // Ada writes in: her orders and her subscription are beside the conversation.
   await call("POST", "/conversations", { contact_id: ada, body: "Can I upgrade my plan?" });
   await page.goto(relay.hostOrigin + "/agent");
-  await page.getByRole("button", { name: /Can I upgrade my plan\?/ }).first().click();
+  await page.getByRole("button", { name: /Can I upgrade my plan/ }).first().click();
   const records = page.getByRole("complementary", { name: "Conversation details" }).getByRole("region", { name: "Records" });
   const orders = records.getByRole("group", { name: "Order" });
   await expect(orders.getByRole("article", { name: "Order ORD-1042" })).toContainText("shipped", { timeout: 20000 });

@@ -77,7 +77,7 @@ async function setUp(page: Page) {
 }
 async function openConversation(page: Page) {
   await page.goto(relay.hostOrigin + "/agent");
-  await page.getByRole("button", { name: /Where is my order\?/ }).first().click();
+  await page.getByRole("button", { name: /Where is my order/ }).first().click();
   return page.getByRole("complementary", { name: "Conversation details" }).getByRole("article", { name: "Order lookup" });
 }
 

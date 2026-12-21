@@ -43,7 +43,7 @@ test("a customer's typed attributes show in the sidebar, and a mistyped one is r
 
   // Shown in the sidebar, as typed: the number as a number, the yes-or-no as Yes.
   await page.goto(relay.hostOrigin + "/agent");
-  await page.getByRole("button", { name: /Can we add more seats\?/ }).first().click();
+  await page.getByRole("button", { name: /Can we add more seats/ }).first().click();
   const details = page.getByRole("complementary", { name: "Conversation details" });
   await expect(details).toContainText("plan_tier", { timeout: 20000 });
   await expect(details.locator(".pg-ctx-row", { hasText: "plan_tier" })).toContainText("enterprise");
@@ -55,6 +55,6 @@ test("a customer's typed attributes show in the sidebar, and a mistyped one is r
   expect(refused.status).toBe(400);
   expect(refused.body.errors[0].field).toBe("custom_attributes.seat_count");
   await page.reload();
-  await page.getByRole("button", { name: /Can we add more seats\?/ }).first().click();
+  await page.getByRole("button", { name: /Can we add more seats/ }).first().click();
   await expect(page.getByRole("complementary", { name: "Conversation details" }).locator(".pg-ctx-row", { hasText: "seat_count" })).toContainText("40", { timeout: 20000 });
 });

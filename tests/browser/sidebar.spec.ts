@@ -99,7 +99,7 @@ test("the sidebar shows the customer, their local time and history, and saves an
   // Recent conversations open from the sidebar.
   const recent = panel.getByRole("region", { name: "Recent conversations" });
   await expect(recent.getByRole("button")).toHaveCount(2);
-  await recent.getByRole("button", { name: /Where is my order\?/ }).click();
+  await recent.getByRole("button", { name: /Where is my order/ }).click();
   await expect(
     page
       .getByRole("region", { name: "Conversation timeline" })
