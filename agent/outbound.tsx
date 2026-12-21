@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { PersonTags, type PersonTag } from "./sidebar-tags";
-import { ArrowLeft, Mail, Megaphone, MessageSquare, Pause, Play, Plus, Send, Trash2 } from "lucide-react";
+import { ArrowLeft, Download, Mail, Megaphone, MessageSquare, Newspaper, Pause, Play, Plus, Send, Trash2, Upload } from "lucide-react";
 import { api } from "./api";
 import { EmptyState, LoadFailed, NoMatches } from "./empty";
 import { ShowMenuButton, SideMenu, useSideMenu } from "./shell";
@@ -8,6 +8,7 @@ import { message } from "./settings-ui";
 import { RulesEditor, type Directory } from "./people";
 import { EMAIL_TEMPLATES, variableLabel, type OutboundDefinition, type OutboundType, type SendTimeRule } from "../lib/outbound";
 import { EMAIL_VARIABLES } from "../lib/rich-doc";
+import { csvCell } from "../lib/csv";
 import type { ComposerHandle } from "./composer";
 
 const Composer = lazy(() => import("./composer").then((m) => ({ default: m.Composer })));
@@ -49,13 +50,20 @@ type Choices = {
   emailSubscriptions?: { id: string; name: string }[];
   brands?: { id: string; name: string }[];
   email?: boolean;
+  /** O4b: whether posts can be made. */
+  posts?: boolean;
 };
+/** O4b: the list a message's draft names (an uploaded CSV). */
+type ListInfo = { id: string; fileName: string; rows: number; matched: number; people: number; uploadedAt: string };
+type ListUpload = { listId: string; rows: number; matched: number; header: string[]; unmatched: string[][] };
 type List = { messages: Row[]; choices: Choices };
 type Detail = {
   message: { id: string; title: string; type: OutboundType; state: string; liveVersion: number | null };
   /** Phase 01 P4c: its tags, which apply at once (they aren't part of a version). */
   tags: PersonTag[];
   draft: OutboundDefinition;
+  /** O4b: the list its draft names. */
+  list?: ListInfo | null;
   problems: string[];
   versions: { version: number; effectiveAt: string; publishedBy: string }[];
   stats: Stats;
@@ -68,7 +76,7 @@ const VIEWS = [
   { id: "paused", label: "Paused" },
 ] as const;
 const STATE: Record<string, string> = { live: "Live", draft: "Draft", paused: "Paused", archived: "Archived" };
-const TYPES = { chat: "Chat", banner: "Banner", email: "Email" } as const;
+const TYPES = { chat: "Chat", banner: "Banner", email: "Email", post: "Post" } as const;
 const TEMPLATE_NAMES = { plain: "Plain", personal: "Personal", company: "Company" } as const;
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : "—");
@@ -149,6 +157,7 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
             <option value="chat">Chats</option>
             <option value="banner">Banners</option>
             {list.choices.email && <option value="email">Emails</option>}
+            {list.choices.posts && <option value="post">Posts</option>}
           </select>
           <button type="button" className="pg-primary" onClick={() => setCreating(true)}>
             <Plus size={14} aria-hidden="true" /> New message
@@ -180,6 +189,7 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
                 <option value="chat">Chat</option>
                 <option value="banner">Banner</option>
                 {list.choices.email && <option value="email">Email</option>}
+                {list.choices.posts && <option value="post">Post</option>}
               </select>
             </label>
             <button type="submit" className="pg-primary">
@@ -213,7 +223,7 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
                     </button>
                   </th>
                   <td>
-                    {m.type === "chat" ? <MessageSquare size={13} aria-hidden="true" /> : m.type === "email" ? <Mail size={13} aria-hidden="true" /> : <Megaphone size={13} aria-hidden="true" />} {TYPES[m.type]}
+                    {m.type === "chat" ? <MessageSquare size={13} aria-hidden="true" /> : m.type === "email" ? <Mail size={13} aria-hidden="true" /> : m.type === "post" ? <Newspaper size={13} aria-hidden="true" /> : <Megaphone size={13} aria-hidden="true" />} {TYPES[m.type]}
                   </td>
                   <td>
                     <span className="pg-email-status" data-status={m.state === "live" ? "verified" : m.state === "paused" ? "failed" : "pending"}>
@@ -400,8 +410,8 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
         <div className="pg-outbound-columns">
           <div className="pg-settings-stack">
             <Section title="Content">
-              {def.type === "email" ? (
-                <EmailContent def={def} choices={choices} set={set} messageId={m.id} />
+              {def.type === "email" || def.type === "post" ? (
+                <EmailContent kind={def.type} def={def} choices={choices} set={set} messageId={m.id} />
               ) : def.type === "chat" ? (
                 <>
                   <label className="pg-settings-field">
@@ -471,6 +481,16 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
               </label>
               {/* P2a: the audience's own rules, grouped as a segment's are. */}
               <RulesEditor def={def.audience.rules} dir={dir} target="contacts" lead="and who match" onChange={(rules) => set({ audience: { ...def.audience, rules } })} />
+              {/* O4b: and, if one's uploaded, who are in its list. */}
+              <AudienceList
+                messageId={m.id}
+                list={def.audience.listId ? (d.list ?? null) : null}
+                onUploaded={(r) => {
+                  setD(r);
+                  setDef({ ...def, audience: { ...def.audience, listId: r.draft.audience.listId ?? null } });
+                }}
+                onRemove={() => set({ audience: { ...def.audience, listId: null } })}
+              />
               {def.type !== "email" && <SendTimeRules rules={def.audience.sendTime} onChange={(sendTime) => set({ audience: { ...def.audience, sendTime } })} />}
             </Section>
             <Section title="Delivery">
@@ -548,7 +568,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                 <th scope="col">Status</th>
                 <th scope="col">Entered</th>
                 <th scope="col">{def.type === "banner" ? "Clicked" : "Replied"}</th>
-                {def.type === "email" && <th scope="col">Clicked</th>}
+                {(def.type === "email" || def.type === "post") && <th scope="col">Clicked</th>}
               </tr>
             </thead>
             <tbody>
@@ -562,7 +582,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                   </td>
                   <td>{when(e.enteredAt)}</td>
                   <td>{when(def.type === "banner" ? e.clickedAt : e.repliedAt)}</td>
-                  {def.type === "email" && <td>{when(e.clickedAt)}</td>}
+                  {(def.type === "email" || def.type === "post") && <td>{when(e.clickedAt)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -789,7 +809,13 @@ function StatsView({ type, stats }: { type: OutboundType; stats: Stats }) {
   ] : [
     ["Sent", stats.sent],
     ["Seen", `${stats.seen} (${pct(stats.seen, stats.sent)})`],
-    ...(type === "chat" ? ([["Replied", `${stats.replied} (${pct(stats.replied, stats.sent)})`]] as [string, string][]) : []),
+    ...(type === "chat" || type === "post" ? ([["Replied", `${stats.replied} (${pct(stats.replied, stats.sent)})`]] as [string, string][]) : []),
+    ...(type === "post"
+      ? ([
+          ["Clicked", `${stats.clicked} (${pct(stats.clicked, stats.sent)})`],
+          ["Dismissed", `${stats.dismissed} (${pct(stats.dismissed, stats.sent)})`],
+        ] as [string, string][])
+      : []),
     ...(type === "banner"
       ? ([
           ["Clicked", `${stats.clicked} (${pct(stats.clicked, stats.sent)})`],
@@ -825,9 +851,10 @@ function StatsView({ type, stats }: { type: OutboundType; stats: Stats }) {
 /**
  * O4a: an email's content: its subject and preview text, sender, brand and template, and the body
  * in the composer, where placeholders (each with a fallback for people it isn't known for) go in
- * from the picker. The engine checks it all (`emailProblems`); this only edits it.
+ * from the picker. The engine checks it all (`emailProblems`); this only edits it. O4b: a post's is
+ * its title, its sender and the same body.
  */
-function EmailContent({ def, choices, set, messageId }: { def: OutboundDefinition; choices: Choices; set: (x: Partial<OutboundDefinition>) => void; messageId: string }) {
+function EmailContent({ kind, def, choices, set, messageId }: { kind: "email" | "post"; def: OutboundDefinition; choices: Choices; set: (x: Partial<OutboundDefinition>) => void; messageId: string }) {
   const editor = useRef<ComposerHandle | null>(null);
   const [variable, setVariable] = useState<string>("contact.first_name");
   const [attribute, setAttribute] = useState(choices.attributes[0] ?? "");
@@ -836,16 +863,26 @@ function EmailContent({ def, choices, set, messageId }: { def: OutboundDefinitio
   const c = def.content;
   const content = (x: Partial<OutboundDefinition["content"]>) => set({ content: { ...c, ...x } });
   const name = variable === "attribute" ? (attribute ? `attribute.${attribute}` : "") : variable;
+  const post = kind === "post";
   return (
     <>
-      <label className="pg-settings-field">
-        <span className="pg-settings-label">Subject</span>
-        <input maxLength={200} value={c.subject ?? ""} onChange={(e) => content({ subject: e.target.value })} />
-      </label>
-      <label className="pg-settings-field">
-        <span className="pg-settings-label">Preview text (optional)</span>
-        <input maxLength={200} placeholder="Shown after the subject in most inboxes" value={c.preheader ?? ""} onChange={(e) => content({ preheader: e.target.value })} />
-      </label>
+      {post ? (
+        <label className="pg-settings-field">
+          <span className="pg-settings-label">Post title</span>
+          <input maxLength={120} value={c.title ?? ""} onChange={(e) => content({ title: e.target.value })} />
+        </label>
+      ) : (
+        <>
+          <label className="pg-settings-field">
+            <span className="pg-settings-label">Subject</span>
+            <input maxLength={200} value={c.subject ?? ""} onChange={(e) => content({ subject: e.target.value })} />
+          </label>
+          <label className="pg-settings-field">
+            <span className="pg-settings-label">Preview text (optional)</span>
+            <input maxLength={200} placeholder="Shown after the subject in most inboxes" value={c.preheader ?? ""} onChange={(e) => content({ preheader: e.target.value })} />
+          </label>
+        </>
+      )}
       <div className="pg-settings-row">
         <label className="pg-settings-field">
           <span className="pg-settings-label">From</span>
@@ -857,27 +894,31 @@ function EmailContent({ def, choices, set, messageId }: { def: OutboundDefinitio
             ))}
           </select>
         </label>
-        <label className="pg-settings-field">
-          <span className="pg-settings-label">Brand</span>
-          <select value={c.brandId ?? "default"} onChange={(e) => content({ brandId: e.target.value })}>
-            {(choices.brands ?? []).map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="pg-settings-field">
-          <span className="pg-settings-label">Template</span>
-          <select value={c.template ?? "default"} onChange={(e) => content({ template: e.target.value as NonNullable<OutboundDefinition["content"]["template"]> })}>
-            <option value="default">The brand&apos;s default</option>
-            {EMAIL_TEMPLATES.map((t) => (
-              <option key={t} value={t}>
-                {TEMPLATE_NAMES[t]}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!post && (
+          <>
+            <label className="pg-settings-field">
+              <span className="pg-settings-label">Brand</span>
+              <select value={c.brandId ?? "default"} onChange={(e) => content({ brandId: e.target.value })}>
+                {(choices.brands ?? []).map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="pg-settings-field">
+              <span className="pg-settings-label">Template</span>
+              <select value={c.template ?? "default"} onChange={(e) => content({ template: e.target.value as NonNullable<OutboundDefinition["content"]["template"]> })}>
+                <option value="default">The brand&apos;s default</option>
+                {EMAIL_TEMPLATES.map((t) => (
+                  <option key={t} value={t}>
+                    {TEMPLATE_NAMES[t]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
       </div>
       <div className="pg-variable-bar" role="group" aria-label="Placeholders">
         <select aria-label="Placeholder" value={variable} onChange={(e) => setVariable(e.target.value)}>
@@ -919,20 +960,98 @@ function EmailContent({ def, choices, set, messageId }: { def: OutboundDefinitio
       >
         <Composer
           handleRef={editor}
-          label="Email body"
-          placeholder="Write the email…"
+          label={post ? "Post body" : "Email body"}
+          placeholder={post ? "Write the post…" : "Write the email…"}
           value={{ key: messageId, doc: c.doc ?? null }}
           disabled={false}
           onChange={(doc) => content({ doc })}
           onSubmit={() => undefined}
-          onFiles={() => setError("Emails can't hold images yet: link to them instead.")}
+          onFiles={() => setError(`${post ? "Posts" : "Emails"} can't hold images yet: link to them instead.`)}
           imageStatus={() => undefined}
           mentionables={null}
           variables="email"
         />
       </Suspense>
       {error && <p className="pg-attr-error">{error}</p>}
-      <p className="pg-muted">Every email ends with why they get it, a link to unsubscribe or choose what they get, and the brand&apos;s postal address. Replies come to the inbox as a conversation.</p>
+      <p className="pg-muted">
+        {post
+          ? "The messenger opens on the post when they next visit; once closed, it stays at the top of Home until they dismiss it. Replies come to the inbox as a conversation."
+          : "Every email ends with why they get it, a link to unsubscribe or choose what they get, and the brand's postal address. Replies come to the inbox as a conversation."}
+      </p>
     </>
+  );
+}
+
+/**
+ * O4b: the audience's list, a CSV of people already in Relay (an email or user_id column), for any
+ * type. Uploading again replaces it; rows that matched nobody can be downloaded straight after the
+ * upload, and aren't kept.
+ */
+function AudienceList({ messageId, list, onUploaded, onRemove }: { messageId: string; list: ListInfo | null; onUploaded: (r: Detail) => void; onRemove: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [upload, setUpload] = useState<ListUpload | null>(null);
+  const input = useRef<HTMLInputElement | null>(null);
+  const choose = async (file: File | undefined) => {
+    if (!file) return;
+    setError("");
+    setUpload(null);
+    if (file.size > 2_000_000) return setError("Upload 2 MB at most.");
+    setBusy(true);
+    try {
+      const r = await api<Detail & { upload: ListUpload }>("outbound-list", { id: messageId, fileName: file.name, csv: await file.text() });
+      setUpload(r.upload);
+      onUploaded(r);
+    } catch (e) {
+      setError(message(e, "The list couldn't be uploaded."));
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  };
+  const download = () => {
+    if (!upload) return;
+    const text = [upload.header, ...upload.unmatched].map((r) => r.map(csvCell).join(",")).join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+    a.download = "not-matched.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  return (
+    <div className="pg-outbound-list" role="group" aria-label="List">
+      <span className="pg-settings-label">and who are in a list (optional)</span>
+      {list ? (
+        <p aria-label="Uploaded list">
+          <strong>{list.fileName || "Uploaded list"}</strong>: {list.people} {list.people === 1 ? "person" : "people"}, from {list.rows} {list.rows === 1 ? "row" : "rows"}.
+        </p>
+      ) : (
+        <p className="pg-muted">A CSV with a header row and an email or user_id column. Only people already in Relay are matched; nobody is added.</p>
+      )}
+      {upload && upload.unmatched.length > 0 && (
+        <p role="status">
+          {upload.unmatched.length} {upload.unmatched.length === 1 ? "row" : "rows"} matched nobody.{" "}
+          <button type="button" className="pg-wf-link" onClick={download}>
+            <Download size={13} aria-hidden="true" /> Download them
+          </button>
+        </p>
+      )}
+      <div className="pg-settings-row">
+        <label className="pg-zoe-secondary pg-file-button">
+          <Upload size={14} aria-hidden="true" /> {busy ? "Uploading…" : list ? "Replace the list" : "Upload a list"}
+          <input ref={input} type="file" accept=".csv,text/csv" aria-label="List file" className="pg-visually-hidden" disabled={busy} onChange={(e) => void choose(e.target.files?.[0])} />
+        </label>
+        {list && (
+          <button type="button" className="pg-wf-link" onClick={onRemove}>
+            Remove the list
+          </button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="pg-attr-error">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

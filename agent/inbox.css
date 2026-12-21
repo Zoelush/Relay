@@ -523,6 +523,10 @@ kbd { font:11px ui-monospace, monospace; border:1px solid var(--pg-border-strong
 .pg-macro-editor input:not([type="checkbox"]), .pg-macro-editor select { padding:5px 8px; border:1px solid var(--pg-input-border); border-radius:6px; }
 .pg-macro-editor footer { display:flex; justify-content:flex-end; gap:8px; }
 .pg-variable-bar { display:flex; gap:6px; }
+/* Phase 13 O4b: the audience's uploaded list. */
+.pg-outbound-list { display:grid; gap:6px; }
+.pg-outbound-list p { margin:0; font-size:13px; }
+.pg-file-button:focus-within { outline:2px solid var(--pg-accent); outline-offset:2px; }
 .pg-actions { display:grid; gap:6px; border:1px solid var(--pg-border); border-radius:8px; padding:8px 10px; }
 .pg-actions legend { font-size:12px; color:var(--pg-text-3); }
 .pg-action-row { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }

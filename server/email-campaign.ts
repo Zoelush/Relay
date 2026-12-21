@@ -73,13 +73,24 @@ export async function emailProblemsHere(db: Sql, w: string, def: OutboundDefinit
   if (!(await campaignsOn(db, w))) return ["Email campaigns are not enabled for this workspace."];
   const out = await brandProblems(db, w, def.content.brandId ?? "");
   if (!(await db.query("SELECT 1 FROM teammates WHERE workspace_id=$1 AND id=$2", [w, def.content.senderId])).rows.length) out.push("Choose a teammate to send it.");
-  const doc = normalizeDoc(def.content.doc, { variables: "email" });
+  out.push(...(await placeholderProblems(db, w, def.content.doc, "email")));
+  return [...new Set(out)];
+}
+/** An email's or a post's (O4b) attribute placeholders must name attributes that exist. */
+export async function placeholderProblems(db: Sql, w: string, raw: RichDoc | null | undefined, kind: "email" | "post") {
+  let doc: RichDoc;
+  try {
+    doc = normalizeDoc(raw, { variables: "email" });
+  } catch {
+    return [];
+  }
   const attributes = new Set(
     (await db.query<{ name: string }>("SELECT lower(name) AS name FROM attribute_definitions WHERE workspace_id=$1 AND owner_type='contact' AND archived_at IS NULL", [w])).rows.map((r) => r.name),
   );
+  const out: string[] = [];
   for (const v of emailVariablesOf(doc))
-    if (v.name.startsWith("attribute.") && !attributes.has(v.name.slice("attribute.".length).toLowerCase())) out.push(`“${v.name.slice("attribute.".length)}” isn't an attribute any more: remove it from the email.`);
-  return [...new Set(out)];
+    if (v.name.startsWith("attribute.") && !attributes.has(v.name.slice("attribute.".length).toLowerCase())) out.push(`“${v.name.slice("attribute.".length)}” isn't an attribute any more: remove it from the ${kind}.`);
+  return out;
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -200,7 +211,7 @@ export async function emailSweep(connect: Connect, w: string, now = new Date()) 
 /* Rendering, at send time                                                                     */
 
 /** What the placeholders say for a contact (or, for a test send, the teammate). */
-async function valuesFor(db: Sql, w: string, contactId: string | null, brand: string, sender: string, teammate?: { name: string; email: string }) {
+export async function valuesFor(db: Sql, w: string, contactId: string | null, brand: string, sender: string, teammate?: { name: string; email: string }) {
   const values: Record<string, string> = { "brand.name": brand, "teammate.name": sender };
   if (teammate) {
     values["contact.name"] = teammate.name;

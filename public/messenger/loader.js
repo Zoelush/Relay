@@ -4,7 +4,7 @@
   const pending = window.Relay?.q || [];
   let config, boot, host, root, button, badge, frame, channel, socket, custom;
   // Phase 13 O2: an outbound chat to open once the frame is ready. O3: the banner shown, if any.
-  let pendingConversation, bannerHost;
+  let pendingConversation, pendingPost, bannerHost;
   let generation = 0,
     opened = false,
     retry = 0,
@@ -271,7 +271,10 @@
         if (epoch !== generation) return;
         showBanner(r && r.banners && r.banners[0]);
         const chat = r && r.outbound && r.outbound[0];
+        // O4b: a new post opens the messenger on it (never with a chat: the engine sends one or the other).
+        const news = r && r.posts && r.posts[0];
         if (chat) open({ conversation: chat.conversationId });
+        else if (news) open({ post: news.entryId });
       })
       .catch(fail);
   }
@@ -339,6 +342,7 @@
   }
   function open(space) {
     if (space && typeof space === "object" && space.conversation && !frame) pendingConversation = space.conversation;
+    if (space && typeof space === "object" && space.post && !frame) pendingPost = space.post;
     if (!boot || !root || !button) {
       openRequested = space || true;
       return;
@@ -370,6 +374,7 @@
     post("open", {
       space: typeof space === "string" ? space : undefined,
       conversation: space && typeof space === "object" ? space.conversation : undefined,
+      post: space && typeof space === "object" ? space.post : undefined,
     });
     emit("open", {});
   }
@@ -425,8 +430,8 @@
       return;
     const data = event.data;
     if (data.type === "ready") {
-      post("initialize", { boot, api: config.api, open: opened, conversation: pendingConversation });
-      pendingConversation = undefined;
+      post("initialize", { boot, api: config.api, open: opened, conversation: pendingConversation, post: pendingPost });
+      pendingConversation = pendingPost = undefined;
     }
     if (data.type === "close") close();
     if (data.type === "error") fail(data);

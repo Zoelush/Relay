@@ -124,6 +124,9 @@ const fr: Dictionary = {
   failedRequest: "Impossible de charger cette demande",
   failedPage: "Impossible de charger cette page",
   tryAgain: "Réessayer",
+  postDismiss: "Ignorer",
+  posts: "Actualités",
+  postFrom: "De {name}",
 };
 
 const es: Dictionary = {
@@ -243,6 +246,9 @@ const es: Dictionary = {
   failedRequest: "No se pudo cargar esta solicitud",
   failedPage: "No se pudo cargar esta página",
   tryAgain: "Intentar de nuevo",
+  postDismiss: "Descartar",
+  posts: "Novedades",
+  postFrom: "De {name}",
 };
 
 const de: Dictionary = {
@@ -363,6 +369,9 @@ const de: Dictionary = {
   failedRequest: "Diese Anfrage konnte nicht geladen werden",
   failedPage: "Diese Seite konnte nicht geladen werden",
   tryAgain: "Erneut versuchen",
+  postDismiss: "Ausblenden",
+  posts: "Neuigkeiten",
+  postFrom: "Von {name}",
 };
 
 const pt: Dictionary = {
@@ -482,6 +491,9 @@ const pt: Dictionary = {
   failedRequest: "Não foi possível carregar este pedido",
   failedPage: "Não foi possível carregar esta página",
   tryAgain: "Tentar novamente",
+  postDismiss: "Dispensar",
+  posts: "Novidades",
+  postFrom: "De {name}",
 };
 
 /** Brazilian Portuguese: European Portuguese with Brazil's usage where it differs. */
@@ -653,6 +665,9 @@ const it: Dictionary = {
   failedRequest: "Impossibile caricare questa richiesta",
   failedPage: "Impossibile caricare questa pagina",
   tryAgain: "Riprova",
+  postDismiss: "Ignora",
+  posts: "Novità",
+  postFrom: "Da {name}",
 };
 
 const nl: Dictionary = {
@@ -770,6 +785,9 @@ const nl: Dictionary = {
   failedRequest: "Deze aanvraag kon niet worden geladen",
   failedPage: "Deze pagina kon niet worden geladen",
   tryAgain: "Opnieuw proberen",
+  postDismiss: "Verbergen",
+  posts: "Nieuws",
+  postFrom: "Van {name}",
 };
 
 export const more: Record<string, Dictionary> = {

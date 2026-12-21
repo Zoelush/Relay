@@ -21,7 +21,7 @@ export type SendTimeRule =
   | { field: "device"; op: "is"; value: "desktop" | "mobile" }
   | { field: "locale"; op: "is" | "starts_with"; value: string }
   | { field: "open_conversation"; op: "is"; value: boolean };
-export type OutboundType = "chat" | "banner" | "email";
+export type OutboundType = "chat" | "banner" | "email" | "post";
 /** O4a: an email's look, built by one fixed renderer (no HTML from teammates); "default" is the brand's. */
 export const EMAIL_TEMPLATES = ["plain", "personal", "company"] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
@@ -29,7 +29,8 @@ export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
  * What's said. A chat: its text, from a teammate. A banner (O3): its text (300 characters), at the
  * top or bottom of the page, whether it can be closed, and an optional action (a label and an https
  * link). An email (O4a): its subject, preheader and body (the composer's document, with
- * placeholders), from a teammate, for a brand, in a template; `text` is the body as plain text.
+ * placeholders), from a teammate, for a brand, in a template; `text` is the body as plain text. A
+ * post (O4b): its title and body (the same document, no images), from a teammate, in the messenger.
  */
 export type OutboundContent = {
   text: string;
@@ -42,12 +43,14 @@ export type OutboundContent = {
   doc?: RichDoc | null;
   brandId?: string;
   template?: EmailTemplate | "default";
+  title?: string;
 };
 export type OutboundDefinition = {
   type: OutboundType;
   content: OutboundContent;
   subscriptionTypeId: string;
-  audience: { segmentId: string | null; rules: SegmentDefinition; sendTime: SendTimeRule[] };
+  /** O4b: `listId`, an uploaded list of people (a CSV): the audience is in it AND the segment AND the rules. */
+  audience: { segmentId: string | null; rules: SegmentDefinition; sendTime: SendTimeRule[]; listId?: string | null };
   delivery: {
     mode: "once" | "ongoing" | "event" | "recurring";
     event?: { name: string; delayMinutes: number };
@@ -61,7 +64,8 @@ export type OutboundDefinition = {
   startAt: string | null;
   stopAt: string | null;
 };
-export const OUTBOUND_TYPES = ["chat", "banner", "email"] as const;
+export const OUTBOUND_TYPES = ["chat", "banner", "email", "post"] as const;
+const LIST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const EVENT = /^[A-Za-z0-9][A-Za-z0-9 _.:-]{0,99}$/;
 
@@ -74,7 +78,9 @@ export function blankDefinition(type: OutboundType, senderId: string): OutboundD
         ? { text: "", senderId }
         : type === "email"
           ? { text: "", senderId, subject: "", preheader: "", doc: null, brandId: "default", template: "default" }
-          : { text: "", position: "top", dismissible: true, action: null },
+          : type === "post"
+            ? { text: "", senderId, title: "", doc: null }
+            : { text: "", position: "top", dismissible: true, action: null },
     subscriptionTypeId: "",
     audience: { segmentId: "all-users", rules: { match: "all", rules: [] }, sendTime: [] },
     delivery: { mode: "once" },
@@ -112,6 +118,8 @@ export function outboundProblems(d: OutboundDefinition): string[] {
     out.push(...emailProblems(d.content ?? ({} as OutboundContent)));
     if (Array.isArray(d.audience?.sendTime) && d.audience.sendTime.length) out.push("Page rules are for in-app messages: an email has none.");
     if (d.delivery?.mode === "ongoing" && d.reentry?.mode === "every") out.push("An ongoing email goes once, or once a period.");
+  } else if (d.type === "post") {
+    out.push(...postProblems(d.content ?? ({} as OutboundContent)));
   } else {
     if (typeof d.content?.text !== "string" || !d.content.text.trim() || d.content.text.length > 5000) out.push("Write the message (5,000 characters at most).");
     if (typeof d.content?.senderId !== "string" || !d.content.senderId) out.push("Choose who it's from.");
@@ -120,6 +128,7 @@ export function outboundProblems(d: OutboundDefinition): string[] {
   if (!d.audience || typeof d.audience !== "object") out.push("Choose the audience.");
   else {
     out.push(...segmentProblems(d.audience.rules).map((p) => `Audience: ${p}`));
+    if (d.audience.listId !== undefined && d.audience.listId !== null && !LIST_ID.test(String(d.audience.listId))) out.push("Upload the list again.");
     if (!Array.isArray(d.audience.sendTime) || d.audience.sendTime.length > 10) out.push("Use 10 send-time rules at most.");
     else
       d.audience.sendTime.forEach((r, i) => {
@@ -173,20 +182,34 @@ export function emailProblems(c: OutboundContent): string[] {
   if (typeof c.senderId !== "string" || !c.senderId) out.push("Choose who it's from.");
   if (typeof c.brandId !== "string" || !c.brandId) out.push("Choose the brand it's sent for.");
   if (c.template !== "default" && !(EMAIL_TEMPLATES as readonly string[]).includes(String(c.template))) out.push("Choose its template.");
+  out.push(...bodyProblems(c.doc, "email"));
+  return [...new Set(out)];
+}
+/** O4b: a post's own checks (its title, sender and body, as an email's body). */
+export function postProblems(c: OutboundContent): string[] {
+  const out: string[] = [];
+  if (typeof c.title !== "string" || !c.title.trim() || c.title.length > 120) out.push("Write the post's title (120 characters at most).");
+  if (typeof c.senderId !== "string" || !c.senderId) out.push("Choose who it's from.");
+  out.push(...bodyProblems(c.doc, "post"));
+  return [...new Set(out)];
+}
+/** An email's or a post's body: the composer's document with placeholders, no images, each placeholder with its fallback. */
+function bodyProblems(raw: RichDoc | null | undefined, kind: "email" | "post"): string[] {
+  const out: string[] = [];
+  const name = kind === "email" ? "email" : "post";
   let doc: RichDoc | null = null;
   try {
-    doc = c.doc ? normalizeDoc(c.doc, { variables: "email" }) : null;
+    doc = raw ? normalizeDoc(raw, { variables: "email" }) : null;
   } catch (e) {
-    out.push(`The email's text: ${(e as Error).message}`);
-    return out;
+    return [`The ${name}'s text: ${(e as Error).message}`];
   }
-  if (!doc || !plainText(doc).trim()) out.push("Write the email.");
+  if (!doc || !plainText(doc).trim()) out.push(`Write the ${name}.`);
   else {
-    if (blocksOf(doc).some((b) => b.type === "image")) out.push("Emails can't hold images yet: link to them instead.");
+    if (blocksOf(doc).some((b) => b.type === "image")) out.push(`${kind === "email" ? "Emails" : "Posts"} can't hold images yet: link to them instead.`);
     for (const v of emailVariablesOf(doc))
       if (!PERSONAL.has(v.name) && !v.fallback.trim()) out.push(`Give “${variableLabel(v.name)}” a fallback, for people it isn't known for.`);
   }
-  return [...new Set(out)];
+  return out;
 }
 /** Placeholders that are always known (the brand and the sender) need no fallback. */
 const PERSONAL = new Set(["brand.name", "teammate.name"]);
