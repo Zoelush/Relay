@@ -107,6 +107,8 @@ test("a text over 10 segments can't go live; after Ada texts STOP, a new text ge
   await form.getByRole("button", { name: "Create" }).click();
   await expect(page.getByLabel("Message title")).toHaveValue("Flash sale");
   await page.getByLabel("Subscription type").selectOption({ label: "Offers by SMS" });
+  // Not held by quiet hours, whatever the time of the run.
+  await page.getByLabel("Wait during quiet hours").uncheck();
   const box = page.getByRole("textbox", { name: "Text" });
   await box.fill("Sale! ".repeat(300));
   await expect(page.getByLabel("Text length")).toContainText("12 segments (10 at most)");
