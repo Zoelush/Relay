@@ -140,7 +140,7 @@ test("rules, a privacy notice and French are published; the customer continues t
     .getByRole("navigation")
     .getByRole("button", { name: /Messages/ })
     .click();
-  await again.getByRole("button", { name: /Where is my order\?/ }).click();
+  await again.getByRole("button", { name: /Where is my order/ }).click();
   await expect(
     again.getByText(
       "This conversation is closed. Start a new one if you need more help.",

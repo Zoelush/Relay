@@ -46,7 +46,7 @@ test("a teammate tags a customer and their company from the sidebar; an archived
   await call("POST", "/conversations", { contact_id: contact.body.id, body: "Can I try the new reports?" });
 
   await page.goto(relay.hostOrigin + "/agent");
-  await page.getByRole("button", { name: /Can I try the new reports\?/ }).first().click();
+  await page.getByRole("button", { name: /Can I try the new reports/ }).first().click();
   const details = page.getByRole("complementary", { name: "Conversation details" });
   const personTags = details.getByRole("group", { name: "Tags on Pepper Potts" });
   const chips = personTags.locator(".pg-tag-chip");

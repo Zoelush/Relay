@@ -67,7 +67,7 @@ test("Intercom is connected, a dry run writes nothing, and an import brings the 
 
   // I2a: an imported conversation in the inbox, still open, its history by its original authors.
   await page.goto(relay.hostOrigin + "/agent");
-  await page.getByRole("button", { name: /Where is my order 1001\?/ }).first().click({ timeout: 20000 });
+  await page.getByRole("button", { name: /Where is my order 1001/ }).first().click({ timeout: 20000 });
   await expect(page.getByText("Imported from Intercom")).toBeVisible();
   const timeline = page.getByRole("region", { name: "Conversation timeline" });
   await expect(timeline).toContainText("Thanks for writing in about order 1001.");

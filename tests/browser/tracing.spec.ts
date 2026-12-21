@@ -53,7 +53,7 @@ test("a conversation's Trace panel shows how its message travelled, and its refe
   await expect.poll(async () => (await sql("SELECT 1 FROM conversation_parts WHERE kind='ai_reply' AND trace_id=$1", [trace])).length, { timeout: 30000 }).toBeGreaterThan(0);
 
   await page.goto(relay.hostOrigin + "/agent");
-  await page.getByRole("button", { name: /How do I reset my password\?/ }).first().click();
+  await page.getByRole("button", { name: /How do I reset my password/ }).first().click();
   const details = page.getByRole("complementary", { name: "Conversation details" });
   const panel = details.getByRole("region", { name: "Trace" });
   await expect(panel).toBeVisible({ timeout: 20000 });
