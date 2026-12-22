@@ -189,9 +189,13 @@ test("rejected optimistic note restores the draft and removes its pending row", 
   await page
     .getByRole("button", { name: "Internal note", exact: true })
     .click();
+  // The rejection is held until the pending row has been seen: a fixed delay could pass before
+  // the check looked, under load.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/api/agent/command", async (route) => {
     if (route.request().postDataJSON().action === "note") {
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await held;
       await route.fulfill({
         status: 409,
         contentType: "application/json",
@@ -211,6 +215,7 @@ test("rejected optimistic note restores the draft and removes its pending row", 
   await expect(page.locator(".pg-pending")).toContainText(
     "Keep this unsent draft",
   );
+  release();
   await expect(page.getByRole("alert")).toContainText("The note was rejected");
   await expect(page.locator(".pg-pending")).toHaveCount(0);
   await expect(
