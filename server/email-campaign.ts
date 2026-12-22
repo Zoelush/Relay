@@ -1,4 +1,4 @@
-import { assert, digest, DomainError, once, tenant, type Connect, type Sql } from "./db";
+import { assert, DomainError, once, tenant, type Connect, type Sql } from "./db";
 import { authorize } from "./policy";
 import { resolveContact } from "./people";
 import { featureOn, flagsOn } from "./plans";
@@ -77,7 +77,7 @@ export async function emailProblemsHere(db: Sql, w: string, def: OutboundDefinit
   return [...new Set(out)];
 }
 /** An email's or a post's (O4b) attribute placeholders must name attributes that exist. */
-export async function placeholderProblems(db: Sql, w: string, raw: RichDoc | null | undefined, kind: "email" | "post") {
+export async function placeholderProblems(db: Sql, w: string, raw: RichDoc | null | undefined, kind: "email" | "post" | "text") {
   let doc: RichDoc;
   try {
     doc = normalizeDoc(raw, { variables: "email" });
@@ -101,27 +101,9 @@ async function contactAddress(db: Sql, w: string, contactId: string) {
   return (await db.query<{ email: string; verified: boolean }>("SELECT lower(email) AS email,verified FROM contact_emails WHERE workspace_id=$1 AND contact_id=$2 ORDER BY verified DESC,email LIMIT 1", [w, contactId]))
     .rows[0];
 }
-/**
- * The contact's email identity (an identity of kind `channel` for the address), made the first time
- * and joined to this contact; refused when the address is already another person's.
- */
-async function emailIdentity(db: Sql, w: string, contactId: string, address: string, verified: boolean): Promise<string | null> {
-  const hash = await digest(`email:${address}`);
-  await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [`${w}:channel:${hash}`]);
-  const existing = (
-    await db.query<{ id: string; contact_id: string }>(
-      `SELECT i.id,m.contact_id FROM identities i JOIN identity_contact_mappings m ON m.workspace_id=i.workspace_id AND m.identity_id=i.id
-       WHERE i.workspace_id=$1 AND i.kind='channel' AND i.identifier_hash=$2`,
-      [w, hash],
-    )
-  ).rows[0];
-  if (existing) return (await resolveContact(db, w, existing.contact_id)) === contactId ? existing.id : null;
-  const id = crypto.randomUUID();
-  await db.query("INSERT INTO identities(workspace_id,id,kind,identifier_hash) VALUES($1,$2,'channel',$3)", [w, id, hash]);
-  await db.query("INSERT INTO identity_contact_mappings(workspace_id,identity_id,contact_id) VALUES($1,$2,$3)", [w, id, contactId]);
-  await db.query("INSERT INTO identity_addresses(workspace_id,identity_id,channel,address,verified) VALUES($1,$2,'email',$3,$4)", [w, id, address, verified]);
-  return id;
-}
+/** The contact's email identity (O4c: shared with a broadcast's, `campaignIdentity`). */
+const emailIdentity = async (db: Sql, w: string, contactId: string, address: string, verified: boolean) =>
+  (await import("./outbound-broadcasts")).campaignIdentity(db, w, "email", contactId, address, verified);
 
 /** An email entry's delivery: its token, then a delivery row and the job (through `mayDeliver`). */
 export function emailDelivery(w: string, contactId: string, def: OutboundDefinition): Deliver {
@@ -151,9 +133,11 @@ export async function campaignDeliveryChanged(db: Sql, w: string, deliveryId: st
       [w, deliveryId, error.slice(0, 500) || "Not delivered.", bounced],
     );
   else if (status === "delivered" || status === "read")
+    // O4c: WhatsApp's read receipt is the entry's "seen".
     await db.query(
-      "UPDATE outbound_entries e SET delivered_at=COALESCE(e.delivered_at,now()) FROM channel_deliveries d WHERE d.workspace_id=$1 AND d.id=$2 AND e.workspace_id=d.workspace_id AND e.id=d.outbound_entry_id",
-      [w, deliveryId],
+      `UPDATE outbound_entries e SET delivered_at=COALESCE(e.delivered_at,now()),seen_at=CASE WHEN $3 THEN COALESCE(e.seen_at,now()) ELSE e.seen_at END
+       FROM channel_deliveries d WHERE d.workspace_id=$1 AND d.id=$2 AND e.workspace_id=d.workspace_id AND e.id=d.outbound_entry_id`,
+      [w, deliveryId, status === "read"],
     );
 }
 
@@ -162,12 +146,15 @@ export async function campaignDeliveryChanged(db: Sql, w: string, deliveryId: st
 
 /**
  * Called by `outboundSweep`: up to the workspace's pace a minute, pending email entries that are
- * due are admitted (one transaction each), and ongoing emails enter whoever newly matches.
+ * due are admitted (one transaction each), and ongoing emails enter whoever newly matches. O4c:
+ * texts and WhatsApp broadcasts too, each while its kind is on.
  */
 export async function emailSweep(connect: Connect, w: string, now = new Date()) {
   const plan = await tenant(connect, w, async (db) => {
-    if (!(await campaignsOn(db, w))) return null;
-    const live = (await liveMessages(db, w, now)).filter((m) => m.def.type === "email");
+    const { broadcastsOn } = await import("./outbound-broadcasts");
+    const on = new Set([...((await campaignsOn(db, w)) ? ["email"] : []), ...((await broadcastsOn(db, w, "sms")) ? ["sms"] : []), ...((await broadcastsOn(db, w, "whatsapp")) ? ["whatsapp"] : [])]);
+    if (!on.size) return null;
+    const live = (await liveMessages(db, w, now)).filter((m) => on.has(m.def.type));
     if (!live.length) return null;
     const pace = Math.min(500, (await settingsOf(db, w)).max_per_minute);
     // Ongoing: whoever matches now and hasn't entered (for this period), entered as pending.
@@ -200,7 +187,8 @@ export async function emailSweep(connect: Connect, w: string, now = new Date()) 
       const m = plan.live.find((x) => x.id === e.message_id)!;
       const def = e.version === m.version ? m.def : await versionOf(db, w, m.id, e.version);
       if (!def) return null;
-      return admit(db, w, m as Live, def, e.version, e.contact_id, e.entry_key, emailDelivery(w, e.contact_id, def), now, e.occurrence);
+      const deliver = def.type === "email" ? emailDelivery(w, e.contact_id, def) : (await import("./outbound-broadcasts")).broadcastDelivery(w, e.contact_id, def);
+      return admit(db, w, m as Live, def, e.version, e.contact_id, e.entry_key, deliver, now, e.occurrence);
     });
     if (r?.status === "sent") sent++;
   }

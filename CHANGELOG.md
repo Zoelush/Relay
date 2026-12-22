@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased: Broadcasts by text and WhatsApp
+
+- **Outbound can send texts and WhatsApp messages** to the people you choose, behind
+  `outbound_broadcast_v1` (off by default), while the channel is on.
+- **A text** is written in the composer with the same placeholders as emails. The editor shows its length
+  in characters and segments, up to 10. It goes from the brand's number in each person's country, else its
+  default. "Reply STOP to opt out." is added unless it already says STOP. It needs an opt-in subscription
+  type, so nobody is texted until they've agreed.
+- **See what a text will cost before it goes live:** beside the audience's size, the editor estimates the
+  total from each number's country and your prices in Settings › SMS (or Relay's rough ones, and says
+  so). The spend limit still pauses sending.
+- **A WhatsApp broadcast** is one of your approved templates, with each value fixed text or a placeholder.
+  It goes only to numbers that opted in.
+- **A reply within 7 days comes to the inbox** as a conversation that starts with the broadcast. STOP opts
+  the number out and counts as unsubscribing.
+- **Its numbers:** sent, delivered, read (WhatsApp), replied and unsubscribed. Anyone not sent it is listed
+  with the reason: not subscribed, opted out, not opted in, or no number.
+
 ## Unreleased: Posts in the messenger, and audiences from a CSV
 
 - **Outbound can show posts in the messenger,** behind `outbound_post_v1` (off by default). A post has a

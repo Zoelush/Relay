@@ -523,6 +523,8 @@ kbd { font:11px ui-monospace, monospace; border:1px solid var(--pg-border-strong
 .pg-macro-editor input:not([type="checkbox"]), .pg-macro-editor select { padding:5px 8px; border:1px solid var(--pg-input-border); border-radius:6px; }
 .pg-macro-editor footer { display:flex; justify-content:flex-end; gap:8px; }
 .pg-variable-bar { display:flex; gap:6px; }
+/* Phase 13 O4c: a WhatsApp template with its values. */
+.pg-template-preview { margin:0; padding:8px 12px; border-left:3px solid var(--pg-border-strong); white-space:pre-wrap; }
 /* Phase 13 O4b: the audience's uploaded list. */
 .pg-outbound-list { display:grid; gap:6px; }
 .pg-outbound-list p { margin:0; font-size:13px; }
@@ -1837,6 +1839,7 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-template-picker { flex-basis:100%; display:flex; flex-direction:column; gap:6px; padding:6px 0; color:var(--pg-text); font-size:12px; }
 .pg-template-picker label { display:flex; align-items:center; gap:6px; }
 .pg-template-picker input, .pg-template-picker select { flex:1; min-width:0; }
+/* Phase 13 O4c: a WhatsApp template with its values. */
 .pg-template-preview { margin:0; padding:6px 8px; border-radius:6px; background:var(--pg-sunken); white-space:pre-wrap; }
 
 /* Phase 12 E6: a text's segments and cost in the composer. */

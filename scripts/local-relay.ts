@@ -302,6 +302,8 @@ export async function startLocalRelay(
     outboundEmailFlag?: boolean;
     /** Posts and lists (phase 13 O4b), on unless turned off (production's flag is off by default). */
     outboundPostFlag?: boolean;
+    /** Texts and WhatsApp broadcasts (phase 13 O4c), on unless turned off (production's flag is off by default). */
+    outboundBroadcastFlag?: boolean;
     /** Reporting (phase 14 R1), on unless turned off. */
     reportsFlag?: boolean;
     developerFlag?: boolean;
@@ -932,6 +934,11 @@ export async function startLocalRelay(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_post_v1'",
         [w, options.outboundPostFlag !== false],
       );
+      // Texts and WhatsApp broadcasts (phase 13, O4c).
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_broadcast_v1'",
+        [w, options.outboundBroadcastFlag !== false],
+      );
       // Events, subscriptions and segments (phase 13, O1).
       await sql.query(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='segments_v1'",
@@ -1470,6 +1477,65 @@ export async function startLocalRelay(
          VALUES('demo','demo-template',$1,'order_update','en','utility','Hi {{1}}, your order {{2}} has shipped. Reply here if you need anything.','["Ada","#4411"]',2,'approved','tpl-demo','owner')`,
         [id],
       );
+    });
+  // Development seed (phase 13 O4c): a text draft to pro users ("Offers by SMS", opt-in) and a
+  // WhatsApp draft with the demo's approved template. Ada has a UK mobile, agreed to offers by text
+  // and opted in to WhatsApp, so either can reach her once it's live.
+  if (options.exampleOutbound && options.examplePeople && options.outboundFlag !== false && options.segmentsFlag !== false && options.outboundBroadcastFlag !== false)
+    await tenant(db.connect, "demo", async (q) => {
+      if ((await q.query("SELECT 1 FROM outbound_messages WHERE workspace_id='demo' AND id='pro-offer-text'")).rows.length) return;
+      if (!(await q.query("SELECT 1 FROM subscription_types WHERE workspace_id='demo' AND id='offers-sms'")).rows.length) return;
+      await q.query(
+        "INSERT INTO subscription_types(workspace_id,id,name,description,consent,channel,created_by) VALUES('demo','updates-whatsapp','Updates on WhatsApp','Orders and account news','opt_out','whatsapp','owner') ON CONFLICT DO NOTHING",
+      );
+      const ada = (await q.query<{ contact_id: string }>("SELECT contact_id FROM contact_emails WHERE workspace_id='demo' AND lower(email)='ada@example.com' LIMIT 1")).rows[0]?.contact_id;
+      if (ada) {
+        await q.query("INSERT INTO contact_phones(workspace_id,contact_id,phone,verified) VALUES('demo',$1,'+447700900456',true) ON CONFLICT DO NOTHING", [ada]);
+        await q.query("INSERT INTO contact_subscriptions(workspace_id,contact_id,subscription_type_id,state) VALUES('demo',$1,'offers-sms','opted_in') ON CONFLICT DO NOTHING", [ada]);
+        await q.query("INSERT INTO whatsapp_opt_ins(workspace_id,id,phone,source,created_by) VALUES('demo',$1,'+447700900456','recorded','owner') ON CONFLICT DO NOTHING", [crypto.randomUUID()]);
+      }
+      const base = {
+        subscriptionTypeId: "offers-sms",
+        audience: { segmentId: "pro-users", rules: { match: "all", rules: [] }, sendTime: [] },
+        delivery: { mode: "once" },
+        reentry: { mode: "once" },
+        cap: null,
+        quietHours: false,
+        goal: null,
+        holdoutPercent: 0,
+        startAt: null,
+        stopAt: null,
+      };
+      const text = {
+        ...base,
+        type: "sms",
+        content: {
+          text: "",
+          senderId: "owner",
+          brandId: "default",
+          doc: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [
+                  { type: "text", text: "Hi " },
+                  { type: "variable", attrs: { name: "contact.first_name", fallback: "there" } },
+                  { type: "text", text: ", Pro add-ons are 20% off this week with code PRO20." },
+                ],
+              },
+            ],
+          },
+        },
+      };
+      await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','pro-offer-text','sms','Pro offer by text','draft',$1,'owner','owner')", [JSON.stringify(text)]);
+      const whatsapp = {
+        ...base,
+        type: "whatsapp",
+        subscriptionTypeId: "updates-whatsapp",
+        content: { text: "", senderId: "owner", templateId: "demo-template", params: [{ variable: "contact.first_name", text: "there" }, { variable: null, text: "#4411" }] },
+      };
+      await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','order-whatsapp','whatsapp','Order update on WhatsApp','draft',$1,'owner','owner')", [JSON.stringify(whatsapp)]);
     });
   handlers["email.domain.check"] = (job) => checkDomainJob(db.connect, emailOut, job);
   handlers["email.alert"] = (job) => sendAlert(db.connect, emailOut, job);

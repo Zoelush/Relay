@@ -122,6 +122,28 @@ export const whatsappChannel: ChannelAdapter = {
   async prepare(db, w, out, env) {
     const e = envOf(env);
     if (!e?.api || !e.key) return { refuse: "WhatsApp sending isn't set up for Relay yet." };
+    // Phase 13 O4c: a broadcast is its approved template, with the person's values, from the template's number.
+    if (out.campaign?.entryId) {
+      const b = await (await import("./outbound-broadcasts")).broadcastFor(db, w, out.campaign.entryId);
+      if ("refuse" in b) return b;
+      if (b.kind !== "whatsapp") return { refuse: "That broadcast isn't a WhatsApp message." };
+      // The opt-in is checked again at send time: it may have been withdrawn since the launch.
+      if (!(await db.query("SELECT 1 FROM whatsapp_opt_ins WHERE workspace_id=$1 AND phone=$2 AND revoked_at IS NULL", [w, out.address])).rows.length)
+        return { refuse: "Their number hasn't opted in to WhatsApp messages." };
+      const bn = (
+        await db.query<{ id: string; phone_number_id: string; status: string; token_sealed: string }>("SELECT id,phone_number_id,status,token_sealed FROM whatsapp_numbers WHERE workspace_id=$1 AND id=$2", [w, b.numberId])
+      ).rows[0];
+      if (!bn || bn.status !== "connected") return { refuse: "The brand's WhatsApp number isn't connected." };
+      const token = await unseal(e.key, w, sealId(bn.id), "token", bn.token_sealed);
+      const message = {
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: out.address.replace(/^\+/, ""),
+        type: "template",
+        template: { name: b.name, language: { code: b.language }, components: b.params.length ? [{ type: "body", parameters: b.params.map((text) => ({ type: "text", text })) }] : [] },
+      };
+      return { data: { phoneNumberId: bn.phone_number_id, token, message, attachment: null } satisfies Prepared };
+    }
     const n = await numberFor(db, w, out.conversationId);
     if (!n || n.status !== "connected") return { refuse: "The brand's WhatsApp number isn't connected." };
     const token = await unseal(e.key, w, sealId(n.id), "token", n.token_sealed);
@@ -395,6 +417,8 @@ export async function receiveWhatsAppJob(connect: Connect, env: WhatsAppEnvironm
         if (STOP.test(text)) {
           await suppress(db, w, "whatsapp", phone, "opt_out", `keyword:${m.id}`);
           await db.query("UPDATE whatsapp_opt_ins SET revoked_at=now() WHERE workspace_id=$1 AND phone=$2 AND revoked_at IS NULL", [w, phone]);
+          // Phase 13 O4c: a STOP after a broadcast is that broadcast's unsubscribe.
+          await (await import("./outbound-broadcasts")).broadcastStopped(db, w, "whatsapp", phone, n.brand_id);
         } else if (START.test(text)) {
           await db.query(
             "UPDATE suppressions SET lifted_at=now(),note=CASE WHEN note='' THEN 'Opted back in (START).' ELSE note END WHERE workspace_id=$1 AND channel='whatsapp' AND address=$2 AND reason='opt_out' AND lifted_at IS NULL",
@@ -406,6 +430,8 @@ export async function receiveWhatsAppJob(connect: Connect, env: WhatsAppEnvironm
           const out = (await db.query("SELECT 1 FROM suppressions WHERE workspace_id=$1 AND channel='whatsapp' AND address=$2 AND lifted_at IS NULL", [w, phone])).rows.length;
           if (!out) await db.query("INSERT INTO whatsapp_opt_ins(workspace_id,id,phone,source) VALUES($1,$2,$3,'customer_message') ON CONFLICT DO NOTHING", [w, crypto.randomUUID(), phone]);
         }
+        // Phase 13 O4c: a reply to a broadcast (within its window) goes to the broadcast's conversation.
+        const broadcast = STOP.test(text) || START.test(text) ? null : await (await import("./outbound-broadcasts")).broadcastThread(db, w, "whatsapp", phone, n.brand_id);
         const r = await receiveInbound(db, w, whatsappChannel, {
           externalId: m.id,
           address: phone,
@@ -413,7 +439,7 @@ export async function receiveWhatsAppJob(connect: Connect, env: WhatsAppEnvironm
           verified: true,
           name: v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name ?? "",
           text,
-          threadKeys: [],
+          threadKeys: broadcast ? [broadcast] : [],
           fallback: { key: `wa:${n.id}:${phone}`, days: THREAD_DAYS },
           brandId: n.brand_id,
           data: { whatsapp: { numberId: n.id, type: m.type } },

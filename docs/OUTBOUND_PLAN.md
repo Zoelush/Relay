@@ -212,4 +212,52 @@ reply landing in the inbox; a CSV uploaded and its people counted) and failure p
 person never sees it; a CSV with no email or user_id column is refused with the reason, and unmatched
 rows are reported, not created), a CHANGELOG entry and `docs/OUTBOUND_STEP5.md`.
 
-Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b).
+## O4c: broadcasts over WhatsApp and SMS (done locally, 21 December 2026: `docs/OUTBOUND_STEP6.md`)
+
+**Decided 21 December 2026:** Discord is left out (it waits until a customer asks); an SMS broadcast
+shows its estimated cost before it goes live, with the spend pause as the only stop; one step and one
+PR.
+
+1. **Two types, `whatsapp` and `sms`,** behind `outbound_broadcast_v1`, each also needing its channel's
+   own flag (`channel_whatsapp_v1`, `channel_sms_v1`). Every audience, delivery mode, re-entry, cap,
+   quiet-hours and holdout rule applies, through `admit`, as for email. Page rules don't apply.
+2. **A WhatsApp broadcast is an approved template** of the brand's connected number, and nothing else
+   (Meta allows no free text outside the 24-hour window). Each of its values is fixed text or a
+   placeholder (first name, name, company, an attribute) with a fallback, filled per person and on one
+   line, as Meta requires. It goes only to a number that opted in (`whatsapp_opt_ins`) and is subscribed
+   to the message's WhatsApp subscription type. The editor shows the template's category, since Meta
+   prices and reviews marketing and utility templates differently.
+3. **An SMS broadcast is text** with the same placeholders (10 segments at most, counted after filling
+   the longest fallbacks), sent from the brand's number for the person's calling code, else its default.
+   It needs an SMS subscription type. "Reply STOP to opt out." is added to every broadcast text (carriers
+   expect it of marketing texts) and counted in its segments. STOP and Twilio's 21610 already suppress
+   the number.
+4. **Who has a number:** the contact's phone (`contact_phones`; for WhatsApp, a WhatsApp identity's
+   number too). Someone without one isn't sent anything, and the entry says why.
+5. **The cost estimate** (decided): before Set live the editor shows the audience, segments per text
+   and the estimated total, by calling code from Settings › SMS prices (labelled an estimate where none
+   is set). Nothing else stops it: the spend pause holds automated sending at the limit, as now.
+6. **Sending,** as email campaigns: a launch enters the audience as pending; the sweep admits them at
+   the workspace's pace, each as a `channel_deliveries` row (purpose `campaign`) sent by
+   `channel.deliver` after `mayDeliver`. The adapters' `prepare` takes the brand's number from the
+   campaign instead of a conversation. Test workspaces record and send nothing, as for every channel.
+   Delivered, read (WhatsApp) and failed come back on the entry, and a hard failure suppresses as now.
+7. **Replies:** the first reply on that number within 7 days opens a conversation that starts with the
+   broadcast as its sender's message, personalised, and marks the entry replied (shared with
+   `campaignThread`). A WhatsApp reply opens the 24-hour window, as any customer message does.
+8. **Numbers:** sent, delivered, read (WhatsApp), replied, unsubscribed, failed, then the control
+   group, not sent (not subscribed, not opted in, no number) and waiting, and the goal.
+
+**Not in O4c:** Discord; test sends (teammates have no phone number in Relay); media in WhatsApp
+templates (headers and buttons); MMS; writing a new template from the editor (templates stay in
+Settings › WhatsApp, with Meta's review).
+
+**Ships with:** migration 0133 and its rollback, seed (an SMS draft to "Offers by SMS", a WhatsApp
+draft with the demo's approved template), unit tests (the checks, placeholders in values, opt-in and
+subscription, segments and the STOP line, the estimate, delivery through the gate with the stand-ins,
+statuses, replies opening a conversation, per workspace, the rollback), an end-to-end happy path (each
+broadcast set live, sent through the stand-in, replied to, the conversation in the inbox) and failure
+path (a number that didn't opt in, or texted STOP, gets nothing, with the reason; an SMS over 10
+segments can't go live), a CHANGELOG entry and `docs/OUTBOUND_STEP6.md`.
+
+Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c).
