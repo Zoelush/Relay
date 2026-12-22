@@ -63,7 +63,7 @@ test("protections set in Settings hold in the inbox and the API; a teammate edit
 
   // The inbox: plan is edited in place; seats isn't editable.
   await page.goto(relay.hostOrigin + "/agent");
-  await page.getByRole("button", { name: /Can I change my plan\?/ }).first().click();
+  await page.getByRole("button", { name: /Can I change my plan/ }).first().click();
   const details = page.getByRole("complementary", { name: "Conversation details" });
   await details.getByRole("button", { name: "Edit plan: pro" }).click({ timeout: 20000 });
   const field = details.getByLabel("plan", { exact: true });

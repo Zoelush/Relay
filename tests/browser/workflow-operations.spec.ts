@@ -83,8 +83,10 @@ test("the acceptance demo: tag, route by language, wait for office hours, hand t
     .poll(async () => (await sql("SELECT status FROM workflow_runs WHERE workflow_id=$1 AND status IN ('completed','waiting')", [id])).length, { timeout: 20000 })
     .toBe(3);
   await expect
-    .poll(async () => (await sql("SELECT reason FROM workflow_runs WHERE workflow_id=$1 AND status='completed' ORDER BY started_at", [id])).map((r) => r.reason), { timeout: 20000 })
-    .toEqual(expect.arrayContaining(["Ended at path F.", "Ended at path F."]));
+    // Both escalations finished (arrayContaining would pass with one): a run ending later would
+    // break the three failures in a row below.
+    .poll(async () => (await sql("SELECT reason FROM workflow_runs WHERE workflow_id=$1 AND status='completed' ORDER BY started_at", [id])).filter((r) => r.reason === "Ended at path F.").length, { timeout: 20000 })
+    .toBe(2);
 
   // The run log, in the app: the three runs, and each step of the French one.
   await page.goto(relay.hostOrigin + "/agent#workflows");
@@ -125,7 +127,11 @@ test("the acceptance demo: tag, route by language, wait for office hours, hand t
   await expect(page.locator(".pg-wf-runs tbody tr", { hasText: "Failed" })).toHaveCount(3);
 });
 
-test("a template is chosen with its team, a webhook refuses calls without its secret and starts the workflow with it, and a failing workflow's alert is dismissed", async ({ page }) => {
+test("a template is chosen with its team, a webhook refuses calls without its secret and starts the workflow with it, and a failing workflow's alert is dismissed", async ({ page, browser }) => {
+  // The webhook needs four open conversations. After the first test they're its; on its own
+  // (after a failure the relay is fresh) it starts them itself.
+  const open = (await sql("SELECT 1 FROM conversations WHERE status<>'closed' AND visibility='customer'")).length;
+  for (let i = open; i < 4; i++) await ask(await (await browser.newContext()).newPage(), `A question for the CRM ${i + 1}`);
   await page.goto(relay.hostOrigin + "/agent#workflows");
   // From a template: its team is asked for, and the draft opens in the builder, ready to publish.
   await page.getByRole("button", { name: "New workflow" }).click();

@@ -60,7 +60,7 @@ test("a teammate attribute is made in Settings, set by the API and picked by nam
 
   // The inbox: shown by name, and changed with a picker of the workspace's teammates.
   await page.goto(relay.hostOrigin + "/agent");
-  await page.getByRole("button", { name: /Who looks after my account\?/ }).first().click();
+  await page.getByRole("button", { name: /Who looks after my account/ }).first().click();
   const details = page.getByRole("complementary", { name: "Conversation details" });
   await details.getByRole("button", { name: "Edit account_owner: Support teammate" }).click({ timeout: 20000 });
   await details.getByLabel("account_owner", { exact: true }).selectOption({ label: "Grace" });

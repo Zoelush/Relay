@@ -178,7 +178,7 @@ test("dark mode: switch, remembered after a reload, readable everywhere, and Sys
 
   // The inbox, a conversation with a reply and an internal note, and the note composer.
   expect(await lowContrast(page)).toEqual([]);
-  await page.getByRole("button", { name: /Where is my parcel\?/ }).click();
+  await page.getByRole("button", { name: /Where is my parcel/ }).click();
   await expect(
     page
       .getByRole("log", { name: "Messages" })

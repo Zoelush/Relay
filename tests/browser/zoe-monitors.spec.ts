@@ -104,11 +104,16 @@ test("a sharp rise in “I don't know” opens an incident: her managers are not
 test("acknowledging an incident someone else just resolved: told it changed, and shown it resolved", async ({
   browser,
 }) => {
-  await sql("DELETE FROM ai_monitor_checks");
-  await sql("DELETE FROM ai_monitor_runs");
-  await expect
-    .poll(async () => (await sql("SELECT 1 FROM ai_incidents WHERE status<>'resolved'")).length, { timeout: 15000 })
-    .toBe(1);
+  // On its own (after the first test failed, the relay is fresh) it makes the change itself;
+  // after the first, the same answers open a new incident at the next check.
+  if (!(await sql("SELECT 1 FROM ai_answers LIMIT 1")).length) await sharpChange();
+  else {
+    await sql("DELETE FROM ai_monitor_checks");
+    await sql("DELETE FROM ai_monitor_runs");
+    await expect
+      .poll(async () => (await sql("SELECT 1 FROM ai_incidents WHERE status<>'resolved'")).length, { timeout: 15000 })
+      .toBe(1);
+  }
   const open = async () => {
     const page = await (await browser.newContext()).newPage();
     await page.goto(relay.hostOrigin + "/agent#zoe/incidents");
