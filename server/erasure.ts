@@ -126,7 +126,10 @@ export const ERASURE: Step[] = [
   { table: "workflow_alerts", how: "scrub", sql: `UPDATE workflow_alerts SET last_run_id=NULL WHERE workspace_id=$1 AND last_run_id IN ${RUNS}` },
   del("workflow_run_steps", `run_id IN ${RUNS}`),
   del("workflow_runs", `id IN ${RUNS}`),
-  del("outbound_entries", "contact_id=ANY($2) OR conversation_id=ANY($4)"),
+  // O6b: their answers to surveys, and any survey about these conversations.
+  del("survey_answers", `response_id IN (SELECT id FROM survey_responses WHERE workspace_id=$1 AND (contact_id=ANY($2) OR conversation_id=ANY($4)))`),
+  del("survey_responses", "contact_id=ANY($2) OR conversation_id=ANY($4)"),
+  del("outbound_entries", "contact_id=ANY($2) OR conversation_id=ANY($4) OR occurrence=ANY(SELECT 'close:'||x FROM unnest($4::text[]) x)"),
   del("outbound_contact_locks", "contact_id=ANY($2)"),
   // O4b: an erased person leaves every uploaded list.
   del("outbound_list_members", "contact_id=ANY($2)"),

@@ -1,4 +1,5 @@
 import { segmentProblems, type SegmentDefinition } from "./segments";
+import { questionProblems, SCALE, type SurveyQuestion } from "./survey";
 import { isEmailVariable, normalizeDoc, plainText, type RichBlock, type RichDoc, type RichInline } from "./rich-doc";
 
 /**
@@ -14,6 +15,8 @@ import { isEmailVariable, normalizeDoc, plainText, type RichBlock, type RichDoc,
  * - **Re-entry:** `once` ever, once a `period` of N days, or `every` time (which needs a cap).
  * - **Caps, quiet hours, subscription:** the workspace's cap across all outbound, the message's
  *   own, quiet hours in the contact's timezone, and the subscription type every message declares.
+ * - **After a close** (O6b, surveys only): `close`, when a conversation of theirs closes; re-entry
+ *   `every` is then each conversation once.
  * - **Goal:** an event within N days of entering, against a holdout that's never sent it.
  */
 export type SendTimeRule =
@@ -21,7 +24,7 @@ export type SendTimeRule =
   | { field: "device"; op: "is"; value: "desktop" | "mobile" }
   | { field: "locale"; op: "is" | "starts_with"; value: string }
   | { field: "open_conversation"; op: "is"; value: boolean };
-export type OutboundType = "chat" | "banner" | "email" | "post" | "sms" | "whatsapp" | "news";
+export type OutboundType = "chat" | "banner" | "email" | "post" | "sms" | "whatsapp" | "news" | "survey";
 /** O4a: an email's look, built by one fixed renderer (no HTML from teammates); "default" is the brand's. */
 export const EMAIL_TEMPLATES = ["plain", "personal", "company"] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
@@ -35,7 +38,8 @@ export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
  * `senderId` the teammate a reply's conversation starts from. A WhatsApp broadcast (O4c): one of the
  * brand's approved templates (`templateId`) and its values (`params`), each fixed text or a
  * placeholder with its fallback. A news item (O6a): its title and body (the posts' document), from a
- * teammate, browsed in the messenger's News space; `push` also notifies its audience.
+ * teammate, browsed in the messenger's News space; `push` also notifies its audience. A survey (O6b):
+ * its title, its questions (`lib/survey.ts`) and what it says at the end (`thanks`), from a teammate.
  */
 export type TemplateParam = { variable: string | null; text: string };
 export type OutboundContent = {
@@ -53,6 +57,8 @@ export type OutboundContent = {
   templateId?: string;
   params?: TemplateParam[];
   push?: boolean;
+  questions?: SurveyQuestion[];
+  thanks?: string;
 };
 /**
  * O5: an A/B test. A is the message's own content; B is `content`, of the same type. Its sample
@@ -69,7 +75,7 @@ export type OutboundDefinition = {
   /** O4b: `listId`, an uploaded list of people (a CSV): the audience is in it AND the segment AND the rules. */
   audience: { segmentId: string | null; rules: SegmentDefinition; sendTime: SendTimeRule[]; listId?: string | null };
   delivery: {
-    mode: "once" | "ongoing" | "event" | "recurring";
+    mode: "once" | "ongoing" | "event" | "recurring" | "close";
     event?: { name: string; delayMinutes: number };
     every?: { unit: "day" | "week"; at: string; weekday?: number };
   };
@@ -81,7 +87,7 @@ export type OutboundDefinition = {
   startAt: string | null;
   stopAt: string | null;
 };
-export const OUTBOUND_TYPES = ["chat", "banner", "email", "post", "sms", "whatsapp", "news"] as const;
+export const OUTBOUND_TYPES = ["chat", "banner", "email", "post", "sms", "whatsapp", "news", "survey"] as const;
 /** O6a: news reactions, one per person and item. */
 export const NEWS_REACTIONS = ["👍", "❤️", "🎉", "😄", "😮"] as const;
 /** O4c: the types sent to a person's address (an entry is a delivery), not shown in the messenger. */
@@ -104,11 +110,13 @@ export function blankDefinition(type: OutboundType, senderId: string): OutboundD
             ? { text: "", senderId, title: "", doc: null }
             : type === "news"
               ? { text: "", senderId, title: "", doc: null, push: false }
-              : type === "sms"
-                ? { text: "", senderId, doc: null, brandId: "default" }
-                : type === "whatsapp"
-                  ? { text: "", senderId, templateId: "", params: [] }
-                  : { text: "", position: "top", dismissible: true, action: null },
+              : type === "survey"
+                ? { text: "", senderId, title: "", questions: [], thanks: "Thanks for telling us." }
+                : type === "sms"
+                  ? { text: "", senderId, doc: null, brandId: "default" }
+                  : type === "whatsapp"
+                    ? { text: "", senderId, templateId: "", params: [] }
+                    : { text: "", position: "top", dismissible: true, action: null },
     subscriptionTypeId: "",
     audience: { segmentId: "all-users", rules: { match: "all", rules: [] }, sendTime: [] },
     delivery: { mode: type === "news" ? "ongoing" : "once" },
@@ -150,6 +158,8 @@ export function outboundProblems(d: OutboundDefinition): string[] {
     out.push(...postProblems(d.content ?? ({} as OutboundContent)));
   } else if (d.type === "news") {
     out.push(...newsProblems(d));
+  } else if (d.type === "survey") {
+    out.push(...surveyProblems(d));
   } else if (d.type === "sms" || d.type === "whatsapp") {
     out.push(...(d.type === "sms" ? smsProblems(d.content ?? ({} as OutboundContent)) : whatsappProblems(d.content ?? ({} as OutboundContent))));
     const name = d.type === "sms" ? "A text" : "A WhatsApp message";
@@ -180,7 +190,7 @@ export function outboundProblems(d: OutboundDefinition): string[] {
       });
   }
   const m = d.delivery?.mode;
-  if (!["once", "ongoing", "event", "recurring"].includes(m)) out.push("Choose how it's delivered.");
+  if (!["once", "ongoing", "event", "recurring", ...(d.type === "survey" ? ["close"] : [])].includes(m)) out.push("Choose how it's delivered.");
   if (m === "event") {
     const e = d.delivery.event;
     if (!e || !EVENT.test(String(e.name ?? ""))) out.push("Choose the event that sends it.");
@@ -194,7 +204,7 @@ export function outboundProblems(d: OutboundDefinition): string[] {
   const r = d.reentry?.mode;
   if (!["once", "period", "every"].includes(r)) out.push("Choose how often someone can get it.");
   if (r === "period" && (!Number.isInteger(d.reentry.days) || d.reentry.days! < 1 || d.reentry.days! > 365)) out.push("Once every 1 to 365 days.");
-  if (r === "every" && !d.cap) out.push("Sent every time they match: give it a cap (how many times, in how many days).");
+  if (r === "every" && !d.cap && m !== "close") out.push("Sent every time they match: give it a cap (how many times, in how many days).");
   if (d.cap !== null && (typeof d.cap !== "object" || !Number.isInteger(d.cap.count) || d.cap.count < 1 || d.cap.count > 100 || !Number.isInteger(d.cap.days) || d.cap.days < 1 || d.cap.days > 365))
     out.push("A cap is 1 to 100 times in 1 to 365 days.");
   if (typeof d.quietHours !== "boolean") out.push("Say whether quiet hours apply.");
@@ -312,6 +322,23 @@ export function newsProblems(d: OutboundDefinition): string[] {
   if (d.reentry?.mode !== "once") out.push("A news item is pushed to each person once.");
   if (d.holdoutPercent) out.push("A news item can't have a control group: anyone in its audience can open News.");
   if (d.test) out.push("A news item can't be A/B tested: anyone in its audience can open News.");
+  return [...new Set(out)];
+}
+/** O6b: a survey's own checks. One that follows a close starts with the 1 to 5 rating, which becomes the conversation's. */
+export function surveyProblems(d: OutboundDefinition): string[] {
+  const c = d.content ?? ({} as OutboundContent);
+  const out: string[] = [];
+  if (typeof c.title !== "string" || !c.title.trim() || c.title.length > 120) out.push("Write the survey's title (120 characters at most).");
+  if (typeof c.senderId !== "string" || !c.senderId) out.push("Choose who it's from.");
+  if (c.thanks !== undefined && (typeof c.thanks !== "string" || c.thanks.length > 300)) out.push("Keep the thank-you to 300 characters.");
+  const questions = questionProblems(c.questions);
+  out.push(...questions);
+  if (d.delivery?.mode === "close") {
+    const first = c.questions?.[0];
+    if (!questions.length && (first?.kind !== "rating" || !first.required)) out.push(`A survey after a conversation closes starts with a rating (${SCALE.rating.join(" to ")}) that can't be skipped: it becomes the conversation's rating.`);
+    if (Array.isArray(d.audience?.sendTime) && d.audience.sendTime.length) out.push("A survey after a conversation closes is shown in that conversation: page rules don't apply.");
+  }
+  if (d.test) out.push("Surveys can't be A/B tested yet.");
   return [...new Set(out)];
 }
 /** O4c: a text's own checks (its sender, brand and body; the length is the server's, with the brand's name). */

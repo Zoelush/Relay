@@ -25,6 +25,7 @@ const eslintConfig = defineConfig([
     // Bundles built by `npm run messenger:build`, `agent:build` and `portal:build` (all
     // gitignored). Their sources are linted instead; loader.js and widget.js are hand-written.
     "public/messenger/frame.js",
+    "public/messenger/survey-card.js",
     "public/agent/**",
     "public/portal/**",
     "work/**",

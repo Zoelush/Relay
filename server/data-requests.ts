@@ -1,3 +1,4 @@
+import type { SurveyQuestion } from "../lib/survey";
 import { zipSync, strToU8 } from "fflate";
 import { assert, canonical, DomainError, tenant, type Connect, type Sql } from "./db";
 import { authorize } from "./policy";
@@ -173,6 +174,17 @@ export async function exportDocument(db: Sql, w: string, s: Subject) {
       [w, s.contacts],
     )
   ).rows;
+  // Surveys they answered (phase 13 O6b), in the questions' and options' own words.
+  const surveys = (
+    await db.query<{ definition: { content: { title?: string; questions?: SurveyQuestion[] } }; conversation_id: string | null; started_at: Date; completed_at: Date | null; answers: { question: string; number: number | null; options: string[] | null; body: string | null; at: string }[] | null }>(
+      `SELECT n.definition,r.conversation_id,r.started_at,r.completed_at,
+         (SELECT jsonb_agg(jsonb_build_object('question',a.question_id,'number',a.number,'options',a.options,'body',a.body,'at',a.answered_at) ORDER BY a.answered_at,a.question_id)
+          FROM survey_answers a WHERE a.workspace_id=r.workspace_id AND a.response_id=r.id) AS answers
+       FROM survey_responses r JOIN outbound_versions n ON n.workspace_id=r.workspace_id AND n.message_id=r.message_id AND n.version=r.version
+       WHERE r.workspace_id=$1 AND r.contact_id=ANY($2) ORDER BY r.started_at,r.id`,
+      [w, s.contacts],
+    )
+  ).rows;
   const conversations = (
     await db.query<{ id: string; channel: string; created_at: Date; status: string; title: string | null; rating: number | null }>(
       "SELECT id,channel,created_at,status,title,rating FROM conversations WHERE workspace_id=$1 AND id=ANY($2) ORDER BY created_at",
@@ -224,6 +236,16 @@ export async function exportDocument(db: Sql, w: string, s: Subject) {
       subscriptions: subscriptions.map((x) => ({ type: x.name, state: x.state, since: iso(x.updated_at) })),
       events: events.map((e) => ({ name: e.name, metadata: e.metadata, at: iso(e.occurred_at) })),
       news: news.map((n) => ({ title: n.title, readAt: iso(n.read_at), reaction: n.reaction, reactedAt: iso(n.reacted_at) })),
+      surveys: surveys.map((r) => ({
+        title: r.definition.content.title ?? "",
+        conversation: r.conversation_id,
+        startedAt: iso(r.started_at),
+        finishedAt: iso(r.completed_at),
+        answers: (r.answers ?? []).map((a) => {
+          const q = r.definition.content.questions?.find((x) => x.id === a.question);
+          return { question: q?.text ?? "", answer: a.number ?? a.body ?? a.options?.map((o) => q?.options?.find((x) => x.id === o)?.label ?? o) ?? null, at: iso(new Date(a.at)) };
+        }),
+      })),
       conversations: conversations.map((c) => ({
         id: c.id,
         channel: c.channel,

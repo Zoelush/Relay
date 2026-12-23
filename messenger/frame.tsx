@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { language } from "./strings";
 import { HelpSpace } from "./help";
 import { Empty, Failed } from "./empty";
+import { SurveyForm } from "./survey";
+import type { ShownSurvey } from "../server/outbound-surveys";
 import { RichText } from "../lib/rich-view";
 import { palette, paletteVariables } from "../lib/brand-colours";
 import "./frame.css";
@@ -1096,6 +1098,23 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
     </p>
   ) : null;
   const selectedConversation = conversations.find((c) => c.id === selected);
+  // Phase 13 O6b: the survey about this conversation, while it's closed: from its latest state
+  // change here (it may close while it's open), else as the list has it. Reopened, it goes.
+  const lastState = parts.findLast((p) => p.kind === "state_change" && (p.data.to === "closed" || p.data.to === "open"));
+  const isClosed = !!selected && (lastState ? lastState.data.to === "closed" : selectedConversation?.status === "closed");
+  const [survey, setSurvey] = useState<{ about: string; shown: ShownSurvey } | null>(null);
+  useEffect(() => {
+    if (!isClosed || !selected || preview) return;
+    let active = true;
+    void request<{ survey: ShownSurvey | null }>("survey?conversation=" + encodeURIComponent(selected))
+      .then((r) => active && setSurvey(r.survey && { about: selected, shown: r.survey }))
+      // Being asked can wait: the conversation works without it.
+      .catch(() => {});
+    return () => {
+      active = false;
+      setSurvey(null);
+    };
+  }, [isClosed, selected, preview, request]);
   // No replies to a closed conversation, when the messenger says so (tickets: the server says).
   const closedForReplies =
     !!selectedConversation &&
@@ -1743,6 +1762,18 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
               <div role="status" className="upload-status">
                 {uploadState}
               </div>
+              {survey && survey.about === selected && (
+                <section className="survey-in-thread" aria-label={survey.shown.title} data-testid="survey">
+                  <SurveyForm
+                    survey={survey.shown}
+                    t={t}
+                    answer={async (questionId, value) => {
+                      const r = await request<{ survey: ShownSurvey }>("survey-answer", { entryId: survey.shown.entryId, questionId, answer: value });
+                      setSurvey((s) => s && { ...s, shown: r.survey });
+                    }}
+                  />
+                </section>
+              )}
               {selected === null && privacyNotice}
               {closedForReplies ? (
                 <div className="closed-note" role="status">

@@ -5,6 +5,9 @@
   let config, boot, host, root, button, badge, frame, channel, socket, custom;
   // Phase 13 O2: an outbound chat to open once the frame is ready. O3: the banner shown, if any.
   let pendingConversation, pendingPost, bannerHost;
+  // Phase 13 O6b: the survey's card, if any, and those closed here (an answer on its way can't bring one back).
+  let card, cardChannel, cardSurvey;
+  const closedSurveys = new Set();
   let generation = 0,
     opened = false,
     retry = 0,
@@ -161,6 +164,7 @@
     button = undefined;
     bannerHost?.remove();
     bannerHost = undefined;
+    showSurvey();
     boot = undefined;
     root = undefined;
     opened = false;
@@ -286,10 +290,11 @@
   function due(epoch) {
     if (!boot) return;
     const reports = newsReports;
-    api("due", { pageUrl: location.href }, boot.token)
+    api("due", { pageUrl: location.href, open: opened }, boot.token)
       .then((r) => {
         if (epoch !== generation) return;
         showBanner(r && r.banners && r.banners[0]);
+        showSurvey(r && r.surveys && r.surveys[0]);
         // O6a: news items pushed to them and not read yet.
         if (reports === newsReports) newsUnread = Number((r && r.news && r.news.unread) || 0);
         paintBadge();
@@ -365,6 +370,47 @@
     shadow.append(bar);
     document.body.append(bannerHost);
   }
+  /**
+   * Phase 13 O6b: a survey's card above the launcher; none takes it away. Relay's own page in a
+   * frame, as the messenger is, so this site can't read the answers. It never takes focus, and
+   * waits out of sight while the messenger is open.
+   */
+  function showSurvey(s) {
+    if (s && (closedSurveys.has(s.entryId) || (card && cardSurvey.entryId === s.entryId))) return;
+    card?.remove();
+    card = undefined;
+    if (!s || !root) return;
+    cardSurvey = s;
+    cardChannel = uid();
+    card = document.createElement("iframe");
+    card.className = "survey";
+    card.title = s.title;
+    card.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
+    card.referrerPolicy = "no-referrer";
+    card.dataset.position = boot.brand.position;
+    card.hidden = opened;
+    const url = new URL(config.api + "/messenger/survey.html");
+    for (const [k, v] of Object.entries({ parent: location.origin, channel: cardChannel, workspace: config.workspaceId, brand: config.brandId })) url.searchParams.set(k, v);
+    card.src = url.href;
+    root.append(card);
+  }
+  addEventListener("message", (event) => {
+    if (!card || event.source !== card.contentWindow || event.origin !== config.api || event.data?.relay !== cardChannel) return;
+    const { type, height } = event.data;
+    if (type === "ready") card.contentWindow.postMessage({ relay: cardChannel, type: "initialize", boot, api: config.api, survey: cardSurvey }, config.api);
+    // Shown once it has something in it, at its own height.
+    if (type === "surveySize" && height > 0) {
+      card.style.height = Math.min(Number(height), 560) + "px";
+      card.dataset.ready = "true";
+    }
+    if (type === "surveyDone") closedSurveys.add(cardSurvey.entryId);
+    if (type === "surveyClose") {
+      closedSurveys.add(cardSurvey.entryId);
+      const inside = document.activeElement === host;
+      showSurvey();
+      if (inside && !button.hidden) button.focus();
+    }
+  });
   function open(space) {
     if (space && typeof space === "object" && space.conversation && !frame) pendingConversation = space.conversation;
     if (space && typeof space === "object" && space.post && !frame) pendingPost = space.post;
@@ -394,6 +440,7 @@
     }
     frame.hidden = false;
     opened = true;
+    if (card) card.hidden = true;
     button.setAttribute("aria-expanded", "true");
     frame.focus();
     post("open", {
@@ -407,6 +454,7 @@
     if (!frame) return;
     frame.hidden = true;
     opened = false;
+    if (card) card.hidden = false;
     button.setAttribute("aria-expanded", "false");
     post("close");
     (lastFocus?.isConnected ? lastFocus : custom || button)?.focus();
@@ -557,6 +605,7 @@
       frame?.remove();
       host?.remove();
       bannerHost?.remove();
+      showSurvey();
       custom?.removeEventListener("click", open);
       boot = undefined;
       return;

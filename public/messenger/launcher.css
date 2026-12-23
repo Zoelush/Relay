@@ -86,6 +86,18 @@ iframe[data-position="left"] {
   inset-inline-start: var(--relay-side, 24px);
   inset-inline-end: auto;
 }
+/* Phase 13 O6b: a survey's card, under the messenger's own window. Kept out of sight until it has its height. */
+iframe.survey {
+  z-index: 2147483645;
+  width: 360px;
+  height: 0;
+  border-radius: 16px;
+  box-shadow: 0 8px 40px #001b2533;
+  visibility: hidden;
+}
+iframe.survey[data-ready] {
+  visibility: visible;
+}
 .notification-prompt {
   position: fixed;
   z-index: 2147483647;
@@ -120,7 +132,14 @@ iframe[data-position="left"] {
   outline-offset: 2px;
 }
 @media (max-width: 480px) {
-  iframe {
+  /* Of the page without its scrollbar (100vw counts it). */
+  iframe.survey {
+    width: calc(100% - 32px);
+    max-width: none;
+    inset-inline: 16px;
+    bottom: 86px;
+  }
+  iframe:not(.survey) {
     inset: 8px !important;
     width: calc(100vw - 16px);
     height: calc(100dvh - 16px);

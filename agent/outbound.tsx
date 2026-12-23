@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { PersonTags, type PersonTag } from "./sidebar-tags";
-import { ArrowLeft, Download, Mail, Megaphone, MessageCircle, MessageSquare, Newspaper, Pause, Play, Plus, Rss, Send, Smartphone, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, ClipboardList, Download, Mail, Megaphone, MessageCircle, MessageSquare, Newspaper, Pause, Play, Plus, Rss, Send, Smartphone, Trash2, Upload } from "lucide-react";
 import { api } from "./api";
 import { EmptyState, LoadFailed, NoMatches } from "./empty";
 import { ShowMenuButton, SideMenu, useSideMenu } from "./shell";
@@ -11,6 +11,9 @@ import { MAX_SEGMENTS, segmentsOf } from "../lib/sms";
 import { EMAIL_VARIABLES, normalizeDoc } from "../lib/rich-doc";
 import { csvCell } from "../lib/csv";
 import type { ComposerHandle } from "./composer";
+import { SurveyContent, SurveyResultsView } from "./outbound-survey";
+import { blankQuestion } from "../lib/survey";
+import type { SurveyResults } from "../server/outbound-surveys";
 
 const Composer = lazy(() => import("./composer").then((m) => ({ default: m.Composer })));
 
@@ -40,6 +43,8 @@ type Stats = {
   test?: AbStats | null;
   /** O6a: a news item's readers and reactions by emoji. */
   news?: { read: number; reactions: Record<string, number> };
+  /** O6b: a survey's results. */
+  survey?: SurveyResults;
 };
 /** O5: one version's numbers: everyone in it, then the first `sampleSize` whose goal window has closed. */
 type AbGroup = { n: number; converted: number; measured: number; measuredConverted: number; versusControl: string | null };
@@ -62,6 +67,8 @@ type Choices = {
   posts?: boolean;
   /** O6a: whether news items can be made. */
   news?: boolean;
+  /** O6b: whether surveys can be made. */
+  surveys?: boolean;
   /** O5: whether A/B tests can be added. */
   abTests?: boolean;
   /** O4c: whether texts and WhatsApp broadcasts can be made, their subscription types, the brands that can text, the approved templates. */
@@ -100,7 +107,7 @@ const VIEWS = [
   { id: "paused", label: "Paused" },
 ] as const;
 const STATE: Record<string, string> = { live: "Live", draft: "Draft", paused: "Paused", archived: "Archived" };
-const TYPES = { chat: "Chat", banner: "Banner", email: "Email", post: "Post", sms: "Text", whatsapp: "WhatsApp", news: "News item" } as const;
+const TYPES = { chat: "Chat", banner: "Banner", email: "Email", post: "Post", sms: "Text", whatsapp: "WhatsApp", news: "News item", survey: "Survey" } as const;
 const TEMPLATE_NAMES = { plain: "Plain", personal: "Personal", company: "Company" } as const;
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : "—");
@@ -183,6 +190,7 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
             {list.choices.email && <option value="email">Emails</option>}
             {list.choices.posts && <option value="post">Posts</option>}
             {list.choices.news && <option value="news">News items</option>}
+            {list.choices.surveys && <option value="survey">Surveys</option>}
             {list.choices.broadcasts?.sms && <option value="sms">Texts</option>}
             {list.choices.broadcasts?.whatsapp && <option value="whatsapp">WhatsApp</option>}
           </select>
@@ -218,6 +226,7 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
                 {list.choices.email && <option value="email">Email</option>}
                 {list.choices.posts && <option value="post">Post</option>}
                 {list.choices.news && <option value="news">News item</option>}
+                {list.choices.surveys && <option value="survey">Survey</option>}
                 {list.choices.broadcasts?.sms && <option value="sms">Text (SMS)</option>}
                 {list.choices.broadcasts?.whatsapp && <option value="whatsapp">WhatsApp</option>}
               </select>
@@ -253,7 +262,7 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
                     </button>
                   </th>
                   <td>
-                    {m.type === "chat" ? <MessageSquare size={13} aria-hidden="true" /> : m.type === "email" ? <Mail size={13} aria-hidden="true" /> : m.type === "post" ? <Newspaper size={13} aria-hidden="true" /> : m.type === "sms" ? <Smartphone size={13} aria-hidden="true" /> : m.type === "whatsapp" ? <MessageCircle size={13} aria-hidden="true" /> : m.type === "news" ? <Rss size={13} aria-hidden="true" /> : <Megaphone size={13} aria-hidden="true" />} {TYPES[m.type]}
+                    {m.type === "chat" ? <MessageSquare size={13} aria-hidden="true" /> : m.type === "email" ? <Mail size={13} aria-hidden="true" /> : m.type === "post" ? <Newspaper size={13} aria-hidden="true" /> : m.type === "sms" ? <Smartphone size={13} aria-hidden="true" /> : m.type === "whatsapp" ? <MessageCircle size={13} aria-hidden="true" /> : m.type === "news" ? <Rss size={13} aria-hidden="true" /> : m.type === "survey" ? <ClipboardList size={13} aria-hidden="true" /> : <Megaphone size={13} aria-hidden="true" />} {TYPES[m.type]}
                   </td>
                   <td>
                     <span className="pg-email-status" data-status={m.state === "live" ? "verified" : m.state === "paused" ? "failed" : "pending"}>
@@ -261,7 +270,7 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
                     </span>
                   </td>
                   <td>{m.stats.sent}</td>
-                  <td>{m.type === "banner" ? `${pct(m.stats.clicked, m.stats.sent)} clicked` : `${pct(m.stats.replied, m.stats.sent)} replied`}</td>
+                  <td>{m.type === "banner" ? `${pct(m.stats.clicked, m.stats.sent)} clicked` : `${pct(m.stats.replied, m.stats.sent)} ${m.type === "survey" ? "answered" : "replied"}`}</td>
                   <td>{m.stats.goal ? pct(m.stats.goal.sent.converted, m.stats.goal.sent.n) : "—"}</td>
                   <td>{when(m.updatedAt)}</td>
                 </tr>
@@ -474,7 +483,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                 <ContentEditor key={version} def={shown} choices={choices} set={setShown} messageId={m.id} />
               </fieldset>
             </Section>
-            {(choices.abTests || def.test) && def.type !== "news" && (
+            {(choices.abTests || def.test) && def.type !== "news" && def.type !== "survey" && (
               <Section title="A/B test" description="Two versions of the content, each to half of the people outside the control group. The goal decides.">
                 <AbTestFields def={def} running={running} set={set} onRemove={() => setEditing("a")} />
               </Section>
@@ -503,7 +512,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                 }}
                 onRemove={() => set({ audience: { ...def.audience, listId: null } })}
               />
-              {!isSent(def.type) && def.type !== "news" && <SendTimeRules rules={def.audience.sendTime} onChange={(sendTime) => set({ audience: { ...def.audience, sendTime } })} />}
+              {!isSent(def.type) && def.type !== "news" && def.delivery.mode !== "close" && <SendTimeRules rules={def.audience.sendTime} onChange={(sendTime) => set({ audience: { ...def.audience, sendTime } })} />}
             </Section>
             <Section title="Delivery">
               {def.type === "news" ? (
@@ -562,6 +571,11 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
             <Section title="Numbers">
               <StatsView type={def.type} stats={d.stats} onChoose={(v) => act({ action: "choose", variant: v }, `Only version ${v.toUpperCase()} is sent from now. People already in keep theirs.`)} />
             </Section>
+            {d.stats.survey && (
+              <Section title="Results" description="Every version's answers, in the latest one's words.">
+                <SurveyResultsView id={m.id} results={d.stats.survey} />
+              </Section>
+            )}
             <Section title="Publish" description="A new version takes over now, or at a time you choose. People already in it keep theirs.">
               <label className="pg-settings-field">
                 <span className="pg-settings-label">Schedule the change (optional)</span>
@@ -592,7 +606,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                 <th scope="col">Group</th>
                 <th scope="col">Status</th>
                 <th scope="col">Entered</th>
-                <th scope="col">{def.type === "banner" ? "Clicked" : def.type === "news" ? "Read" : "Replied"}</th>
+                <th scope="col">{def.type === "banner" ? "Clicked" : def.type === "news" ? "Read" : def.type === "survey" ? "Answered" : "Replied"}</th>
                 {(def.type === "email" || def.type === "post") && <th scope="col">Clicked</th>}
               </tr>
             </thead>
@@ -705,7 +719,20 @@ function Delivery({ def, events, set }: { def: OutboundDefinition; events: strin
             value={def.delivery.mode}
             onChange={(e) => {
               const mode = e.target.value as OutboundDefinition["delivery"]["mode"];
+              if (mode === "close") {
+                // O6b: about each conversation, in it, straight away; the rating comes first.
+                const questions = def.content.questions ?? [];
+                set({
+                  delivery: { mode },
+                  reentry: { mode: "every" },
+                  quietHours: false,
+                  audience: { ...def.audience, sendTime: [] },
+                  ...(questions.length ? {} : { content: { ...def.content, questions: [{ ...blankQuestion("rating", "rating"), text: "How was the help you got?", low: "Very poor", high: "Excellent" }] } }),
+                });
+                return;
+              }
               set({
+                ...(def.delivery.mode === "close" ? { reentry: { mode: "once" as const } } : {}),
                 delivery:
                   mode === "event"
                     ? { mode, event: { name: events[0] ?? "", delayMinutes: 0 } }
@@ -719,6 +746,7 @@ function Delivery({ def, events, set }: { def: OutboundDefinition; events: strin
             <option value="ongoing">To whoever matches, when they do</option>
             <option value="event">After an event</option>
             <option value="recurring">Daily or weekly</option>
+            {def.type === "survey" && <option value="close">After a conversation closes</option>}
           </select>
         </label>
         {def.delivery.mode === "event" && def.delivery.event && (
@@ -776,7 +804,7 @@ function Delivery({ def, events, set }: { def: OutboundDefinition; events: strin
           <select value={def.reentry.mode} onChange={(e) => set({ reentry: e.target.value === "period" ? { mode: "period", days: 30 } : { mode: e.target.value as "once" | "every" } })}>
             <option value="once">Once</option>
             <option value="period">Once a period</option>
-            <option value="every">Every time they match</option>
+            <option value="every">{def.delivery.mode === "close" ? "After each conversation" : "Every time they match"}</option>
           </select>
         </label>
         {def.reentry.mode === "period" && (
@@ -827,6 +855,14 @@ function StatsView({ type, stats, onChoose }: { type: OutboundType; stats: Stats
     ["Notified", stats.sent],
     ["Notified and read", of(stats.seen)],
     ["Not notified (not subscribed)", stats.suppressed],
+  ] : type === "survey" ? [
+    ["Shown", stats.survey?.shown ?? 0],
+    ["Started", `${stats.survey?.started ?? 0} (${pct(stats.survey?.started ?? 0, stats.survey?.shown ?? 0)})`],
+    ["Completed", `${stats.survey?.completed ?? 0} (${pct(stats.survey?.completed ?? 0, stats.survey?.shown ?? 0)})`],
+    ["Closed early", `${stats.survey?.dismissed ?? 0} (${pct(stats.survey?.dismissed ?? 0, stats.survey?.shown ?? 0)})`],
+    ["Control group", stats.heldOut],
+    ["Not shown", stats.suppressed],
+    ["Waiting", stats.survey?.waiting ?? 0],
   ] : type === "email" ? [
     ["Sent", stats.sent],
     ["Delivered", of(stats.delivered)],
@@ -1009,6 +1045,8 @@ function ContentEditor({ def, choices, set, messageId }: { def: OutboundDefiniti
     <>
       {def.type === "email" || def.type === "post" || def.type === "sms" || def.type === "news" ? (
         <EmailContent kind={def.type === "sms" ? "text" : def.type} def={def} choices={choices} set={set} messageId={messageId} />
+      ) : def.type === "survey" ? (
+        <SurveyContent def={def} teammates={choices.teammates} set={set} />
       ) : def.type === "whatsapp" ? (
         <WhatsAppContent def={def} choices={choices} set={set} />
       ) : def.type === "chat" ? (

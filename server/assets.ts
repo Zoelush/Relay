@@ -11,7 +11,7 @@ export async function messengerAsset(
   help?: { workspace: string; parent: (origin: string | null) => boolean },
 ) {
   const url = new URL(request.url);
-  if (!["/messenger/theme.css", "/messenger/frame.html"].includes(url.pathname))
+  if (!["/messenger/theme.css", "/messenger/frame.html", "/messenger/survey.html"].includes(url.pathname))
     return load(request);
   const w = url.searchParams.get("workspace") ?? "",
     id = url.searchParams.get("brand") ?? "";

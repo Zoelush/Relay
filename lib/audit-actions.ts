@@ -117,6 +117,7 @@ export const EXPLICIT_ACTIONS = {
   "contact.viewed": { label: "Customer record opened", area: "Customer records" },
   "conversation.part_deleted": { label: "Reply or note deleted", area: "Customer records" },
   "data.export_requested": { label: "Data export requested", area: "Data" },
+  "survey.exported": { label: "Survey responses exported", area: "Customer records" },
   "audit.exported": { label: "Audit log exported", area: "Security" },
   "session.signed_in": { label: "Signed in", area: "Security" },
   "session.sign_in_failed": { label: "Sign-in failed", area: "Security" },

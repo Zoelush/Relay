@@ -312,6 +312,10 @@ export async function startLocalRelay(
     outboundNewsFlag?: boolean;
     /** Phase 13 O6a: seed a live news item pushed to signed-in users, and a draft (the dev server, and the O6a spec). */
     exampleNews?: boolean;
+    /** Phase 13 O6b: surveys (on unless false). */
+    outboundSurveyFlag?: boolean;
+    /** Phase 13 O6b: seed a live NPS survey for signed-in users on the pricing page, and a live one after a conversation closes (the dev server, and the O6b spec). */
+    exampleSurveys?: boolean;
     /** Reporting (phase 14 R1), on unless turned off. */
     reportsFlag?: boolean;
     developerFlag?: boolean;
@@ -957,6 +961,11 @@ export async function startLocalRelay(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_news_v1'",
         [w, options.outboundNewsFlag !== false],
       );
+      // Surveys (phase 13, O6b).
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_survey_v1'",
+        [w, options.outboundSurveyFlag !== false],
+      );
       // Events, subscriptions and segments (phase 13, O1).
       await sql.query(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='segments_v1'",
@@ -1475,6 +1484,74 @@ export async function startLocalRelay(
         await q.query("INSERT INTO outbound_versions(workspace_id,message_id,version,definition,published_by) VALUES('demo','news-shared-reports',1,$1,'owner')", [JSON.stringify(live)]);
         const draft = item("A faster inbox", paragraph({ type: "text", text: "The inbox now loads twice as fast, even with thousands of conversations." }));
         await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','news-faster-inbox','news','News: a faster inbox','draft',$1,'owner','owner')", [JSON.stringify(draft)]);
+      }
+      // O6b: an NPS survey for signed-in users, with a branch, and one after a conversation closes.
+      if (options.exampleSurveys && options.outboundSurveyFlag !== false) {
+        const surveys = [
+          {
+            id: "survey-nps",
+            title: "Survey: would you recommend us?",
+            definition: {
+              ...def,
+              type: "survey",
+              content: {
+                text: "",
+                senderId: "owner",
+                title: "How are we doing?",
+                thanks: "Thanks for telling us. We read every answer.",
+                questions: [
+                  { id: "recommend", kind: "nps", text: "How likely are you to recommend us to a friend?", required: true, low: "Not likely", high: "Very likely", rules: [{ when: "at_least", value: 9, goTo: "love" }] },
+                  {
+                    id: "why",
+                    kind: "choice",
+                    text: "What should we improve?",
+                    required: true,
+                    multiple: true,
+                    options: [
+                      { id: "speed", label: "Speed" },
+                      { id: "price", label: "Price" },
+                      { id: "support", label: "Support" },
+                    ],
+                    rules: [{ when: "is", value: "support", goTo: "end" }],
+                  },
+                  { id: "love", kind: "text", text: "What do you like most?", required: false, rules: [] },
+                ],
+              },
+              audience: { segmentId: "all-users", rules: { match: "all", rules: [] }, sendTime: [{ field: "page_url", op: "contains", value: "survey" }] },
+              delivery: { mode: "ongoing" },
+              reentry: { mode: "once" },
+              quietHours: false,
+              goal: null,
+            },
+          },
+          {
+            id: "survey-csat",
+            title: "Survey: after a conversation closes",
+            definition: {
+              ...def,
+              type: "survey",
+              content: {
+                text: "",
+                senderId: "owner",
+                title: "How did we do?",
+                thanks: "Thanks. That helps us get better.",
+                questions: [
+                  { id: "rate", kind: "rating", text: "How was the help you got?", required: true, low: "Very poor", high: "Excellent", rules: [{ when: "at_least", value: 4, goTo: "end" }] },
+                  { id: "better", kind: "text", text: "What could we have done better?", required: false, rules: [] },
+                ],
+              },
+              audience: { segmentId: null, rules: { match: "all", rules: [] }, sendTime: [] },
+              delivery: { mode: "close" },
+              reentry: { mode: "every" },
+              quietHours: false,
+              goal: null,
+            },
+          },
+        ];
+        for (const s of surveys) {
+          await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,live_version,created_by,updated_by) VALUES('demo',$1,'survey',$2,'live',$3,1,'owner','owner')", [s.id, s.title, JSON.stringify(s.definition)]);
+          await q.query("INSERT INTO outbound_versions(workspace_id,message_id,version,definition,published_by) VALUES('demo',$1,1,$2,'owner')", [s.id, JSON.stringify(s.definition)]);
+        }
       }
       // O4a: an email campaign draft to pro users, and the demo brand's postal address for its
       // footer. It can go live once the brand's domain is proven (the example email seed does that).
@@ -2359,6 +2436,7 @@ if (
     exampleOutbound: true,
     exampleAbTest: true,
     exampleNews: true,
+    exampleSurveys: true,
     exampleWorkflow: true,
     apiPort: Number(process.env.RELAY_LOCAL_API_PORT ?? 8788),
     hostPort: Number(process.env.RELAY_LOCAL_HOST_PORT ?? 8789),

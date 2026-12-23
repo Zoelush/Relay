@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased: Surveys
+
+- **Ask customers questions in the messenger,** behind `outbound_survey_v1` (off by default): up to
+  ten of a 1 to 5 rating, NPS, multiple choice, a dropdown or free text, one at a time.
+- **Answers choose the next question.** A rule sends an answer to a later question or to the end.
+  "Try it" in the editor goes where a customer would, and keeps nothing.
+- **A small card above the launcher.** It never opens the messenger or takes the focus, and stays from
+  page to page until it's finished or closed. Your site can't read the answers.
+- **Or after a conversation closes,** inside that conversation, for 7 days. The first answer, 1 to 5,
+  becomes the conversation's rating, so the CSAT report now counts what customers say in Relay.
+- **Results on the survey's page:** how many were shown it, started and finished, each question's
+  answers, and the NPS score. Export every response as a CSV; the audit log records each export.
+- **Each answer is kept as it's given,** so unfinished surveys count too. Subscription types, caps
+  and quiet hours apply. Surveys by email come next; they can't be A/B tested yet.
+
 ## Unreleased: News items
 
 - **Post news to the messenger,** behind `outbound_news_v1` (off by default). Everyone in an item's

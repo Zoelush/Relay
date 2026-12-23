@@ -7,7 +7,7 @@ Branch `security/c5a-data-requests`. Plan: `docs/SECURITY_PLAN.md` (scope C1 to 
 **Settings › Security › Data requests** (for who manages security):
 - **Find a person** by email, phone number, external ID or contact ID. The page shows their name, addresses, how many conversations they started, how many others they took part in, and any merged records.
 - **Export their data:** a zip with `person.json` and their files, made in the background.
-  - **`person.json` holds:** their profile and attributes, emails, phones, channel addresses, subscriptions, events, the news items they read and their reactions (phase 13 O6a), every conversation they started with its customer-visible messages, their messages in others' conversations, their tickets, and a list of their files.
+  - **`person.json` holds:** their profile and attributes, emails, phones, channel addresses, subscriptions, events, the news items they read and their reactions (phase 13 O6a), the surveys they answered (O6b), every conversation they started with its customer-visible messages, their messages in others' conversations, their tickets, and a list of their files.
   - **Left out:** internal notes and Zoe's internal records.
   - **Files:** those they sent and those sent to them, up to 50 MB in all. Any beyond are listed by name.
   - **Download:** for seven days, after which the sweep deletes the zip and the request forgets who it was for.
