@@ -332,7 +332,7 @@ function Result({ surveyId, q }: { surveyId: string; q: QuestionResult }) {
               <tr key={c.value}>
                 <th scope="row">{c.label}</th>
                 <td className="pg-survey-bar" aria-hidden="true">
-                  <span style={{ "--share": `${share(c.n, q.answered)}%` } as CSSProperties} />
+                  {c.n > 0 && <span style={{ "--share": `${share(c.n, q.answered)}%` } as CSSProperties} />}
                 </td>
                 <td>
                   {c.n} ({share(c.n, q.answered)}%)

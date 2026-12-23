@@ -72,6 +72,10 @@ test("the card: shown without taking focus, kept from page to page, a branch tak
   await expect(results.getByLabel("NPS score")).toHaveText("0");
   await expect(results.getByRole("row", { name: "Speed 1 (100%)" })).toBeVisible();
   await expect(results.getByRole("row", { name: "Support 0 (0%)" })).toBeVisible();
+  // A bar only where someone answered: her 7, Speed and Price.
+  await expect(results.locator(".pg-survey-bar span")).toHaveCount(3);
+  // The editor scrolls inside the app; the page itself never does.
+  expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
   await expect(results.getByText("=The people")).toBeVisible();
   const download = page.waitForEvent("download");
   await results.getByRole("button", { name: "Export CSV" }).click();
