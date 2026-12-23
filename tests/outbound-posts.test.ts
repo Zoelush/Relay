@@ -176,6 +176,19 @@ test("posts and lists: off by default, a list matched to people, the audience, a
     await sql("a", "UPDATE contacts SET merged_into_contact_id=$1 WHERE id=$2", [sam.contactId, lin.contactId]);
     assert.equal(await size(def), 3, "Ada, Dee and Sam");
     assert.equal((await due(sam.identityId)).length, 1);
+    // O5: an entry in version B of a test is shown B's post, then the message's again. (Versions
+    // are append-only: one with the test is added, not made live, and Sam's entry moved to it.)
+    const samEntry = (await sql<{ id: string; version: number }>("a", "SELECT id,version FROM outbound_entries WHERE message_id=$1 AND contact_id=$2", [ID, sam.contactId]))[0];
+    await sql(
+      "a",
+      "INSERT INTO outbound_versions(workspace_id,message_id,version,definition,published_by) SELECT workspace_id,message_id,version+100,jsonb_set(definition,'{test}',$3::jsonb),'owner' FROM outbound_versions WHERE message_id=$1 AND version=$2",
+      [ID, samEntry.version, JSON.stringify({ content: { ...def.content, title: "Share any report", doc: doc([text("Version B.")]) }, expectedPercent: 10, minPoints: 5 })],
+    );
+    await sql("a", "UPDATE outbound_entries SET version=version+100,variant='b' WHERE id=$1", [samEntry.id]);
+    const [bCard] = await shown(sam.identityId);
+    assert.deepEqual([bCard.title, bCard.text], ["Share any report", "Version B."]);
+    assert.equal((await shown(ada.identityId))[0].title, "Shared reports are here", "Ada's, the message's own");
+    await sql("a", "UPDATE outbound_entries SET version=$2,variant='message' WHERE id=$1", [samEntry.id, samEntry.version]);
 
     // A reply: the conversation starts with the post, from its sender; then the reply, for the team.
     await assert.rejects(reply(grace.identityId, entry.entryId, "Hi"), /isn't yours/);
@@ -220,7 +233,7 @@ test("posts and lists: off by default, a list matched to people, the audience, a
     assert.deepEqual(await shown(vb.identityId, "b"), []);
 
     // The rollback: live posts paused, their waiting entries suppressed; lists stay.
-    await sql("a", "INSERT INTO outbound_entries(workspace_id,id,message_id,version,contact_id,entry_key,variant,status,reason,occurrence) VALUES('a','waiting',$1,2,$2,'c:waiting','message','pending','','')", [ID, grace.contactId]);
+    await sql("a", "INSERT INTO outbound_entries(workspace_id,id,message_id,version,contact_id,entry_key,variant,status,reason,occurrence) VALUES('a','waiting',$1,(SELECT live_version FROM outbound_messages WHERE id=$1),$2,'c:waiting','message','pending','','')", [ID, grace.contactId]);
     const rollback = readFileSync("db/rollback/0132_outbound_posts.sql", "utf8");
     for (const statement of rollback.split(";").map((x) => x.replace(/^\s*--.*$/gm, "").trim()).filter(Boolean)) await sql("a", statement);
     assert.equal((await sql("a", "SELECT state FROM outbound_messages WHERE id=$1", [ID]))[0].state, "paused");

@@ -6,7 +6,7 @@ import { EmptyState, LoadFailed, NoMatches } from "./empty";
 import { ShowMenuButton, SideMenu, useSideMenu } from "./shell";
 import { message } from "./settings-ui";
 import { RulesEditor, type Directory } from "./people";
-import { EMAIL_TEMPLATES, isSent, smsBody, STOP_LINE, variableLabel, type OutboundDefinition, type OutboundType, type SendTimeRule, type TemplateParam } from "../lib/outbound";
+import { EMAIL_TEMPLATES, isSent, MAX_SAMPLE, sampleSize, smsBody, STOP_LINE, variableLabel, type OutboundDefinition, type OutboundType, type SendTimeRule, type TemplateParam } from "../lib/outbound";
 import { MAX_SEGMENTS, segmentsOf } from "../lib/sms";
 import { EMAIL_VARIABLES, normalizeDoc } from "../lib/rich-doc";
 import { csvCell } from "../lib/csv";
@@ -36,7 +36,12 @@ type Stats = {
   bounced?: number;
   unsubscribed?: number;
   goal: null | { event: string; days: number; sent: { n: number; converted: number }; control: { n: number; converted: number }; verdict: string };
+  /** O5: the latest A/B test, read out. */
+  test?: AbStats | null;
 };
+/** O5: one version's numbers: everyone in it, then the first `sampleSize` whose goal window has closed. */
+type AbGroup = { n: number; converted: number; measured: number; measuredConverted: number; versusControl: string | null };
+type AbStats = { running: boolean; sampleSize: number; goalDays: number | null; ready: boolean; winner: "a" | "b" | null; verdict: string; a: AbGroup; b: AbGroup };
 type Row = { id: string; title: string; type: OutboundType; state: string; liveVersion: number | null; updatedAt: string; stats: Stats };
 type Choices = {
   teammates: { id: string; name: string }[];
@@ -53,6 +58,8 @@ type Choices = {
   email?: boolean;
   /** O4b: whether posts can be made. */
   posts?: boolean;
+  /** O5: whether A/B tests can be added. */
+  abTests?: boolean;
   /** O4c: whether texts and WhatsApp broadcasts can be made, their subscription types, the brands that can text, the approved templates. */
   broadcasts?: {
     sms: boolean;
@@ -285,6 +292,8 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
   const [notice, setNotice] = useState("");
   const [size, setSize] = useState<string>("");
   const [at, setAt] = useState("");
+  // O5: the version whose content is being edited (B only while there's a test).
+  const [editing, setEditing] = useState<"a" | "b">("a");
   const load = useCallback(
     () =>
       api<Detail>(`outbound-message?id=${encodeURIComponent(id)}`)
@@ -339,6 +348,15 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
   };
   if (!d || !def) return error ? <p className="pg-attr-error">{error}</p> : null;
   const set = (x: Partial<OutboundDefinition>) => setDef({ ...def, ...x });
+  // O5: the content editors see the version being edited; B's content is kept in the test.
+  const version: "a" | "b" = editing === "b" && def.test ? "b" : "a";
+  const shown: OutboundDefinition = version === "b" ? { ...def, content: def.test!.content } : def;
+  const setShown = (x: Partial<OutboundDefinition>) => {
+    if (version === "a" || !x.content) return set(x);
+    const { content, ...rest } = x;
+    setDef({ ...def, ...rest, test: { ...def.test!, content } });
+  };
+  const running = !!d.stats.test?.running;
   const dir: Directory = {
     segments: [],
     attributes: choices.attributes,
@@ -380,8 +398,8 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                 setError("");
                 setNotice("");
                 try {
-                  const r = await api<{ sentTo: string }>("outbound-message", { id, action: "test", definition: def });
-                  setNotice(`Test sent to ${r.sentTo}.`);
+                  const r = await api<{ sentTo: string }>("outbound-message", { id, action: "test", definition: { ...shown, test: null } });
+                  setNotice(def.test ? `Test of version ${version.toUpperCase()} sent to ${r.sentTo}.` : `Test sent to ${r.sentTo}.`);
                 } catch (e) {
                   setError(message(e, "The test couldn't be sent."));
                 }
@@ -437,65 +455,24 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
         <div className="pg-outbound-columns">
           <div className="pg-settings-stack">
             <Section title="Content">
-              {def.type === "email" || def.type === "post" || def.type === "sms" ? (
-                <EmailContent kind={def.type === "sms" ? "text" : def.type} def={def} choices={choices} set={set} messageId={m.id} />
-              ) : def.type === "whatsapp" ? (
-                <WhatsAppContent def={def} choices={choices} set={set} />
-              ) : def.type === "chat" ? (
-                <>
-                  <label className="pg-settings-field">
-                    <span className="pg-settings-label">From</span>
-                    <select value={def.content.senderId ?? ""} onChange={(e) => set({ content: { ...def.content, senderId: e.target.value } })}>
-                      {choices.teammates.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="pg-settings-field">
-                    <span className="pg-settings-label">Message</span>
-                    <textarea rows={4} maxLength={5000} value={def.content.text} onChange={(e) => set({ content: { ...def.content, text: e.target.value } })} />
-                  </label>
-                </>
-              ) : (
-                <>
-                  <label className="pg-settings-field">
-                    <span className="pg-settings-label">Banner text</span>
-                    <textarea rows={2} maxLength={300} value={def.content.text} onChange={(e) => set({ content: { ...def.content, text: e.target.value } })} />
-                  </label>
-                  <div className="pg-settings-row">
-                    <label className="pg-settings-field">
-                      <span className="pg-settings-label">Position</span>
-                      <select value={def.content.position ?? "top"} onChange={(e) => set({ content: { ...def.content, position: e.target.value as "top" | "bottom" } })}>
-                        <option value="top">Top of the page</option>
-                        <option value="bottom">Bottom of the page</option>
-                      </select>
-                    </label>
-                    <label className="pg-settings-toggle">
-                      <input type="checkbox" checked={def.content.dismissible !== false} onChange={(e) => set({ content: { ...def.content, dismissible: e.target.checked } })} /> People can close it
-                    </label>
-                  </div>
-                  <div className="pg-settings-row">
-                    <label className="pg-settings-field">
-                      <span className="pg-settings-label">Button label (optional)</span>
-                      <input
-                        maxLength={40}
-                        value={def.content.action?.label ?? ""}
-                        onChange={(e) => set({ content: { ...def.content, action: e.target.value || def.content.action?.url ? { label: e.target.value, url: def.content.action?.url ?? "" } : null } })}
-                      />
-                    </label>
-                    <label className="pg-settings-field">
-                      <span className="pg-settings-label">Button link (https)</span>
-                      <input
-                        value={def.content.action?.url ?? ""}
-                        onChange={(e) => set({ content: { ...def.content, action: e.target.value || def.content.action?.label ? { label: def.content.action?.label ?? "", url: e.target.value } : null } })}
-                      />
-                    </label>
-                  </div>
-                </>
+              {def.test && (
+                <div className="pg-hc-choice pg-outbound-versions" role="radiogroup" aria-label="Version">
+                  {(["a", "b"] as const).map((v) => (
+                    <button key={v} type="button" role="radio" aria-checked={version === v} onClick={() => setEditing(v)}>
+                      Version {v.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
               )}
+              <fieldset className="pg-outbound-fieldset" disabled={running} aria-label={def.test ? `Version ${version.toUpperCase()}` : "Content"}>
+                <ContentEditor key={version} def={shown} choices={choices} set={setShown} messageId={m.id} />
+              </fieldset>
             </Section>
+            {(choices.abTests || def.test) && (
+              <Section title="A/B test" description="Two versions of the content, each to half of the people outside the control group. The goal decides.">
+                <AbTestFields def={def} running={running} set={set} onRemove={() => setEditing("a")} />
+              </Section>
+            )}
             <Section title="Audience" description={size}>
               <label className="pg-settings-field">
                 <span className="pg-settings-label">Segment</span>
@@ -571,7 +548,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
           </div>
           <div className="pg-settings-stack">
             <Section title="Numbers">
-              <StatsView type={def.type} stats={d.stats} />
+              <StatsView type={def.type} stats={d.stats} onChoose={(v) => act({ action: "choose", variant: v }, `Only version ${v.toUpperCase()} is sent from now. People already in keep theirs.`)} />
             </Section>
             <Section title="Publish" description="A new version takes over now, or at a time you choose. People already in it keep theirs.">
               <label className="pg-settings-field">
@@ -611,7 +588,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
               {d.entries.map((e) => (
                 <tr key={e.id}>
                   <th scope="row">{e.name || e.email || "Unnamed"}</th>
-                  <td>{e.variant === "control" ? "Control" : `Version ${e.version}`}</td>
+                  <td>{e.variant === "control" ? "Control" : e.variant === "a" || e.variant === "b" ? `Version ${e.version} · ${e.variant.toUpperCase()}` : `Version ${e.version}`}</td>
                   <td>
                     {e.status}
                     {e.reason ? ` · ${e.reason}` : ""}
@@ -829,7 +806,7 @@ function Delivery({ def, events, set }: { def: OutboundDefinition; events: strin
   );
 }
 
-function StatsView({ type, stats }: { type: OutboundType; stats: Stats }) {
+function StatsView({ type, stats, onChoose }: { type: OutboundType; stats: Stats; onChoose: (v: "a" | "b") => void }) {
   const of = (n: number | undefined) => `${n ?? 0} (${pct(n ?? 0, stats.sent)})`;
   const rows: [string, number | string][] = type === "email" ? [
     ["Sent", stats.sent],
@@ -888,6 +865,181 @@ function StatsView({ type, stats }: { type: OutboundType; stats: Stats }) {
           Goal “{stats.goal.event}” within {stats.goal.days} days: {pct(stats.goal.sent.converted, stats.goal.sent.n)} of those sent it, {pct(stats.goal.control.converted, stats.goal.control.n)} of the control group.{" "}
           {stats.goal.verdict}
         </p>
+      )}
+      {stats.test && <AbReadout test={stats.test} onChoose={onChoose} />}
+    </>
+  );
+}
+
+/**
+ * O5: the A/B test's readout: each version's people, the ones measured (the first of each whose
+ * goal window has closed, up to the size fixed as it went live), their goal rate, each against the
+ * control group, and the verdict, which says nothing until both reach the size. While it runs, a
+ * manager can send only one version from now on.
+ */
+function AbReadout({ test, onChoose }: { test: AbStats; onChoose: (v: "a" | "b") => void }) {
+  return (
+    <div className="pg-outbound-ab">
+      <h4>{test.running ? "A/B test (running)" : "A/B test (ended)"}</h4>
+      <table className="pg-email-records" aria-label="A/B test numbers">
+        <thead>
+          <tr>
+            <th scope="col">Version</th>
+            <th scope="col">People</th>
+            <th scope="col">Measured</th>
+            <th scope="col">Reached the goal</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(["a", "b"] as const).map((v) => (
+            <tr key={v}>
+              <th scope="row">{v.toUpperCase()}</th>
+              <td>{test[v].n}</td>
+              <td>
+                {test[v].measured} of {test.sampleSize}
+              </td>
+              <td>{test.ready ? `${test[v].measuredConverted} (${pct(test[v].measuredConverted, test[v].measured)})` : "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="pg-muted" aria-label="A/B verdict">
+        {test.verdict}
+      </p>
+      {(test.a.versusControl || test.b.versusControl) && (
+        <ul className="pg-muted pg-outbound-versus" aria-label="Against the control group">
+          {test.a.versusControl && <li>A against the control group: {test.a.versusControl}</li>}
+          {test.b.versusControl && <li>B against the control group: {test.b.versusControl}</li>}
+        </ul>
+      )}
+      {test.running && (
+        <div className="pg-settings-row">
+          {(["a", "b"] as const).map((v) => (
+            <button key={v} type="button" className={test.winner === v ? "pg-primary" : "pg-zoe-secondary"} onClick={() => onChoose(v)}>
+              Send only {v.toUpperCase()}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * O5: adding an A/B test (B starts as a copy of A), the rate the goal is expected at and the
+ * difference worth finding, with the size each version needs; locked while the test runs.
+ */
+function AbTestFields({ def, running, set, onRemove }: { def: OutboundDefinition; running: boolean; set: (x: Partial<OutboundDefinition>) => void; onRemove: () => void }) {
+  const t = def.test;
+  if (!t)
+    return (
+      <>
+        <button type="button" className="pg-zoe-secondary" onClick={() => set({ test: { content: structuredClone(def.content), expectedPercent: 10, minPoints: 5 } })}>
+          <Plus size={14} aria-hidden="true" /> Add an A/B test
+        </button>
+        {!def.goal && <p className="pg-muted">It needs a goal to decide it: choose one under Subscription, goal and control group.</p>}
+      </>
+    );
+  const valid = t.expectedPercent >= 0.1 && t.expectedPercent <= 95 && t.minPoints >= 0.1 && t.minPoints <= 50 && t.expectedPercent + t.minPoints < 99;
+  const n = valid ? sampleSize(t.expectedPercent, t.minPoints) : null;
+  return (
+    <fieldset className="pg-outbound-fieldset" disabled={running}>
+      <div className="pg-settings-row">
+        <label className="pg-settings-field">
+          <span className="pg-settings-label">Expected goal rate (%)</span>
+          <input type="number" min={0.1} max={95} step={0.1} value={t.expectedPercent} onChange={(e) => set({ test: { ...t, expectedPercent: Number(e.target.value) } })} />
+        </label>
+        <label className="pg-settings-field">
+          <span className="pg-settings-label">Smallest difference to find (points)</span>
+          <input type="number" min={0.1} max={50} step={0.1} value={t.minPoints} onChange={(e) => set({ test: { ...t, minPoints: Number(e.target.value) } })} />
+        </label>
+      </div>
+      <p className="pg-muted" aria-label="Sample size">
+        {running
+          ? `Running: its versions and goal stay as they are until you send only A or only B. Each version needs ${(t.sampleSize ?? n ?? 0).toLocaleString("en")} people whose goal window has closed.`
+          : n === null
+            ? "Expect a rate of 0.1% to 95%, and look for a difference of 0.1 to 50 points."
+            : n > MAX_SAMPLE
+              ? `That needs ${n.toLocaleString("en")} people in each version: look for a larger difference.`
+              : `Each version needs ${n.toLocaleString("en")} people whose goal window has closed (fixed when it goes live). Until then the readout says nothing.`}
+      </p>
+      {!running && (
+        <button
+          type="button"
+          className="pg-wf-link"
+          onClick={() => {
+            set({ test: null });
+            onRemove();
+          }}
+        >
+          Remove the test
+        </button>
+      )}
+    </fieldset>
+  );
+}
+
+/** The content editors for a message's type (O5: for version A, or for B with B's content). */
+function ContentEditor({ def, choices, set, messageId }: { def: OutboundDefinition; choices: Choices; set: (x: Partial<OutboundDefinition>) => void; messageId: string }) {
+  return (
+    <>
+      {def.type === "email" || def.type === "post" || def.type === "sms" ? (
+        <EmailContent kind={def.type === "sms" ? "text" : def.type} def={def} choices={choices} set={set} messageId={messageId} />
+      ) : def.type === "whatsapp" ? (
+        <WhatsAppContent def={def} choices={choices} set={set} />
+      ) : def.type === "chat" ? (
+        <>
+          <label className="pg-settings-field">
+            <span className="pg-settings-label">From</span>
+            <select value={def.content.senderId ?? ""} onChange={(e) => set({ content: { ...def.content, senderId: e.target.value } })}>
+              {choices.teammates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="pg-settings-field">
+            <span className="pg-settings-label">Message</span>
+            <textarea rows={4} maxLength={5000} value={def.content.text} onChange={(e) => set({ content: { ...def.content, text: e.target.value } })} />
+          </label>
+        </>
+      ) : (
+        <>
+          <label className="pg-settings-field">
+            <span className="pg-settings-label">Banner text</span>
+            <textarea rows={2} maxLength={300} value={def.content.text} onChange={(e) => set({ content: { ...def.content, text: e.target.value } })} />
+          </label>
+          <div className="pg-settings-row">
+            <label className="pg-settings-field">
+              <span className="pg-settings-label">Position</span>
+              <select value={def.content.position ?? "top"} onChange={(e) => set({ content: { ...def.content, position: e.target.value as "top" | "bottom" } })}>
+                <option value="top">Top of the page</option>
+                <option value="bottom">Bottom of the page</option>
+              </select>
+            </label>
+            <label className="pg-settings-toggle">
+              <input type="checkbox" checked={def.content.dismissible !== false} onChange={(e) => set({ content: { ...def.content, dismissible: e.target.checked } })} /> People can close it
+            </label>
+          </div>
+          <div className="pg-settings-row">
+            <label className="pg-settings-field">
+              <span className="pg-settings-label">Button label (optional)</span>
+              <input
+                maxLength={40}
+                value={def.content.action?.label ?? ""}
+                onChange={(e) => set({ content: { ...def.content, action: e.target.value || def.content.action?.url ? { label: e.target.value, url: def.content.action?.url ?? "" } : null } })}
+              />
+            </label>
+            <label className="pg-settings-field">
+              <span className="pg-settings-label">Button link (https)</span>
+              <input
+                value={def.content.action?.url ?? ""}
+                onChange={(e) => set({ content: { ...def.content, action: e.target.value || def.content.action?.label ? { label: def.content.action?.label ?? "", url: e.target.value } : null } })}
+              />
+            </label>
+          </div>
+        </>
       )}
     </>
   );

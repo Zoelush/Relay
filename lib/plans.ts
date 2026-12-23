@@ -41,6 +41,7 @@ export const FLAG_FEATURE: Record<string, Feature> = {
   outbound_email_v1: "outbound",
   outbound_post_v1: "outbound",
   outbound_broadcast_v1: "outbound",
+  outbound_ab_v1: "outbound",
   segments_v1: "outbound",
   ai_actions_v1: "data_connectors",
   channel_whatsapp_v1: "channels",

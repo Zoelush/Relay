@@ -578,8 +578,10 @@ async function setStatus(db: Sql, w: string, id: string, status: DeliveryStatus,
 async function campaignSubject(db: Sql, w: string, d: { outbound_entry_id: string | null; outbound_test_id: string | null }) {
   const def = d.outbound_entry_id
     ? (
-        await db.query<{ definition: { type?: string; content?: { subject?: string } } }>(
-          "SELECT v.definition FROM outbound_entries e JOIN outbound_versions v ON v.workspace_id=e.workspace_id AND v.message_id=e.message_id AND v.version=e.version WHERE e.workspace_id=$1 AND e.id=$2",
+        await db.query<{ definition: { type?: string; content?: { subject?: string }; test?: { content?: { subject?: string } } | null } }>(
+          // O5: version B's subject for an entry in B.
+          `SELECT CASE WHEN e.variant='b' AND v.definition->'test'->'content' IS NOT NULL THEN jsonb_set(v.definition,'{content}',v.definition->'test'->'content') ELSE v.definition END AS definition
+           FROM outbound_entries e JOIN outbound_versions v ON v.workspace_id=e.workspace_id AND v.message_id=e.message_id AND v.version=e.version WHERE e.workspace_id=$1 AND e.id=$2`,
           [w, d.outbound_entry_id],
         )
       ).rows[0]?.definition

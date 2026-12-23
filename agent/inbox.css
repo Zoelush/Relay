@@ -1875,6 +1875,13 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-outbound-columns { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:14px; align-items:start; }
 .pg-outbound-problems { margin:0; padding:10px 14px 10px 30px; border:1px solid var(--pg-border); border-radius:10px; background:var(--pg-sunken); font-size:13px; }
 @media (max-width: 1000px) { .pg-outbound-columns { grid-template-columns:1fr; } }
+/* Outbound A/B tests (phase 13 O5): the version switch, the locked fieldsets, the readout. */
+.pg-outbound-versions { align-self:flex-start; }
+.pg-outbound-fieldset { margin:0; padding:0; border:0; min-width:0; display:flex; flex-direction:column; gap:12px; }
+.pg-outbound-fieldset:disabled { opacity:.75; }
+.pg-outbound-ab { margin-top:14px; display:flex; flex-direction:column; gap:8px; }
+.pg-outbound-ab h4 { margin:0; font-size:13px; }
+.pg-outbound-versus { margin:0; padding-left:18px; font-size:13px; }
 
 /* Settings › Reporting data (phase 14 R1): the metric dictionary. */
 .pg-metrics { margin:0; display:flex; flex-direction:column; gap:4px; }
