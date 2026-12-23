@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Frame } from "@playwright/test";
+import { test, expect, type Page, type Frame } from "./test";
 import { startLocalRelay } from "../../scripts/local-relay";
 
 let relay: Awaited<ReturnType<typeof startLocalRelay>>;

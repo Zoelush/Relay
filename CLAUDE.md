@@ -622,7 +622,8 @@ Knowledge's pages drawn as the panel's drawer).
   (`scripts/local-storage.ts`); its scanner flags the EICAR test file.
 - Frontend is React 19 + TypeScript on Vinext/Vite. Tests:
   `npm test` (Node), `npm run test:e2e` (Playwright; builds the messenger, agent
-  and portal bundles first, so do not call `npx playwright test` directly),
+  and portal bundles first, so do not call `npx playwright test` directly; a spec imports `test`
+  from `./test`, which closes the windows its tests open),
   `npm run typecheck`, and `npm run test:postgres` (assignment under real
   concurrency, outbound's burst, phase 01's 50,000-contact acceptance run and O3's small restore rehearsal on a throwaway
   PostgreSQL 17; about a minute, its files side by side, so not part of `npm test`). A change to how segments compile

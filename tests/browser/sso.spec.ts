@@ -1,4 +1,4 @@
-import { test, expect, type Browser } from "@playwright/test";
+import { test, expect, type Browser } from "./test";
 import { startLocalRelay } from "../../scripts/local-relay";
 import { LOCAL_IDP_CLIENT } from "../../scripts/local-idp";
 

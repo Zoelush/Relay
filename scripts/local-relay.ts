@@ -1625,10 +1625,11 @@ export async function startLocalRelay(
   const lastSyncCheck = new Map<string, number>();
   const lastPurge = new Map<string, number>();
   let maintenance: Promise<void> | undefined,
-    stopped = false;
+    stopped = false,
+    held = false;
   let lastPrune = 0;
   const maintain = () => {
-    if (maintenance || stopped) return;
+    if (maintenance || stopped || held) return;
     maintenance = (async () => {
       // Phase 17 S2: waiting jobs lane by lane (interactive, background, bulk), workspaces in turn
       // within each; a bulk job gives way in `runJob` while interactive work waits in its workspace.
@@ -1768,6 +1769,18 @@ export async function startLocalRelay(
   };
   const maintenanceTimer = setInterval(maintain, 1000);
   maintenanceTimer.unref();
+  /**
+   * Holds the upkeep above until the returned function is called, for a test that times page loads:
+   * each pass blocks this process for about 0.2 s (the database runs inside it), and so whatever
+   * page is loading. Hosted Relay has no such pause.
+   */
+  const holdUpkeep = async () => {
+    held = true;
+    await maintenance;
+    return () => {
+      held = false;
+    };
+  };
   env.dispatchJobs = async () => {
     maintain();
   };
@@ -2260,6 +2273,7 @@ export async function startLocalRelay(
   }
   idp = options.idpPort ? await startLocalIdp({ port: options.idpPort }) : null;
   return {
+    holdUpkeep,
     /** Phase 16 C4a: the stand-in identity provider, when started. */
     idp,
     db,

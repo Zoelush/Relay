@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./test";
 import { startLocalRelay } from "../../scripts/local-relay";
 import { settingsMenu } from "./settings-menu";
 

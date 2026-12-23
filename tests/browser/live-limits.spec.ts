@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./test";
 import { startLocalRelay } from "../../scripts/local-relay";
 import { tenant } from "../../server/db";
 
@@ -11,10 +11,14 @@ import { tenant } from "../../server/db";
  * straight away (not after S1's ten seconds), shows no error, and the teammate's reply still arrives.
  */
 let relay: Awaited<ReturnType<typeof startLocalRelay>>;
-test.beforeAll(async () => {
+// The first customer's window, opened here so it outlives the first test (./test closes a test's own).
+let first: Page;
+test.beforeAll(async ({ browser }) => {
   relay = await startLocalRelay({ apiPort: 9256, hostPort: 9257, liveCustomerCap: "1" });
+  first = await (await browser.newContext()).newPage();
 });
 test.afterAll(async () => {
+  await first?.context().close();
   await relay?.close();
 });
 const sql = async <T = any>(text: string, values: unknown[] = []) => (await tenant(relay.db.connect, "demo", (db) => db.query<T>(text, values))).rows;
@@ -41,9 +45,8 @@ const paused = "Live updates paused, refreshing every few seconds";
 test.describe.configure({ mode: "serial" });
 let one: { frame: Awaited<ReturnType<typeof messengerFrame>>; id: string };
 
-test("under the cap: a customer's messenger is live, and nothing says it's paused", async ({ browser }) => {
+test("under the cap: a customer's messenger is live, and nothing says it's paused", async () => {
   test.setTimeout(60_000);
-  const first = await (await browser.newContext()).newPage();
   one = await writeIn(first, "First customer, live");
   await reply(one.id, "Live reply to the first");
   // Polling would take up to five seconds; live is at once.

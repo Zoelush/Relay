@@ -93,6 +93,10 @@ O6 was split in two (decided): **O6a, news** (this step) and **O6b, surveys**, p
 
 **And the workload count.** `tests/browser/workload.spec.ts` found the count a conversation behind. Each change in the workspace asked for it again and dropped the answer still on its way, so on a busy workspace with slow answers it could stay out of date. Any answer newer than the one shown is now used (`agent/workload.tsx`).
 
+**Why long browser runs failed at random.** Each full run failed on a different test that passed alone. 79 specs open extra windows and most never closed them, and all specs share one browser. The pages left open kept retrying servers that had shut down: when one test timed out, the browser held pages from 50 servers and had sent 73,456 requests, 69,743 of them refused. Specs now import `test` from `tests/browser/test.ts`, which closes what each test opened; `tests/browser-setup.test.ts` checks that every spec does. A window that several tests share is opened in `beforeAll`, as in `live-limits.spec.ts`.
+
+The page-load test had its own noise. The local relay's upkeep runs every second and blocks its process for about 0.2 s, because the database runs inside it, so a page loading at that moment looked slow with or without the messenger. The test now holds the upkeep while it measures (`holdUpkeep` in `scripts/local-relay.ts`); its 50 ms limit is unchanged.
+
 ## Trying it locally
 
 Run `npm run dev:relay`, then:

@@ -1,4 +1,4 @@
-import { test, expect as baseExpect, type Browser, type Page, type Route } from "@playwright/test";
+import { test, expect as baseExpect, type Browser, type Page, type Route } from "./test";
 import { startLocalRelay } from "../../scripts/local-relay";
 import { tenant } from "../../server/db";
 import { section as messengerSection } from "./messenger-sections";

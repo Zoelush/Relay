@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./test";
 import { createServer, type Server } from "node:http";
 import { startLocalRelay } from "../../scripts/local-relay";
 import { verifyWebhook } from "../../sdk/javascript/relay.mjs";

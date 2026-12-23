@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./test";
 import { startLocalRelay, LOCAL_EMAIL_DOMAIN, LOCAL_SES_REGION } from "../../scripts/local-relay";
 import { sesEvent } from "../../scripts/local-email";
 import { tenant } from "../../server/db";
