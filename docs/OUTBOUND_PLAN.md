@@ -318,4 +318,55 @@ rollback), an end-to-end happy path (a test set live, both variants delivered, t
 chosen) and failure path (no goal, a locked edit, too small a difference, each refused in words), a
 CHANGELOG entry and `docs/OUTBOUND_STEP7.md`.
 
-Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5).
+## O6a: news items in the messenger (done locally, 23 December 2026: `docs/OUTBOUND_STEP8.md`)
+
+Decided on 23 December 2026: O6 is split in two, **O6a news** then **O6b surveys** (planned when O6a
+is merged), one PR each. News lives in **its own News space**; a pushed item shows as an **unread
+badge and a card at the top of Home**, and the messenger doesn't open by itself; an item is **text
+and links, with emoji reactions** (no images).
+
+1. **A seventh type, `news`** (flag `outbound_news_v1`, off by default): a title (120 characters), a
+   sender (a teammate) and a body in the posts' document (formatting, links, placeholders with
+   fallbacks; no images), and `push` (whether to notify the audience).
+2. **Browsing:** while it's live, an item is in the News space of everyone its audience matches (the
+   segment AND the rules AND a list), newest first, each opening as the full item, personalised. It
+   stays there until it's paused, archived or past its stop time. Reading an item is what the
+   person asks for, not a message sent, so it needs no subscription and counts against no cap; it's
+   recorded once per person (read). Editing a live item makes a new version, and the News space
+   always shows the live one.
+3. **Pushing** (`push`): for people its audience matches, the item goes through `admit` when the
+   messenger asks what's due (subscription type, caps, quiet hours and re-entry once, as posts).
+   Admitted, it's unread: the News tab shows how many unread items they have, and those items sit
+   at the top of Home until opened. Opening one marks the entry seen. Without `push`, Home shows the
+   newest item as a card.
+4. **Reactions:** one of five emoji (👍 ❤️ 🎉 😄 😮) per person per item, changed or taken back at
+   any time. The item shows each emoji's count; the editor shows them too.
+5. **What doesn't apply to news:** delivery modes (an item is shown while it's live), page rules,
+   A/B tests and a control group (both need people kept from the item, and browsing can't). Each is
+   refused in words. A goal is allowed and is measured on the people it was pushed to.
+6. **The News space** is a tab after Home, shown while `outbound_news_v1` is on and the person has
+   at least one item to read (an empty News tab helps nobody). Settings › Messenger doesn't list it
+   in this step: placing or hiding it per audience waits until someone asks.
+7. **Numbers:** read, reactions by emoji, pushed (sent, seen, not subscribed, capped) and the goal,
+   with the audience's live size in the editor as for every type.
+
+**How:** `news` is an in-app kind beside chats, banners and posts. `dueNews` pushes through `admit`;
+`newsFor` lists the live items a person's audience matches (`inAudience`, the one rule); reads and
+reactions are one row per person and item in `outbound_news_views`, which is in `server/test-copy.ts`
+and `server/erasure.ts`. The messenger's routes (`/v1/messenger/news`, an item, read, react) only
+reach the session's own person and workspace.
+
+**Not in O6a:** images and video, news labels and several newsfeeds, comments, pushing by email,
+surveys (O6b).
+
+**Ships with:** migration 0135 (the type check allows `news`, `outbound_news_views`, the flag off)
+and its rollback (live news paused and their pending entries suppressed, views kept), seed (a
+live news item for signed-in users, pushed, and a draft), unit tests (the checks and refusals,
+browsing by audience, push through `admit` with the subscription, read and unread, reactions,
+cross-workspace, erasure, the rollback), an end-to-end happy path (an item set live and pushed:
+the badge, the Home card, reading it, reacting, the editor's numbers) and failure path (someone
+outside the audience has no News tab; an opted-out person can read it but gets no badge; an item
+without a title can't go live, and the editor offers no control group or A/B test, which the API
+refuses in words), a CHANGELOG entry and `docs/OUTBOUND_STEP8.md`.
+
+Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a).

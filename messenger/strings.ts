@@ -124,6 +124,14 @@ const en = {
   postDismiss: "Dismiss",
   posts: "News",
   postFrom: "From {name}",
+  // Phase 13 O6a: the News space.
+  news: "News",
+  newsUnread: "{n} unread",
+  newsSeeAll: "See all news",
+  newsReact: "React with {emoji}",
+  newsReactions: "Reactions",
+  newsNew: "New",
+  failedNews: "Couldn't load this news item",
 };
 export type Dictionary = typeof en;
 const ar: typeof en = {
@@ -245,6 +253,14 @@ const ar: typeof en = {
   postDismiss: "تجاهل",
   posts: "الأخبار",
   postFrom: "من {name}",
+  // Phase 13 O6a: the News space.
+  news: "الأخبار",
+  newsUnread: "{n} غير مقروءة",
+  newsSeeAll: "عرض كل الأخبار",
+  newsReact: "تفاعل بـ {emoji}",
+  newsReactions: "التفاعلات",
+  newsNew: "جديد",
+  failedNews: "تعذّر تحميل هذا الخبر",
 };
 export function language(locale: string, brandLocale = "en") {
   const dictionaries: Record<string, typeof en> = { en, ar, ...more };

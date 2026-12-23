@@ -308,6 +308,10 @@ export async function startLocalRelay(
     outboundAbFlag?: boolean;
     /** Phase 13 O5: seed a banner draft with an A/B test (the dev server, and the O5 spec). */
     exampleAbTest?: boolean;
+    /** Phase 13 O6a: news items (on unless false). */
+    outboundNewsFlag?: boolean;
+    /** Phase 13 O6a: seed a live news item pushed to signed-in users, and a draft (the dev server, and the O6a spec). */
+    exampleNews?: boolean;
     /** Reporting (phase 14 R1), on unless turned off. */
     reportsFlag?: boolean;
     developerFlag?: boolean;
@@ -948,6 +952,11 @@ export async function startLocalRelay(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_ab_v1'",
         [w, options.outboundAbFlag !== false],
       );
+      // News items (phase 13, O6a).
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_news_v1'",
+        [w, options.outboundNewsFlag !== false],
+      );
       // Events, subscriptions and segments (phase 13, O1).
       await sql.query(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='segments_v1'",
@@ -1442,6 +1451,30 @@ export async function startLocalRelay(
           "INSERT INTO outbound_list_members(workspace_id,list_id,contact_id) SELECT DISTINCT 'demo',$1,contact_id FROM contact_emails WHERE workspace_id='demo' AND lower(email) IN ('ada@example.com','grace@example.com') ON CONFLICT DO NOTHING",
           [listId],
         );
+      }
+      // O6a: a live news item for signed-in users, pushed to them (unread until read), and a draft.
+      if (options.exampleNews && options.outboundNewsFlag !== false) {
+        const item = (title: string, ...content: unknown[]) => ({
+          ...def,
+          type: "news",
+          content: { text: "", senderId: "owner", title, doc: { type: "doc", content }, push: false },
+          audience: { segmentId: "all-users", rules: { match: "all", rules: [] }, sendTime: [] },
+          delivery: { mode: "ongoing" },
+          goal: null,
+        });
+        const live = {
+          ...item(
+            "Shared reports are here",
+            paragraph({ type: "text", text: "Hi " }, { type: "variable", attrs: { name: "contact.first_name", fallback: "there" } }, { type: "text", text: ", reports can now be shared with anyone on your team." }),
+            paragraph({ type: "text", text: "See how it works", marks: [{ type: "link", attrs: { href: "https://acme.example/shared-reports" } }] }),
+          ),
+          goal: { event: "exported report", days: 14 },
+        };
+        live.content.push = true;
+        await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,live_version,created_by,updated_by) VALUES('demo','news-shared-reports','news','News: shared reports','live',$1,1,'owner','owner')", [JSON.stringify(live)]);
+        await q.query("INSERT INTO outbound_versions(workspace_id,message_id,version,definition,published_by) VALUES('demo','news-shared-reports',1,$1,'owner')", [JSON.stringify(live)]);
+        const draft = item("A faster inbox", paragraph({ type: "text", text: "The inbox now loads twice as fast, even with thousands of conversations." }));
+        await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','news-faster-inbox','news','News: a faster inbox','draft',$1,'owner','owner')", [JSON.stringify(draft)]);
       }
       // O4a: an email campaign draft to pro users, and the demo brand's postal address for its
       // footer. It can go live once the brand's domain is proven (the example email seed does that).
@@ -2311,6 +2344,7 @@ if (
     examplePeople: true,
     exampleOutbound: true,
     exampleAbTest: true,
+    exampleNews: true,
     exampleWorkflow: true,
     apiPort: Number(process.env.RELAY_LOCAL_API_PORT ?? 8788),
     hostPort: Number(process.env.RELAY_LOCAL_HOST_PORT ?? 8789),

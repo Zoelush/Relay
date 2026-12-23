@@ -13,11 +13,17 @@
     sound = false,
     notifications = false,
     openRequested,
-    lastUnread;
+    lastUnread,
+    // Phase 13 O6a: unread conversations and unread news items share the launcher's badge.
+    conversationsUnread = 0,
+    newsUnread = 0,
+    // Counts the messenger's own reports, so an older answer from `due` can't undo one.
+    newsReports = 0;
   const messages = {
     en: {
       open: "Open support",
       unread: "unread conversations",
+      news: "unread news",
       title: "Support messenger",
       alerts: "Browser reply alerts",
       prompt: "Allow this website to show alerts for support replies?",
@@ -28,6 +34,7 @@
     ar: {
       open: "فتح الدعم",
       unread: "محادثات غير مقروءة",
+      news: "أخبار غير مقروءة",
       title: "مراسلة الدعم",
       alerts: "تنبيهات المتصفح للردود",
       prompt: "هل تسمح لهذا الموقع بإظهار تنبيهات ردود الدعم؟",
@@ -108,11 +115,8 @@
       if (data.type === "reauthenticate") ws.close();
       if (data.type === "unread") {
         const n = data.unread_count;
-        badge.textContent = n ? String(n) : "";
-        button.setAttribute(
-          "aria-label",
-          text("open") + (n ? ", " + n + " " + text("unread") : ""),
-        );
+        conversationsUnread = n;
+        paintBadge();
         if (
           lastUnread !== undefined &&
           n > lastUnread &&
@@ -161,6 +165,9 @@
     root = undefined;
     opened = false;
     lastUnread = undefined;
+    // The counts were the last person's.
+    conversationsUnread = 0;
+    newsUnread = 0;
     if (document.readyState !== "complete")
       await new Promise((resolve) =>
         addEventListener("load", resolve, { once: true }),
@@ -263,13 +270,31 @@
       open(requested);
     } else due(epoch);
   }
+  /** The launcher's badge: unread conversations, plus unread news items (O6a). */
+  function paintBadge() {
+    if (!badge) return;
+    const total = conversationsUnread + newsUnread;
+    badge.textContent = total ? String(total) : "";
+    button.setAttribute(
+      "aria-label",
+      text("open") +
+        (conversationsUnread ? ", " + conversationsUnread + " " + text("unread") : "") +
+        (newsUnread ? ", " + newsUnread + " " + text("news") : ""),
+    );
+  }
   // Phase 13 O2: what outbound has for this person on this page. A chat opens the messenger on it.
   function due(epoch) {
     if (!boot) return;
+    const reports = newsReports;
     api("due", { pageUrl: location.href }, boot.token)
       .then((r) => {
         if (epoch !== generation) return;
         showBanner(r && r.banners && r.banners[0]);
+        // O6a: news items pushed to them and not read yet.
+        if (reports === newsReports) newsUnread = Number((r && r.news && r.news.unread) || 0);
+        paintBadge();
+        // Open already: it shows the new ones (and reports the count).
+        if (opened && r && r.news && r.news.pushed) post("news");
         const chat = r && r.outbound && r.outbound[0];
         // O4b: a new post opens the messenger on it (never with a chat: the engine sends one or the other).
         const news = r && r.posts && r.posts[0];
@@ -440,6 +465,12 @@
     if (data.type === "newReply" && !opened && sound)
       emit("soundRequested", {});
     if (data.type === "identityRequired") emit("identityRequired", {});
+    // O6a: the messenger read a news item (or loaded News): the badge follows.
+    if (data.type === "news") {
+      ++newsReports;
+      newsUnread = Math.max(0, Number(data.unread) || 0);
+      paintBadge();
+    }
   });
   /**
    * Messenger settings M1: whether this page shows the launcher, for this customer's audience

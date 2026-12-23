@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { PersonTags, type PersonTag } from "./sidebar-tags";
-import { ArrowLeft, Download, Mail, Megaphone, MessageCircle, MessageSquare, Newspaper, Pause, Play, Plus, Send, Smartphone, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, Download, Mail, Megaphone, MessageCircle, MessageSquare, Newspaper, Pause, Play, Plus, Rss, Send, Smartphone, Trash2, Upload } from "lucide-react";
 import { api } from "./api";
 import { EmptyState, LoadFailed, NoMatches } from "./empty";
 import { ShowMenuButton, SideMenu, useSideMenu } from "./shell";
@@ -38,6 +38,8 @@ type Stats = {
   goal: null | { event: string; days: number; sent: { n: number; converted: number }; control: { n: number; converted: number }; verdict: string };
   /** O5: the latest A/B test, read out. */
   test?: AbStats | null;
+  /** O6a: a news item's readers and reactions by emoji. */
+  news?: { read: number; reactions: Record<string, number> };
 };
 /** O5: one version's numbers: everyone in it, then the first `sampleSize` whose goal window has closed. */
 type AbGroup = { n: number; converted: number; measured: number; measuredConverted: number; versusControl: string | null };
@@ -58,6 +60,8 @@ type Choices = {
   email?: boolean;
   /** O4b: whether posts can be made. */
   posts?: boolean;
+  /** O6a: whether news items can be made. */
+  news?: boolean;
   /** O5: whether A/B tests can be added. */
   abTests?: boolean;
   /** O4c: whether texts and WhatsApp broadcasts can be made, their subscription types, the brands that can text, the approved templates. */
@@ -96,7 +100,7 @@ const VIEWS = [
   { id: "paused", label: "Paused" },
 ] as const;
 const STATE: Record<string, string> = { live: "Live", draft: "Draft", paused: "Paused", archived: "Archived" };
-const TYPES = { chat: "Chat", banner: "Banner", email: "Email", post: "Post", sms: "Text", whatsapp: "WhatsApp" } as const;
+const TYPES = { chat: "Chat", banner: "Banner", email: "Email", post: "Post", sms: "Text", whatsapp: "WhatsApp", news: "News item" } as const;
 const TEMPLATE_NAMES = { plain: "Plain", personal: "Personal", company: "Company" } as const;
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : "—");
@@ -178,6 +182,7 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
             <option value="banner">Banners</option>
             {list.choices.email && <option value="email">Emails</option>}
             {list.choices.posts && <option value="post">Posts</option>}
+            {list.choices.news && <option value="news">News items</option>}
             {list.choices.broadcasts?.sms && <option value="sms">Texts</option>}
             {list.choices.broadcasts?.whatsapp && <option value="whatsapp">WhatsApp</option>}
           </select>
@@ -212,6 +217,7 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
                 <option value="banner">Banner</option>
                 {list.choices.email && <option value="email">Email</option>}
                 {list.choices.posts && <option value="post">Post</option>}
+                {list.choices.news && <option value="news">News item</option>}
                 {list.choices.broadcasts?.sms && <option value="sms">Text (SMS)</option>}
                 {list.choices.broadcasts?.whatsapp && <option value="whatsapp">WhatsApp</option>}
               </select>
@@ -247,7 +253,7 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
                     </button>
                   </th>
                   <td>
-                    {m.type === "chat" ? <MessageSquare size={13} aria-hidden="true" /> : m.type === "email" ? <Mail size={13} aria-hidden="true" /> : m.type === "post" ? <Newspaper size={13} aria-hidden="true" /> : m.type === "sms" ? <Smartphone size={13} aria-hidden="true" /> : m.type === "whatsapp" ? <MessageCircle size={13} aria-hidden="true" /> : <Megaphone size={13} aria-hidden="true" />} {TYPES[m.type]}
+                    {m.type === "chat" ? <MessageSquare size={13} aria-hidden="true" /> : m.type === "email" ? <Mail size={13} aria-hidden="true" /> : m.type === "post" ? <Newspaper size={13} aria-hidden="true" /> : m.type === "sms" ? <Smartphone size={13} aria-hidden="true" /> : m.type === "whatsapp" ? <MessageCircle size={13} aria-hidden="true" /> : m.type === "news" ? <Rss size={13} aria-hidden="true" /> : <Megaphone size={13} aria-hidden="true" />} {TYPES[m.type]}
                   </td>
                   <td>
                     <span className="pg-email-status" data-status={m.state === "live" ? "verified" : m.state === "paused" ? "failed" : "pending"}>
@@ -468,7 +474,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                 <ContentEditor key={version} def={shown} choices={choices} set={setShown} messageId={m.id} />
               </fieldset>
             </Section>
-            {(choices.abTests || def.test) && (
+            {(choices.abTests || def.test) && def.type !== "news" && (
               <Section title="A/B test" description="Two versions of the content, each to half of the people outside the control group. The goal decides.">
                 <AbTestFields def={def} running={running} set={set} onRemove={() => setEditing("a")} />
               </Section>
@@ -497,12 +503,16 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                 }}
                 onRemove={() => set({ audience: { ...def.audience, listId: null } })}
               />
-              {!isSent(def.type) && <SendTimeRules rules={def.audience.sendTime} onChange={(sendTime) => set({ audience: { ...def.audience, sendTime } })} />}
+              {!isSent(def.type) && def.type !== "news" && <SendTimeRules rules={def.audience.sendTime} onChange={(sendTime) => set({ audience: { ...def.audience, sendTime } })} />}
             </Section>
             <Section title="Delivery">
-              <Delivery def={def} events={choices.events} set={set} />
+              {def.type === "news" ? (
+                <p className="pg-muted">In the News space while it&apos;s live, for everyone in the audience. Pausing or archiving it takes it out.</p>
+              ) : (
+                <Delivery def={def} events={choices.events} set={set} />
+              )}
             </Section>
-            <Section title="Subscription, goal and control group">
+            <Section title={def.type === "news" ? "Subscription and goal" : "Subscription, goal and control group"}>
               <label className="pg-settings-field">
                 <span className="pg-settings-label">Subscription type</span>
                 <select value={def.subscriptionTypeId} onChange={(e) => set({ subscriptionTypeId: e.target.value })}>
@@ -539,10 +549,12 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                     <input type="number" min={1} max={90} value={def.goal.days} onChange={(e) => set({ goal: { ...def.goal!, days: Number(e.target.value) } })} />
                   </label>
                 )}
-                <label className="pg-settings-field">
-                  <span className="pg-settings-label">Control group (%)</span>
-                  <input type="number" min={0} max={50} value={def.holdoutPercent} onChange={(e) => set({ holdoutPercent: Number(e.target.value) })} />
-                </label>
+                {def.type !== "news" && (
+                  <label className="pg-settings-field">
+                    <span className="pg-settings-label">Control group (%)</span>
+                    <input type="number" min={0} max={50} value={def.holdoutPercent} onChange={(e) => set({ holdoutPercent: Number(e.target.value) })} />
+                  </label>
+                )}
               </div>
             </Section>
           </div>
@@ -580,7 +592,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                 <th scope="col">Group</th>
                 <th scope="col">Status</th>
                 <th scope="col">Entered</th>
-                <th scope="col">{def.type === "banner" ? "Clicked" : "Replied"}</th>
+                <th scope="col">{def.type === "banner" ? "Clicked" : def.type === "news" ? "Read" : "Replied"}</th>
                 {(def.type === "email" || def.type === "post") && <th scope="col">Clicked</th>}
               </tr>
             </thead>
@@ -594,7 +606,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                     {e.reason ? ` · ${e.reason}` : ""}
                   </td>
                   <td>{when(e.enteredAt)}</td>
-                  <td>{when(def.type === "banner" ? e.clickedAt : e.repliedAt)}</td>
+                  <td>{when(def.type === "banner" ? e.clickedAt : def.type === "news" ? e.seenAt : e.repliedAt)}</td>
                   {(def.type === "email" || def.type === "post") && <td>{when(e.clickedAt)}</td>}
                 </tr>
               ))}
@@ -808,7 +820,14 @@ function Delivery({ def, events, set }: { def: OutboundDefinition; events: strin
 
 function StatsView({ type, stats, onChoose }: { type: OutboundType; stats: Stats; onChoose: (v: "a" | "b") => void }) {
   const of = (n: number | undefined) => `${n ?? 0} (${pct(n ?? 0, stats.sent)})`;
-  const rows: [string, number | string][] = type === "email" ? [
+  const reactions = Object.entries(stats.news?.reactions ?? {}).map(([e, n]) => `${e} ${n}`).join(" · ");
+  const rows: [string, number | string][] = type === "news" ? [
+    ["Read", stats.news?.read ?? 0],
+    ["Reactions", reactions || "None yet"],
+    ["Notified", stats.sent],
+    ["Notified and read", of(stats.seen)],
+    ["Not notified (not subscribed)", stats.suppressed],
+  ] : type === "email" ? [
     ["Sent", stats.sent],
     ["Delivered", of(stats.delivered)],
     ["Opened (approximate)", of(stats.seen)],
@@ -860,7 +879,12 @@ function StatsView({ type, stats, onChoose }: { type: OutboundType; stats: Stats
           ))}
         </tbody>
       </table>
-      {stats.goal && (
+      {stats.goal && type === "news" && (
+        <p aria-label="Goal" className="pg-muted">
+          Goal “{stats.goal.event}” within {stats.goal.days} days: {pct(stats.goal.sent.converted, stats.goal.sent.n)} of those notified.
+        </p>
+      )}
+      {stats.goal && type !== "news" && (
         <p aria-label="Goal" className="pg-muted">
           Goal “{stats.goal.event}” within {stats.goal.days} days: {pct(stats.goal.sent.converted, stats.goal.sent.n)} of those sent it, {pct(stats.goal.control.converted, stats.goal.control.n)} of the control group.{" "}
           {stats.goal.verdict}
@@ -983,7 +1007,7 @@ function AbTestFields({ def, running, set, onRemove }: { def: OutboundDefinition
 function ContentEditor({ def, choices, set, messageId }: { def: OutboundDefinition; choices: Choices; set: (x: Partial<OutboundDefinition>) => void; messageId: string }) {
   return (
     <>
-      {def.type === "email" || def.type === "post" || def.type === "sms" ? (
+      {def.type === "email" || def.type === "post" || def.type === "sms" || def.type === "news" ? (
         <EmailContent kind={def.type === "sms" ? "text" : def.type} def={def} choices={choices} set={set} messageId={messageId} />
       ) : def.type === "whatsapp" ? (
         <WhatsAppContent def={def} choices={choices} set={set} />
@@ -1051,7 +1075,7 @@ function ContentEditor({ def, choices, set, messageId }: { def: OutboundDefiniti
  * from the picker. The engine checks it all (`emailProblems`); this only edits it. O4b: a post's is
  * its title, its sender and the same body.
  */
-function EmailContent({ kind, def, choices, set, messageId }: { kind: "email" | "post" | "text"; def: OutboundDefinition; choices: Choices; set: (x: Partial<OutboundDefinition>) => void; messageId: string }) {
+function EmailContent({ kind, def, choices, set, messageId }: { kind: "email" | "post" | "text" | "news"; def: OutboundDefinition; choices: Choices; set: (x: Partial<OutboundDefinition>) => void; messageId: string }) {
   const editor = useRef<ComposerHandle | null>(null);
   const [variable, setVariable] = useState<string>("contact.first_name");
   const [attribute, setAttribute] = useState(choices.attributes[0] ?? "");
@@ -1060,13 +1084,14 @@ function EmailContent({ kind, def, choices, set, messageId }: { kind: "email" | 
   const c = def.content;
   const content = (x: Partial<OutboundDefinition["content"]>) => set({ content: { ...c, ...x } });
   const name = variable === "attribute" ? (attribute ? `attribute.${attribute}` : "") : variable;
-  const post = kind === "post";
+  const news = kind === "news";
+  const post = kind === "post" || news;
   const text = kind === "text";
   return (
     <>
       {text ? null : post ? (
         <label className="pg-settings-field">
-          <span className="pg-settings-label">Post title</span>
+          <span className="pg-settings-label">{news ? "News item title" : "Post title"}</span>
           <input maxLength={120} value={c.title ?? ""} onChange={(e) => content({ title: e.target.value })} />
         </label>
       ) : (
@@ -1171,13 +1196,13 @@ function EmailContent({ kind, def, choices, set, messageId }: { kind: "email" | 
       >
         <Composer
           handleRef={editor}
-          label={text ? "Text" : post ? "Post body" : "Email body"}
-          placeholder={text ? "Write the text…" : post ? "Write the post…" : "Write the email…"}
+          label={text ? "Text" : news ? "News item body" : post ? "Post body" : "Email body"}
+          placeholder={text ? "Write the text…" : news ? "Write the news item…" : post ? "Write the post…" : "Write the email…"}
           value={{ key: messageId, doc: c.doc ?? null }}
           disabled={false}
           onChange={(doc) => content({ doc })}
           onSubmit={() => undefined}
-          onFiles={() => setError(text ? "Texts can't hold images: link to them instead." : `${post ? "Posts" : "Emails"} can't hold images yet: link to them instead.`)}
+          onFiles={() => setError(text ? "Texts can't hold images: link to them instead." : `${news ? "News items" : post ? "Posts" : "Emails"} can't hold images yet: link to them instead.`)}
           imageStatus={() => undefined}
           mentionables={null}
           variables="email"
@@ -1185,9 +1210,17 @@ function EmailContent({ kind, def, choices, set, messageId }: { kind: "email" | 
       </Suspense>
       {error && <p className="pg-attr-error">{error}</p>}
       {text && <TextLength def={def} choices={choices} />}
+      {news && (
+        <label className="pg-settings-toggle">
+          <input type="checkbox" checked={c.push === true} onChange={(e) => content({ push: e.target.checked })} />
+          Notify the audience: unread on News and the launcher, and at the top of Home until it&apos;s read
+        </label>
+      )}
       <p className="pg-muted">
         {text
           ? `Sent from the brand's number in each person's country (else its default), to people who agreed to texts, outside quiet hours. "${STOP_LINE}" is added unless it already says how to opt out. Replies come to the inbox as a conversation.`
+          : news
+          ? "It's in the messenger's News space for everyone in the audience while it's live, with reactions. Notifying uses its subscription type and the caps; reading it never needs either."
           : post
           ? "The messenger opens on the post when they next visit; once closed, it stays at the top of Home until they dismiss it. Replies come to the inbox as a conversation."
           : "Every email ends with why they get it, a link to unsubscribe or choose what they get, and the brand's postal address. Replies come to the inbox as a conversation."}

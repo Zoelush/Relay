@@ -127,6 +127,14 @@ const fr: Dictionary = {
   postDismiss: "Ignorer",
   posts: "Actualités",
   postFrom: "De {name}",
+  // Phase 13 O6a: the News space.
+  news: "Actualités",
+  newsUnread: "{n} non lues",
+  newsSeeAll: "Voir toutes les actualités",
+  newsReact: "Réagir avec {emoji}",
+  newsReactions: "Réactions",
+  newsNew: "Nouveau",
+  failedNews: "Impossible de charger cette actualité",
 };
 
 const es: Dictionary = {
@@ -249,6 +257,14 @@ const es: Dictionary = {
   postDismiss: "Descartar",
   posts: "Novedades",
   postFrom: "De {name}",
+  // Phase 13 O6a: the News space.
+  news: "Novedades",
+  newsUnread: "{n} sin leer",
+  newsSeeAll: "Ver todas las novedades",
+  newsReact: "Reaccionar con {emoji}",
+  newsReactions: "Reacciones",
+  newsNew: "Nuevo",
+  failedNews: "No se pudo cargar esta novedad",
 };
 
 const de: Dictionary = {
@@ -372,6 +388,14 @@ const de: Dictionary = {
   postDismiss: "Ausblenden",
   posts: "Neuigkeiten",
   postFrom: "Von {name}",
+  // Phase 13 O6a: the News space.
+  news: "Neuigkeiten",
+  newsUnread: "{n} ungelesen",
+  newsSeeAll: "Alle Neuigkeiten ansehen",
+  newsReact: "Mit {emoji} reagieren",
+  newsReactions: "Reaktionen",
+  newsNew: "Neu",
+  failedNews: "Diese Neuigkeit konnte nicht geladen werden",
 };
 
 const pt: Dictionary = {
@@ -494,6 +518,14 @@ const pt: Dictionary = {
   postDismiss: "Dispensar",
   posts: "Novidades",
   postFrom: "De {name}",
+  // Phase 13 O6a: the News space.
+  news: "Novidades",
+  newsUnread: "{n} por ler",
+  newsSeeAll: "Ver todas as novidades",
+  newsReact: "Reagir com {emoji}",
+  newsReactions: "Reações",
+  newsNew: "Novo",
+  failedNews: "Não foi possível carregar esta novidade",
 };
 
 /** Brazilian Portuguese: European Portuguese with Brazil's usage where it differs. */
@@ -668,6 +700,14 @@ const it: Dictionary = {
   postDismiss: "Ignora",
   posts: "Novità",
   postFrom: "Da {name}",
+  // Phase 13 O6a: the News space.
+  news: "Novità",
+  newsUnread: "{n} da leggere",
+  newsSeeAll: "Vedi tutte le novità",
+  newsReact: "Reagisci con {emoji}",
+  newsReactions: "Reazioni",
+  newsNew: "Nuovo",
+  failedNews: "Impossibile caricare questa novità",
 };
 
 const nl: Dictionary = {
@@ -788,6 +828,14 @@ const nl: Dictionary = {
   postDismiss: "Verbergen",
   posts: "Nieuws",
   postFrom: "Van {name}",
+  // Phase 13 O6a: the News space.
+  news: "Nieuws",
+  newsUnread: "{n} ongelezen",
+  newsSeeAll: "Al het nieuws bekijken",
+  newsReact: "Reageer met {emoji}",
+  newsReactions: "Reacties",
+  newsNew: "Nieuw",
+  failedNews: "Dit nieuwsbericht kon niet worden geladen",
 };
 
 export const more: Record<string, Dictionary> = {

@@ -737,6 +737,17 @@ export default function PostgresInbox({
       if (version === loadVersion.current) report(e);
     }
   }, [report, adopt]);
+  /**
+   * The workspace was renamed here (Settings, or the first run): shown at once, then loaded again,
+   * so a load already under way, holding the old name, can't put it back.
+   */
+  const renamed = useCallback(
+    (name: string) => {
+      setSnapshot((s) => (s && s.account ? { ...s, account: { ...s.account, workspace: { ...s.account.workspace, name } } } : s));
+      void load();
+    },
+    [load],
+  );
 
   useEffect(() => {
     let stopped = false;
@@ -1087,6 +1098,22 @@ export default function PostgresInbox({
     snapshot?.conversations.find((c) => c.id === selected) ??
     (pickedConversation?.id === selected ? pickedConversation : undefined);
   const conversation = base && { ...base, ...overrides[selected] };
+  // Opened from somewhere other than the list (a tracker just made, a notification, a link), it may
+  // not be in what's loaded: its title and details are fetched, rather than left blank until it is.
+  const missing = loaded && selected && !base ? selected : "";
+  useEffect(() => {
+    if (!missing) return;
+    let live = true;
+    api<{ conversation: Conversation }>("history?" + new URLSearchParams({ conversation: missing }))
+      .then((h) => {
+        if (live) setPickedConversation(h.conversation);
+      })
+      // Not theirs to see, or gone: the timeline says so.
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [missing]);
   /** Runs a conversation command optimistically; a rejection reverts it and shows the error. */
   async function act(
     p: Record<string, unknown>,
@@ -1882,7 +1909,7 @@ export default function PostgresInbox({
           value={onboarding.data.firstRun}
           onDone={(o, name) => {
             onboarding.setData(o);
-            setSnapshot((s) => (s && s.account ? { ...s, account: { ...s.account, workspace: { ...s.account.workspace, name } } } : s));
+            renamed(name);
             if (o.steps.length) setSetupOpen(true);
           }}
         />
@@ -1992,6 +2019,7 @@ export default function PostgresInbox({
             page={settingsPage}
             onPage={(page) => setArea("settings", page)}
             onDirectory={() => void load()}
+            onWorkspace={renamed}
             onOpenConversation={(id) => {
               setArea("inbox");
               pick(id);

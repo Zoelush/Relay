@@ -141,7 +141,8 @@ test("A/B tests through the API: off by default, the split as delivered, the loc
 
     // Each person gets one version: its text, and whether it closes.
     const people: { identityId: string; entryId: string; text: string }[] = [];
-    for (let i = 0; i < 80; i++) {
+    // 100 visitors, split by a hash of random ids: both versions get the 29 they need in all but about one run in 50,000 (80 fell short about once in 100).
+    for (let i = 0; i < 100; i++) {
       const v = await visitor(`ab-${i}`);
       const [shown] = await showBanner(v.identityId);
       people.push({ identityId: v.identityId, entryId: shown.entryId, text: shown.text });
@@ -173,7 +174,7 @@ test("A/B tests through the API: off by default, the split as delivered, the loc
     assert.equal(detail.stats.test.sampleSize, 29);
     assert.equal(detail.stats.test.ready, false);
     assert.equal(detail.stats.test.verdict, "Not enough data yet: 0 of 29 in A, 0 of 29 in B.");
-    assert.equal(detail.stats.test.a.n + detail.stats.test.b.n, 80);
+    assert.equal(detail.stats.test.a.n + detail.stats.test.b.n, 100);
     // Their windows close (entered 10 days ago); half of B exported a report, a few of A.
     await sql("a", "UPDATE outbound_entries SET entered_at=now()-interval '10 days' WHERE message_id=$1", [ID]);
     const convert = async (list: typeof people, count: number) => {
@@ -192,7 +193,7 @@ test("A/B tests through the API: off by default, the split as delivered, the loc
     assert.equal(detail.stats.test.ready, true);
     assert.equal(detail.stats.test.winner, "b");
     assert.match(detail.stats.test.verdict, /^B reached the goal more often: 44\.8 points more \(between /);
-    assert.equal(detail.stats.goal.sent.n, 80, "A and B together are the ones sent it");
+    assert.equal(detail.stats.goal.sent.n, 100, "A and B together are the ones sent it");
 
     // Choosing: only B from now; people already in keep theirs.
     assert.equal((await agent("outbound-message", { action: "choose", id: ID, variant: "c" })).body.error.message, "Choose A or B.");

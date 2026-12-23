@@ -21,7 +21,7 @@ export type SendTimeRule =
   | { field: "device"; op: "is"; value: "desktop" | "mobile" }
   | { field: "locale"; op: "is" | "starts_with"; value: string }
   | { field: "open_conversation"; op: "is"; value: boolean };
-export type OutboundType = "chat" | "banner" | "email" | "post" | "sms" | "whatsapp";
+export type OutboundType = "chat" | "banner" | "email" | "post" | "sms" | "whatsapp" | "news";
 /** O4a: an email's look, built by one fixed renderer (no HTML from teammates); "default" is the brand's. */
 export const EMAIL_TEMPLATES = ["plain", "personal", "company"] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
@@ -34,7 +34,8 @@ export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
  * A text (O4c): its body (the same document, sent as plain text) from a brand's number, with
  * `senderId` the teammate a reply's conversation starts from. A WhatsApp broadcast (O4c): one of the
  * brand's approved templates (`templateId`) and its values (`params`), each fixed text or a
- * placeholder with its fallback.
+ * placeholder with its fallback. A news item (O6a): its title and body (the posts' document), from a
+ * teammate, browsed in the messenger's News space; `push` also notifies its audience.
  */
 export type TemplateParam = { variable: string | null; text: string };
 export type OutboundContent = {
@@ -51,6 +52,7 @@ export type OutboundContent = {
   title?: string;
   templateId?: string;
   params?: TemplateParam[];
+  push?: boolean;
 };
 /**
  * O5: an A/B test. A is the message's own content; B is `content`, of the same type. Its sample
@@ -79,7 +81,9 @@ export type OutboundDefinition = {
   startAt: string | null;
   stopAt: string | null;
 };
-export const OUTBOUND_TYPES = ["chat", "banner", "email", "post", "sms", "whatsapp"] as const;
+export const OUTBOUND_TYPES = ["chat", "banner", "email", "post", "sms", "whatsapp", "news"] as const;
+/** O6a: news reactions, one per person and item. */
+export const NEWS_REACTIONS = ["👍", "❤️", "🎉", "😄", "😮"] as const;
 /** O4c: the types sent to a person's address (an entry is a delivery), not shown in the messenger. */
 export const SENT_TYPES = ["email", "sms", "whatsapp"] as const;
 export const isSent = (t: string) => (SENT_TYPES as readonly string[]).includes(t);
@@ -98,14 +102,16 @@ export function blankDefinition(type: OutboundType, senderId: string): OutboundD
           ? { text: "", senderId, subject: "", preheader: "", doc: null, brandId: "default", template: "default" }
           : type === "post"
             ? { text: "", senderId, title: "", doc: null }
-            : type === "sms"
-              ? { text: "", senderId, doc: null, brandId: "default" }
-              : type === "whatsapp"
-                ? { text: "", senderId, templateId: "", params: [] }
-                : { text: "", position: "top", dismissible: true, action: null },
+            : type === "news"
+              ? { text: "", senderId, title: "", doc: null, push: false }
+              : type === "sms"
+                ? { text: "", senderId, doc: null, brandId: "default" }
+                : type === "whatsapp"
+                  ? { text: "", senderId, templateId: "", params: [] }
+                  : { text: "", position: "top", dismissible: true, action: null },
     subscriptionTypeId: "",
     audience: { segmentId: "all-users", rules: { match: "all", rules: [] }, sendTime: [] },
-    delivery: { mode: "once" },
+    delivery: { mode: type === "news" ? "ongoing" : "once" },
     reentry: { mode: "once" },
     cap: null,
     quietHours: true,
@@ -142,6 +148,8 @@ export function outboundProblems(d: OutboundDefinition): string[] {
     if (d.delivery?.mode === "ongoing" && d.reentry?.mode === "every") out.push("An ongoing email goes once, or once a period.");
   } else if (d.type === "post") {
     out.push(...postProblems(d.content ?? ({} as OutboundContent)));
+  } else if (d.type === "news") {
+    out.push(...newsProblems(d));
   } else if (d.type === "sms" || d.type === "whatsapp") {
     out.push(...(d.type === "sms" ? smsProblems(d.content ?? ({} as OutboundContent)) : whatsappProblems(d.content ?? ({} as OutboundContent))));
     const name = d.type === "sms" ? "A text" : "A WhatsApp message";
@@ -287,6 +295,25 @@ export function postProblems(c: OutboundContent): string[] {
   out.push(...bodyProblems(c.doc, "post"));
   return [...new Set(out)];
 }
+/**
+ * O6a: a news item's own checks. It's shown while it's live to everyone its audience matches, so
+ * it has no delivery mode but "ongoing", no page rules, and no control group or A/B test (both keep
+ * people from it, and browsing can't).
+ */
+export function newsProblems(d: OutboundDefinition): string[] {
+  const c = d.content ?? ({} as OutboundContent);
+  const out: string[] = [];
+  if (typeof c.title !== "string" || !c.title.trim() || c.title.length > 120) out.push("Write the news item's title (120 characters at most).");
+  if (typeof c.senderId !== "string" || !c.senderId) out.push("Choose who it's from.");
+  out.push(...bodyProblems(c.doc, "news item"));
+  if (c.push !== undefined && typeof c.push !== "boolean") out.push("Say whether to notify the audience.");
+  if (d.delivery?.mode !== "ongoing") out.push("A news item is shown while it's live: it has no other delivery.");
+  if (Array.isArray(d.audience?.sendTime) && d.audience.sendTime.length) out.push("A news item shows on every page: page rules don't apply.");
+  if (d.reentry?.mode !== "once") out.push("A news item is pushed to each person once.");
+  if (d.holdoutPercent) out.push("A news item can't have a control group: anyone in its audience can open News.");
+  if (d.test) out.push("A news item can't be A/B tested: anyone in its audience can open News.");
+  return [...new Set(out)];
+}
 /** O4c: a text's own checks (its sender, brand and body; the length is the server's, with the brand's name). */
 export function smsProblems(c: OutboundContent): string[] {
   const out: string[] = [];
@@ -347,7 +374,7 @@ export function templateValues(params: TemplateParam[], values: Record<string, s
   });
 }
 /** An email's, a post's or a text's body: the composer's document with placeholders, no images, each placeholder with its fallback. */
-function bodyProblems(raw: RichDoc | null | undefined, kind: "email" | "post" | "text"): string[] {
+function bodyProblems(raw: RichDoc | null | undefined, kind: "email" | "post" | "text" | "news item"): string[] {
   const out: string[] = [];
   const name = kind;
   let doc: RichDoc | null = null;
@@ -358,7 +385,7 @@ function bodyProblems(raw: RichDoc | null | undefined, kind: "email" | "post" | 
   }
   if (!doc || !plainText(doc).trim()) out.push(`Write the ${name}.`);
   else {
-    if (blocksOf(doc).some((b) => b.type === "image")) out.push(`${kind === "text" ? "Texts can't hold images" : `${kind === "email" ? "Emails" : "Posts"} can't hold images yet`}: link to them instead.`);
+    if (blocksOf(doc).some((b) => b.type === "image")) out.push(`${kind === "text" ? "Texts can't hold images" : `${kind === "email" ? "Emails" : kind === "news item" ? "News items" : "Posts"} can't hold images yet`}: link to them instead.`);
     for (const v of emailVariablesOf(doc))
       if (!PERSONAL.has(v.name) && !v.fallback.trim()) out.push(`Give “${variableLabel(v.name)}” a fallback, for people it isn't known for.`);
   }

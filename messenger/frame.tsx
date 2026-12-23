@@ -251,6 +251,11 @@ type Init = {
 };
 /** Phase 13 O4b: a post shown to this person (`/v1/messenger/posts`), personalised by the server. */
 type Post = { entryId: string; title: string; sender: string; doc: unknown; text: string; conversationId: string | null };
+/** Phase 13 O6a: a news item this person can read (`/v1/messenger/news`), and one opened. */
+type NewsSummary = { id: string; title: string; sender: string; publishedAt: string; excerpt: string; unread: boolean; reactions: Record<string, number>; mine: string | null };
+type NewsItem = NewsSummary & { doc: unknown };
+/** The five reactions (lib/outbound.ts NEWS_REACTIONS). */
+const NEWS_REACTIONS = ["👍", "❤️", "🎉", "😄", "😮"] as const;
 const query = new URLSearchParams(location.search),
   parentOrigin = query.get("parent") ?? "",
   channel = query.get("channel");
@@ -549,6 +554,92 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
     }
   };
   const openedPost = postOpen ? posts.find((p) => p.entryId === postOpen) : undefined;
+  // Phase 13 O6a: news. The News tab lists what this person's audience can read; pushed items not
+  // read yet are counted on it (and on the launcher) and kept at the top of Home. Opening one reads it.
+  // `loaded`: the launcher hears the count only once News has loaded (never a 0 before that).
+  const [news, setNews] = useState<{ items: NewsSummary[]; unread: number; loaded?: boolean }>({ items: [], unread: 0 }),
+    [newsOpen, setNewsOpen] = useState<NewsItem | null>(null),
+    [newsError, setNewsError] = useState(""),
+    // The item being shown and where it was opened from: Back returns there, on its card.
+    [newsAt, setNewsAt] = useState<{ id: string; from: "home" | "news" } | null>(null);
+  // The latest item asked for: an answer for an earlier one is dropped.
+  const newsAsked = useRef(""),
+    reacting = useRef(false),
+    newsHeading = useRef<HTMLHeadingElement>(null);
+  const loadNews = useCallback(
+    () =>
+      preview
+        ? Promise.resolve()
+        : request<{ items: NewsSummary[]; unread: number }>("news").then((r) => {
+            setNews({ items: r.items, unread: r.unread, loaded: true });
+            // The last one was taken down while News was open: its tab goes, so Home shows.
+            if (!r.items.length) setSpace((s) => (s === "news" ? "home" : s));
+          }),
+    [request, preview],
+  );
+  useEffect(() => {
+    if (visible) void loadNews().catch(() => {});
+  }, [visible, loadNews]);
+  // The loader was told of new items while the messenger is open: show them.
+  const newsArrived = useRef(() => {});
+  useEffect(() => {
+    newsArrived.current = () => {
+      if (visible) void loadNews().catch(() => {});
+    };
+  });
+  useEffect(() => {
+    if (!preview && news.loaded) sendParent("news", { unread: news.unread });
+  }, [news.unread, news.loaded, preview]);
+  const newsChanged = (item: NewsItem) =>
+    setNews((n) => {
+      const items = n.items.map((x) => (x.id === item.id ? { ...x, unread: false, reactions: item.reactions, mine: item.mine } : x));
+      return { ...n, items, unread: items.filter((x) => x.unread).length };
+    });
+  const openNews = async (id: string, from: "home" | "news") => {
+    newsAsked.current = id;
+    setNewsError("");
+    setNewsOpen(null);
+    setNewsAt({ id, from });
+    setSpace("news-item");
+    try {
+      const r = await request<{ item: NewsItem }>("news-read", { id });
+      newsChanged(r.item);
+      if (newsAsked.current === id) setNewsOpen(r.item);
+    } catch (e) {
+      if (newsAsked.current === id) setNewsError((e as Error).message || t.error);
+      // Perhaps it was taken down since: the list catches up.
+      void loadNews().catch(() => {});
+    }
+  };
+  const react = async (item: NewsItem, emoji: string) => {
+    // One at a time: a press while another is being saved is ignored, so their answers can't cross.
+    if (reacting.current) return;
+    reacting.current = true;
+    setNewsError("");
+    try {
+      const r = await request<{ item: NewsItem }>("news-react", { id: item.id, reaction: item.mine === emoji ? null : emoji });
+      newsChanged(r.item);
+      if (newsAsked.current === item.id) setNewsOpen(r.item);
+    } catch (e) {
+      if (newsAsked.current === item.id) setNewsError((e as Error).message || t.error);
+    } finally {
+      reacting.current = false;
+    }
+  };
+  const closeNews = () => {
+    const back = newsAt;
+    newsAsked.current = "";
+    setSpace(back?.from === "news" && news.items.length ? "news" : "home");
+    // Back on the card it was opened from, for a keyboard or a screen reader.
+    setTimeout(() => (document.querySelector<HTMLElement>(`[data-news="${CSS.escape(back?.id ?? "")}"]`) ?? document.querySelector<HTMLElement>('nav [aria-current="page"]'))?.focus(), 0);
+  };
+  const newsShown = newsOpen?.id;
+  useEffect(() => {
+    if (newsShown) newsHeading.current?.focus();
+  }, [newsShown]);
+  const newsDate = (at: string) => new Date(at).toLocaleDateString(boot.locale || undefined, { day: "numeric", month: "short", year: "numeric" });
+  // Home: the pushed items not read yet (three at most), else the newest item.
+  const homeNews = news.items.some((x) => x.unread) ? news.items.filter((x) => x.unread).slice(0, 3) : news.items.slice(0, 1);
   // The brand's colours, light and dark (messenger M2), from the boot: a draft shows at once. Text
   // on them, and links in them, are worked out to stay readable (M4, lib/brand-colours.ts).
   const brandColor = String(boot.brand.color ?? "");
@@ -590,6 +681,7 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
       if (data.type === "notificationState")
         setNotificationState(data.permission);
       if (data.type === "close") setVisible(false);
+      if (data.type === "news") newsArrived.current();
       if (data.type === "open") {
         setVisible(true);
         if (["home", "messages", "help", "tickets"].includes(data.space))
@@ -1026,7 +1118,7 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
       {notice}
     </p>
   ) : null;
-  const spaces = (
+  const configured = (
     aud?.spaces ?? (["home", "messages", "help"] as const)
   ).filter(
     (s) =>
@@ -1034,6 +1126,9 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
       // Decision 22 (L2c): no Help until the brand's help center is live.
       (s !== "help" || boot.capabilities.help),
   );
+  // Phase 13 O6a: News, after Home, once there's something to read.
+  const at = configured.indexOf("home") + 1;
+  const spaces: ((typeof configured)[number] | "news")[] = news.items.length ? [...configured.slice(0, at), "news", ...configured.slice(at)] : configured;
   const ticketsCard = (
     <button className="card" onClick={() => void openPortal()}>
       {t.yourTickets}
@@ -1119,11 +1214,80 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
             </form>
           </article>
         )}
+        {space === "news" && (
+          <section className="news-list" aria-label={t.news}>
+            {news.items.map((x) => (
+              <button className="card news-card" key={x.id} data-news={x.id} onClick={() => void openNews(x.id, "news")}>
+                {x.unread && <span className="news-new">{t.newsNew}</span>}
+                <strong>{x.title}</strong>
+                {x.excerpt && <span className="news-excerpt">{x.excerpt}</span>}
+                <small>
+                  {x.sender || boot.brand.name} · {newsDate(x.publishedAt)}
+                </small>
+              </button>
+            ))}
+          </section>
+        )}
+        {space === "news-item" && (
+          <article className="post news-item" aria-labelledby="news-title" aria-busy={!newsOpen && !newsError}>
+            <div className="post-bar">
+              <button className="text-button" onClick={closeNews}>
+                ← {t.helpBack}
+              </button>
+            </div>
+            {newsError && !newsOpen && newsAt && <Failed title={t.failedNews} error={newsError} retry={t.tryAgain} onRetry={() => void openNews(newsAt.id, newsAt.from)} />}
+            {newsOpen && (
+              <>
+                <p className="post-from">
+                  {t.postFrom.replace("{name}", newsOpen.sender || boot.brand.name)} · {newsDate(newsOpen.publishedAt)}
+                </p>
+                <h1 id="news-title" ref={newsHeading} tabIndex={-1}>
+                  {newsOpen.title}
+                </h1>
+                <div className="post-body">
+                  <RichText doc={newsOpen.doc} fallback={newsOpen.excerpt} />
+                </div>
+                <div className="news-reactions" role="group" aria-label={t.newsReactions}>
+                  {NEWS_REACTIONS.map((e) => {
+                    const n = newsOpen.reactions[e] ?? 0;
+                    return (
+                      <button key={e} aria-pressed={newsOpen.mine === e} aria-label={t.newsReact.replace("{emoji}", e) + (n ? `, ${n}` : "")} onClick={() => void react(newsOpen, e)}>
+                        <span aria-hidden="true">{e}</span>
+                        {n > 0 && <span aria-hidden="true">{n}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+                {newsError && (
+                  <p role="alert" className="error">
+                    {newsError}
+                  </p>
+                )}
+              </>
+            )}
+          </article>
+        )}
         {space === "home" && (
           <div className="home">
             {noticeBanner}
-            {posts.length > 0 && (
+            {(posts.length > 0 || homeNews.length > 0) && (
               <section className="post-cards" aria-label={t.posts}>
+                {homeNews.map((x) => (
+                  <div className="card post-card news-home" key={"news-" + x.id}>
+                    <button className="post-open" data-news={x.id} onClick={() => void openNews(x.id, "home")}>
+                      <small>
+                        {x.unread ? t.newsNew + " · " : ""}
+                        {t.postFrom.replace("{name}", x.sender || boot.brand.name)}
+                      </small>
+                      <strong>{x.title}</strong>
+                    </button>
+                  </div>
+                ))}
+                {homeNews.length > 0 && (
+                  <button className="text-button news-all" onClick={() => setSpace("news")}>
+                    {t.newsSeeAll}
+                  </button>
+                )}
                 {posts.map((p) => (
                   <div className="card post-card" key={p.entryId}>
                     <button className="post-open" onClick={() => (p.conversationId ? outbound.current(p.conversationId) : showPost.current(p.entryId))}>
@@ -1758,7 +1922,8 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
                 setParts([]);
               }
             }}
-            aria-current={space === s ? "page" : undefined}
+            aria-current={space === s || (s === "news" && space === "news-item") ? "page" : undefined}
+            aria-label={s === "news" && news.unread ? `${t.news}, ${t.newsUnread.replace("{n}", String(news.unread))}` : undefined}
           >
             <span aria-hidden="true">
               {s === "home"
@@ -1767,9 +1932,16 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
                   ? "▤"
                   : s === "tickets"
                     ? "▣"
-                    : "⌕"}
+                    : s === "news"
+                      ? "✦"
+                      : "⌕"}
             </span>
             {t[s]}
+            {s === "news" && news.unread > 0 && (
+              <span className="nav-badge" aria-hidden="true">
+                {news.unread}
+              </span>
+            )}
           </button>
         ))}
       </nav>

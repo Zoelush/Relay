@@ -839,3 +839,79 @@ footer strong {
 .post-card .icon-button {
   margin: 8px 8px 0 0;
 }
+/* Phase 13 O6a: the News space, an item opened with its reactions, and News's unread count. */
+.news-list {
+  display: grid;
+  gap: 10px;
+  padding: 18px 22px 24px;
+}
+.news-card {
+  display: grid;
+  gap: 4px;
+  text-align: start;
+}
+.news-card small,
+.news-excerpt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.news-excerpt {
+  font-size: 13px;
+  line-height: 1.45;
+}
+.news-new {
+  justify-self: start;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+/* Focused when it opens, so it's read out; it isn't a control. */
+.news-item h1:focus {
+  outline: none;
+}
+.news-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 22px;
+}
+.news-reactions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 15px;
+  background: none;
+  color: var(--text);
+}
+.news-reactions button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.news-reactions button span + span {
+  font-size: 12px;
+}
+.news-all {
+  justify-self: start;
+}
+nav button:has(.nav-badge) {
+  position: relative;
+}
+nav button .nav-badge {
+  position: absolute;
+  top: 6px;
+  inset-inline-end: calc(50% - 22px);
+  min-width: 16px;
+  border-radius: 999px;
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  color: var(--on-accent);
+  background: var(--accent);
+}
