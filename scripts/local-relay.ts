@@ -39,7 +39,7 @@ import { getIdentity, seedFoundation } from "../server/people";
 import { HELP_ATTRIBUTES, helpParent } from "../server/help";
 import { saveAttribute } from "../server/workspace-data";
 import { hashPassword } from "../server/passwords";
-import { tenant, digest, type Sql } from "../server/db";
+import { tenant, digest, type Connect, type Sql } from "../server/db";
 import { normalizeDoc, plainText, type RichDoc } from "../lib/rich-doc";
 import { seedHelpArticles } from "./help-articles/seed";
 import { handleApi, type ApiEnvironment } from "../server/api";
@@ -1628,29 +1628,103 @@ export async function startLocalRelay(
     stopped = false,
     held = false;
   let lastPrune = 0;
+  /**
+   * The database runs inside this process, so while the upkeep queries, no page is served. An idle
+   * pass asks one question (`look`) instead of running every sweep: has anything been written since
+   * the last sweeps, or come due? The sweeps themselves are the server's, unchanged. (Don't let
+   * requests in between a pass's transactions: a page would then show a job's result before the
+   * sweeps that follow from it, which specs don't expect, and the sweeps would finish later.)
+   */
+  /** Every transaction that writes takes the next number, however it was made (a trigger, a test's own SQL). */
+  const WRITES = "pg_snapshot_xmax(pg_current_snapshot())::text::float8";
+  /** Upkeep's own writes that give no sweep anything to do; counted, so they don't start another. */
+  let quietWrites = 0;
+  const quiet: Connect = async () => {
+    const c = await db.connect();
+    const writes = async () => (await c.query<{ n: number }>(`SELECT ${WRITES} AS n`)).rows[0].n;
+    const before = await writes();
+    return {
+      query: c.query,
+      close: async () => {
+        try {
+          quietWrites += (await writes()) - before;
+        } finally {
+          await c.close();
+        }
+      },
+    };
+  };
+  const quietHandlers: Record<string, JobHandler> = {
+    "analytics.project": (job) => projectJob(quiet, { connect: analyticsDb.connect }, job),
+  };
+  /**
+   * What an idle pass asks, of all the workspaces at once (so as the database's owner, naming them):
+   * writes so far, whether a job can run, and whether a time some sweep waits for has passed. A new
+   * sweep that waits for a time seconds away adds it here; otherwise it runs within `SWEEP_EVERY_MS`.
+   */
+  const look = async (workspaces: string[]) => {
+    const c = await db.connect();
+    try {
+      await c.query("RESET ROLE");
+      const r = (
+        await c.query<{ writes: number; jobs: boolean; due: boolean }>(
+          `SELECT ${WRITES} AS writes,
+             EXISTS(SELECT 1 FROM jobs WHERE workspace_id=ANY($1::text[]) AND state IN ('queued','running') AND (lease_until IS NULL OR lease_until<now()) AND (not_before IS NULL OR not_before<=now())) AS jobs,
+             (EXISTS(SELECT 1 FROM conversations WHERE workspace_id=ANY($1::text[]) AND status='snoozed' AND snooze_until<=now())
+              OR EXISTS(SELECT 1 FROM conversations WHERE workspace_id=ANY($1::text[]) AND sla_next_due_at<=now())
+              OR EXISTS(SELECT 1 FROM workflow_runs WHERE workspace_id=ANY($1::text[]) AND status='waiting' AND wait_until<=now())
+              OR EXISTS(SELECT 1 FROM channel_deliveries WHERE workspace_id=ANY($1::text[]) AND status='queued' AND not_before<=now())
+              OR EXISTS(SELECT 1 FROM webhook_deliveries WHERE workspace_id=ANY($1::text[]) AND status='pending' AND next_attempt_at<=now())
+              OR EXISTS(SELECT 1 FROM outbound_entries WHERE workspace_id=ANY($1::text[]) AND status='pending' AND due_at<=now())) AS due`,
+          [workspaces],
+        )
+      ).rows[0];
+      return { ...r, writes: r.writes - quietWrites };
+    } finally {
+      await c.close();
+    }
+  };
+  /** With nothing written or due, the sweeps still run this often, and as each minute starts. */
+  const SWEEP_EVERY_MS = Math.min(10_000, options.ops?.everyMs ?? 10_000);
+  let swept = ["demo", "other"],
+    sweptWrites = -1,
+    sweptAt = 0,
+    prunedAt = 0,
+    again = false;
+  /** Changes and job statuses not yet sent to open pages (marking them sent is a quiet write). */
+  const drain = async (w: string) => {
+    await drainConversationOutbox(quiet, w, (ids) =>
+      publishBatch(w, ids),
+    );
+    await drainJobStatusOutbox(quiet, w, (id) =>
+      Promise.all(
+        [...clients]
+          .filter((c) => c.session?.workspace === w)
+          .map((c) => c.jobChanged(id)),
+      ).then(() => {}),
+    );
+  };
   const maintain = () => {
     if (maintenance || stopped || held) return;
     maintenance = (async () => {
+      let seen = await look([...swept, OPS_TENANT, SIGNUPS]);
       // Phase 17 S2: waiting jobs lane by lane (interactive, background, bulk), workspaces in turn
       // within each; a bulk job gives way in `runJob` while interactive work waits in its workspace.
       const waiting: Waiting[] = [];
-      // Phase 17 L1a: workspaces made since the relay started (the operator command, tests) too.
-      const swept = [...new Set(["demo", "other", ...(await addressedSince(db.connect, new Date(0)))])];
-      for (const w of swept) {
-        await scheduleInboxProjection(db.connect, w);
-        waiting.push(...(await waitingJobs(db.connect, w)));
+      const changed = seen.writes !== sweptWrites;
+      if (changed) {
+        // Phase 17 L1a: workspaces made since the relay started (the operator command, tests) too.
+        swept = [...new Set(["demo", "other", ...(await addressedSince(db.connect, new Date(0)))])];
+        for (const w of swept) await scheduleInboxProjection(db.connect, w);
       }
-      // Phase 17 O2: the operations tenant's alert emails.
-      waiting.push(...(await waitingJobs(db.connect, OPS_TENANT)));
-      // Phase 17 L1b: sign-up's verification emails, and requests past their two days.
-      waiting.push(...(await waitingJobs(db.connect, SIGNUPS)));
-      if (signupOn && Date.now() - lastPrune > 3_600_000) {
-        lastPrune = Date.now();
-        await pruneSignups(db.connect);
-      }
+      if (changed || seen.jobs)
+        // With the operations tenant's alert emails (phase 17 O2) and sign-up's verification emails (L1b).
+        for (const w of [...swept, OPS_TENANT, SIGNUPS]) waiting.push(...(await waitingJobs(db.connect, w)));
       for (const job of turnOrder(waiting)) {
         const w = job.workspace;
-        await runJob(db.connect, w, job.id, handlers);
+        // Reporting's store is fed from what is here, and changes none of it.
+        const feeds = job.kind === "analytics.project";
+        await runJob(feeds ? quiet : db.connect, w, job.id, feeds ? quietHandlers : handlers);
         // Indexing knowledge and feeding reporting's store change nothing a teammate's inbox
         // shows: no workspace refresh.
         if (
@@ -1659,6 +1733,22 @@ export async function startLocalRelay(
           job.kind !== "analytics.project"
         )
           await publishBatch(w, [""]);
+      }
+      if (waiting.length) seen = await look([...swept, OPS_TENANT, SIGNUPS]);
+      const now = Date.now();
+      if (seen.writes === sweptWrites && !seen.due && now - sweptAt < SWEEP_EVERY_MS && Math.floor(now / 60_000) === Math.floor(sweptAt / 60_000)) {
+        if (waiting.length) for (const w of swept) await drain(w);
+        return;
+      }
+      sweptWrites = seen.writes;
+      sweptAt = now;
+      // Rows long past their keep: nothing waits for these, so not after every write.
+      const prune = now - prunedAt >= SWEEP_EVERY_MS;
+      if (prune) prunedAt = now;
+      // Phase 17 L1b: sign-up requests past their two days.
+      if (signupOn && Date.now() - lastPrune > 3_600_000) {
+        lastPrune = Date.now();
+        await pruneSignups(db.connect);
       }
       for (const w of swept) {
         const timers = await tenant(
@@ -1703,13 +1793,13 @@ export async function startLocalRelay(
         // Outbound (phase 13 O2): one-offs that started, and recurring messages' occurrences.
         await outboundSweep(db.connect, w);
         // Reporting (phase 14 R1): the store kept current.
-        await scheduleProjection(db.connect, w);
+        await scheduleProjection(quiet, w);
         // Webhooks (phase 15 D3): events to deliver, and deliveries whose retry is due.
         await scheduleWebhooks(db.connect, w);
         // The audit log (phase 16 C1): events past the workspace's retention.
-        await pruneAudit(db.connect, w);
+        if (prune) await pruneAudit(db.connect, w);
         // The outbox (phase 17 S3b): rows published more than a week ago.
-        await pruneOutbox(db.connect, w);
+        if (prune) await pruneOutbox(db.connect, w);
         // Operations (phase 17 O2): this workspace's last minutes from its records.
         await rollupWorkspace(db.connect, w, { everyMs: options.ops?.everyMs ?? 60_000 });
         // Data requests (phase 16 C5a): exports past their seven days.
@@ -1719,7 +1809,8 @@ export async function startLocalRelay(
         // Usage alerts (phase 16 C9c): thresholds of a limit or the spend cap crossed this period.
         await checkUsageAlerts(db.connect, w);
         // Plans (phase 16 C10b): a trial that has run its course, a downgrade whose time has come.
-        await applyPlanChanges(db.connect, w);
+        // (Reading the plan locks its row, which counts as a write: only a change is one.)
+        if ((await applyPlanChanges(quiet, w))?.length) sweptWrites = -1;
         // Invoices (phase 16 C10a): this period's invoice issued at its start, and charged.
         await issueDueInvoices(db.connect, w, env.billing ?? {});
         // Dunning (phase 16 C10c): a declined invoice tried again on day 1, 3 and 7.
@@ -1745,34 +1836,30 @@ export async function startLocalRelay(
           // The nightly near-duplicate check (phase 07, C2b).
           await scheduleDuplicateCheck(db.connect, w);
         }
-        await drainConversationOutbox(db.connect, w, (ids) =>
-          publishBatch(w, ids),
-        );
-        await drainJobStatusOutbox(db.connect, w, (id) =>
-          Promise.all(
-            [...clients]
-              .filter((c) => c.session?.workspace === w)
-              .map((c) => c.jobChanged(id)),
-          ).then(() => {}),
-        );
+        await drain(w);
       }
       // Operations (phase 17 O2): the once-a-minute check; its alert emails run with the next jobs.
       // Phase 17 L3a: then the status page's snapshot.
       if ((await checkOperations(db.connect, env.ops, { everyMs: options.ops?.everyMs ?? 60_000 })).checked) await afterCheck(db.connect, env.ops);
     })()
       .catch(() => {
+        sweptWrites = -1;
         console.error("Local recovery failed; persisted work will retry.");
       })
       .finally(() => {
         maintenance = undefined;
+        if (again) {
+          again = false;
+          maintain();
+        }
       });
   };
   const maintenanceTimer = setInterval(maintain, 1000);
   maintenanceTimer.unref();
   /**
    * Holds the upkeep above until the returned function is called, for a test that times page loads:
-   * each pass blocks this process for about 0.2 s (the database runs inside it), and so whatever
-   * page is loading. Hosted Relay has no such pause.
+   * after a write its sweeps share this process (the database runs inside it) with whatever page is
+   * loading. Hosted Relay has no such pause.
    */
   const holdUpkeep = async () => {
     held = true;
@@ -1782,7 +1869,9 @@ export async function startLocalRelay(
     };
   };
   env.dispatchJobs = async () => {
-    maintain();
+    // A pass under way may be past its jobs: another follows it, rather than waiting for the timer.
+    if (maintenance) again = true;
+    else maintain();
   };
   async function agent(
     body?: unknown,
