@@ -39,6 +39,10 @@
   made, or one from a notification or a link. It could say only "Conversation".
 - **Your workload count keeps up on a busy workspace.** It could stay out of date while other
   conversations kept changing.
+- **A report's details show in full.** Point at a number's ⓘ and what it counts floats over the page,
+  where it used to be cut off by its own card. A click or tap keeps it open; Escape closes it.
+- **The screen stays still while you scroll a conversation.** Long details beside it made the whole
+  page scroll, leaving the inbox half off the screen.
 
 ## Unreleased: A/B tests
 

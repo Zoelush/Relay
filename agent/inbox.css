@@ -60,6 +60,9 @@
   display: flex;
   min-height: 100dvh;
   height: 100dvh;
+  /* Its panels scroll, never the page: nothing inside can make the page taller than the window. */
+  position: relative;
+  overflow: clip;
   color: var(--pg-text);
   background: var(--pg-bg);
   font:
@@ -603,7 +606,8 @@ kbd { font:11px ui-monospace, monospace; border:1px solid var(--pg-border-strong
 .pg-copilot-similar small { color:var(--pg-muted); font-size:11px; }
 .pg-copilot-similar p { font-size:12px !important; color:var(--pg-text-2) !important; }
 /* Step D2: conversation details sidebar. */
-.pg-context { width:300px; flex-shrink:0; overflow:auto; border-left:1px solid var(--pg-border); background:var(--pg-surface); padding:16px; display:grid; align-content:start; gap:18px; font-size:13px; }
+/* Positioned, so the hidden labels inside scroll with it. */
+.pg-context { position:relative; width:300px; flex-shrink:0; overflow:auto; border-left:1px solid var(--pg-border); background:var(--pg-surface); padding:16px; display:grid; align-content:start; gap:18px; font-size:13px; }
 .pg-context h3 { margin:0 0 8px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--pg-text-3); }
 .pg-context dl { display:grid; grid-template-columns:auto 1fr; gap:4px 10px; margin:0; }
 .pg-context dt { color:var(--pg-muted); }
@@ -1950,14 +1954,15 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-rep-card { padding:16px 18px; display:flex; flex-direction:column; gap:10px; min-width:0; }
 .pg-rep-card.wide { grid-column:1 / -1; }
 .pg-rep-total { color:var(--pg-text); font-size:15px; font-weight:650; font-variant-numeric:tabular-nums; }
-.pg-rep-about { position:relative; }
-.pg-rep-about summary { display:grid; place-items:center; width:22px; height:22px; border-radius:6px; color:var(--pg-muted); cursor:pointer; list-style:none; }
-.pg-rep-about summary::-webkit-details-marker { display:none; }
-.pg-rep-about summary:hover, .pg-rep-about[open] summary { background:var(--pg-hover); color:var(--pg-text); }
-.pg-rep-about dl { position:absolute; z-index:5; top:26px; right:-6px; width:min(340px, 80vw); margin:0; padding:12px 14px; border:1px solid var(--pg-border); border-radius:10px; background:var(--pg-surface); box-shadow:0 12px 32px var(--pg-shadow-soft); font-size:12.5px; line-height:1.45; }
-.pg-rep-about dt { margin-top:8px; color:var(--pg-muted); font-size:11px; font-weight:600; letter-spacing:.6px; text-transform:uppercase; }
-.pg-rep-about dt:first-child { margin-top:0; }
-.pg-rep-about dd { margin:2px 0 0; color:var(--pg-text); }
+.pg-rep-about { flex:none; }
+.pg-rep-about > button { display:grid; place-items:center; width:22px; height:22px; padding:0; border:0; border-radius:6px; background:none; color:var(--pg-muted); }
+.pg-rep-about > button:hover, .pg-rep-about > button[aria-expanded="true"] { background:var(--pg-hover); color:var(--pg-text); }
+/* In the top layer, placed by About (agent/reports.tsx): the cards clip what's inside them. */
+.pg-rep-about-box { position:fixed; inset:auto; width:min(340px, calc(100vw - 16px)); margin:0; padding:12px 14px; overflow:auto; overscroll-behavior:contain; border:1px solid var(--pg-border); border-radius:10px; background:var(--pg-surface); color:var(--pg-text); box-shadow:0 12px 32px var(--pg-shadow-soft); font-size:12.5px; line-height:1.45; }
+.pg-rep-about-box dl { margin:0; }
+.pg-rep-about-box dt { margin-top:8px; color:var(--pg-muted); font-size:11px; font-weight:600; letter-spacing:.6px; text-transform:uppercase; }
+.pg-rep-about-box dt:first-child { margin-top:0; }
+.pg-rep-about-box dd { margin:2px 0 0; color:var(--pg-text); overflow-wrap:anywhere; }
 .pg-rep-skeleton { height:58px; margin-top:10px; border-radius:8px; background:linear-gradient(90deg, var(--pg-sunken) 25%, var(--pg-hover) 50%, var(--pg-sunken) 75%); background-size:200% 100%; animation:pg-rep-shimmer 1.3s ease-in-out infinite; }
 .pg-rep-skeleton.tall { height:180px; }
 @keyframes pg-rep-shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
@@ -2395,7 +2400,7 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 @keyframes pg-fade { from { opacity: 0; } }
 .pg-view-dialog, .pg-dialog { border: 1px solid var(--pg-border); box-shadow: 0 0 0 1px color-mix(in srgb, var(--pg-text) 4%, transparent), 0 24px 80px var(--pg-shadow); animation: pg-rise .18s cubic-bezier(.2, .9, .3, 1); }
 .pg-modal-backdrop { backdrop-filter: blur(4px); animation: pg-fade .15s ease; }
-.pg-menu-panel, .pg-account-menu, .pg-mention-list, .pg-cv-popover, .pg-wf-pathlist, .pg-rep-about dl { animation: pg-fade .12s ease; }
+.pg-menu-panel, .pg-account-menu, .pg-mention-list, .pg-cv-popover, .pg-wf-pathlist, .pg-rep-about-box { animation: pg-fade .12s ease; }
 
 /* Empty states have a face: the icon on its own lit tile, not a ghost in a void. */
 .pg-welcome svg { box-sizing: content-box; padding: 18px; border-radius: 26px; color: var(--pg-accent); background: color-mix(in srgb, var(--pg-accent) 10%, var(--pg-surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pg-accent) 22%, transparent), 0 18px 40px -18px color-mix(in srgb, var(--pg-accent) 50%, transparent); }
@@ -2412,7 +2417,7 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 
 @media (prefers-reduced-motion: reduce) {
   .pg-view-dialog, .pg-dialog, .pg-modal-backdrop, .pg-menu-panel, .pg-account-menu,
-  .pg-mention-list, .pg-cv-popover, .pg-wf-pathlist, .pg-rep-about dl { animation: none; }
+  .pg-mention-list, .pg-cv-popover, .pg-wf-pathlist, .pg-rep-about-box { animation: none; }
   .pg-settings-tile, .pg-zoe-action, .pg-primary, .pg-zoe-primary, .pg-composer footer button { transition: none; transform: none; }
 }
 
@@ -2459,7 +2464,7 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-modes small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 
 /* Glass, where a layer floats over work: menus, popovers and the canvas toolbar are frosted. */
-.pg-menu-panel, .pg-account-menu, .pg-mention-list, .pg-cv-popover, .pg-wf-pathlist, .pg-rep-about dl, .pg-wf-zoombar {
+.pg-menu-panel, .pg-account-menu, .pg-mention-list, .pg-cv-popover, .pg-wf-pathlist, .pg-rep-about-box, .pg-wf-zoombar {
   background: var(--pg-glass);
   backdrop-filter: blur(16px) saturate(1.4);
   -webkit-backdrop-filter: blur(16px) saturate(1.4);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownRight,
   ArrowRight,
@@ -35,7 +35,7 @@ import { LiveIcon, LivePage } from "./live";
  * reports, at `#reports` (the overview) and `#reports/<report>`: after Intercom's Reports. Every
  * number comes from the analytical store through `report-metric` (one metric, its previous period
  * and its breakdown, defined once in `lib/metrics.ts`); the page only lays them out. Each chart's
- * definition is one click away, from the same dictionary. Counts, medians and shares are computed on
+ * definition is shown from its icon, from the same dictionary. Counts, medians and shares are computed on
  * the server; here they're only formatted.
  */
 type Value =
@@ -635,26 +635,92 @@ function Overview({
   );
 }
 
-/** What a metric counts, from the dictionary: the same words as docs/METRICS.md. */
+/**
+ * What a metric counts, from the dictionary: the same words as docs/METRICS.md. Shown while its icon
+ * is pointed at or focused, and kept open by a click or tap until Escape, another click or a
+ * scroll. It's in the browser's top layer, so no card can cut it off.
+ */
 function About({ m }: { m: Metric }) {
+  const [open, setOpen] = useState<false | "shown" | "kept">(false);
+  const icon = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const wait = useRef<number | undefined>(undefined);
+  const id = useId();
+  const after = (ms: number, run: () => void) => {
+    window.clearTimeout(wait.current);
+    wait.current = window.setTimeout(run, ms);
+  };
+  // Long enough to cross from the icon to the box; one that's kept stays.
+  const show = () => after(80, () => setOpen((o) => o || "shown"));
+  const leave = () => after(150, () => setOpen((o) => (o === "kept" ? o : false)));
+  useEffect(() => () => window.clearTimeout(wait.current), []);
+  useLayoutEffect(() => {
+    const b = box.current;
+    const at = icon.current?.getBoundingClientRect();
+    if (!open || !b || !at) return;
+    if (!b.matches(":popover-open")) b.showPopover();
+    // Under the icon, or above it where there's more room; always inside the window.
+    const below = window.innerHeight - at.bottom - 14;
+    const above = at.top - 14;
+    const under = b.scrollHeight <= below || below >= above;
+    b.style.maxHeight = `${Math.max(under ? below : above, 80)}px`;
+    b.style.left = `${Math.max(8, Math.min(at.right - b.offsetWidth + 6, document.documentElement.clientWidth - b.offsetWidth - 8))}px`;
+    b.style.top = `${under ? at.bottom + 6 : at.top - 6 - b.offsetHeight}px`;
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const close = () => {
+      window.clearTimeout(wait.current);
+      setOpen(false);
+    };
+    const inside = (e: Event) => e.target instanceof Node && (box.current?.contains(e.target) || icon.current?.contains(e.target));
+    const key = (e: KeyboardEvent) => e.key === "Escape" && close();
+    const away = (e: Event) => !inside(e) && close();
+    document.addEventListener("keydown", key);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("scroll", away, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("keydown", key);
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("scroll", away, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [open]);
   return (
-    <details className="pg-rep-about">
-      <summary aria-label={`What ${m.name} counts`}>
+    <span className="pg-rep-about" onPointerEnter={(e) => e.pointerType === "mouse" && show()} onPointerLeave={(e) => e.pointerType === "mouse" && leave()}>
+      <button
+        ref={icon}
+        type="button"
+        aria-label={`What ${m.name} counts`}
+        aria-expanded={!!open}
+        aria-describedby={open ? id : undefined}
+        onFocus={(e) => e.currentTarget.matches(":focus-visible") && show()}
+        onBlur={leave}
+        onClick={() => {
+          window.clearTimeout(wait.current);
+          setOpen((o) => (o === "kept" ? false : "kept"));
+        }}
+      >
         <Info size={13} aria-hidden="true" />
-      </summary>
-      <dl>
-        <dt>Formula</dt>
-        <dd>{m.formula}</dd>
-        <dt>Counted at</dt>
-        <dd>{m.anchor}</dd>
-        <dt>Includes</dt>
-        <dd>{m.includes}</dd>
-        <dt>Excludes</dt>
-        <dd>{m.excludes}</dd>
-        <dt>Automation</dt>
-        <dd>{m.automation}</dd>
-      </dl>
-    </details>
+      </button>
+      {open && (
+        <div ref={box} id={id} popover="manual" role="tooltip" className="pg-rep-about-box">
+          <dl>
+            <dt>Formula</dt>
+            <dd>{m.formula}</dd>
+            <dt>Counted at</dt>
+            <dd>{m.anchor}</dd>
+            <dt>Includes</dt>
+            <dd>{m.includes}</dd>
+            <dt>Excludes</dt>
+            <dd>{m.excludes}</dd>
+            <dt>Automation</dt>
+            <dd>{m.automation}</dd>
+          </dl>
+        </div>
+      )}
+    </span>
   );
 }
 

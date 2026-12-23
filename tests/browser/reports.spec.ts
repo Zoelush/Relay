@@ -6,8 +6,8 @@ import { liveDashboard } from "../../server/live";
 
 /**
  * The Reports area (phase 14, R3; docs/REPORTING_STEP3.md): a customer's conversation reaches the
- * overview's flow, which matches the store's own answer; each number's definition is one click
- * away; the menu opens a pre-built report, broken down by channel. A teammate who may not view
+ * overview's flow, which matches the store's own answer; each number's definition is shown
+ * from its icon, whole; the menu opens a pre-built report, broken down by channel. A teammate who may not view
  * reports has no Reports in the strip, and the flow is refused to them.
  */
 let relay: Awaited<ReturnType<typeof startLocalRelay>>;
@@ -63,11 +63,42 @@ test("Reports sits before Outbound; the overview's flow matches the store, defin
   await expect(flow.getByRole("img")).toHaveAttribute("aria-label", new RegExp(`^Of ${expected.total} new conversations`));
   await expect(flow).toContainText("New conversations");
 
-  // A tile's number and, one click away, its definition from the dictionary.
+  // A tile's number and, from its icon, its definition from the dictionary.
   const frt = area.getByRole("region", { name: "First response time" });
   await expect(frt.getByTestId("value")).not.toBeEmpty();
-  await frt.getByLabel("What First response time counts").click();
-  await expect(frt).toContainText("From the customer's first message to the first teammate reply after it");
+  const about = frt.getByRole("button", { name: "What First response time counts" });
+  const box = area.getByRole("tooltip");
+  await about.hover();
+  await expect(box).toContainText("From the customer's first message to the first teammate reply after it");
+  // Whole: each corner of it is what's on top there, past the tile's own edges.
+  await expect
+    .poll(() =>
+      box.evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        const tile = e.closest("section")!.getBoundingClientRect();
+        const corners = [[r.left + 14, r.top + 14], [r.right - 14, r.top + 14], [r.left + 14, r.bottom - 14], [r.right - 14, r.bottom - 14]];
+        return { over: r.height > tile.height, whole: corners.every(([x, y]) => e.contains(document.elementFromPoint(x, y))) };
+      }),
+    )
+    .toEqual({ over: true, whole: true });
+  // The pointer can go into it; elsewhere, it goes.
+  await box.hover();
+  await page.waitForTimeout(300);
+  await expect(box).toBeVisible();
+  await area.getByRole("heading", { name: "Overview", level: 2 }).hover();
+  await expect(box).toHaveCount(0);
+  // Kept by a click until Escape; from the keyboard, focus is enough.
+  await about.click();
+  await area.getByRole("heading", { name: "Overview", level: 2 }).hover();
+  await page.waitForTimeout(300);
+  await expect(box).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(box).toHaveCount(0);
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(about).toBeFocused();
+  await expect(box).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // The menu opens a report; its channel breakdown names the messenger.
   await area.getByRole("navigation", { name: "Reports" }).getByRole("button", { name: "Conversations" }).click();

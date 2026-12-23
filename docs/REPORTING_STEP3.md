@@ -35,7 +35,7 @@ Reports have their own place in the app: **Reports** in the strip, just before O
   - **Every period appears,** quiet ones as gaps, with the busiest one read out and the hovered one named.
   - **Over 62 days,** daily charts become weekly so bars stay readable.
 - **Brand, channel, team, teammate or item is a ranked bar list,** by name, with a share's parts beside it.
-- **Every chart's definition is one click away** (ⓘ): its formula, when it's counted, what's in and out, and how automation is treated, from `lib/metrics.ts`. These are the same words as `docs/METRICS.md`.
+- **Every chart's definition is shown from its icon** (ⓘ), when it's pointed at, focused or clicked: its formula, when it's counted, what's in and out, and how automation is treated, from `lib/metrics.ts`. These are the same words as `docs/METRICS.md`.
 
 **Look:**
 - **Colours:** every colour is a token. Each card takes a tint in turn, and Reports is violet in the strip.
