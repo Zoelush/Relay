@@ -503,6 +503,7 @@ footer strong {
   --text: #f3f3f5;
   --muted: #a8a8b2;
   --border: #3d3d44;
+  --error: #ff9aa3;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -515,6 +516,7 @@ footer strong {
     --text: #f3f3f5;
     --muted: #a8a8b2;
     --border: #3d3d44;
+    --error: #ff9aa3;
     color-scheme: dark;
   }
 }

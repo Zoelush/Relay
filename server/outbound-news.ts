@@ -38,13 +38,13 @@ export type NewsSummary = {
 export type NewsItem = NewsSummary & { doc: RichDoc };
 
 /** Who's asking: their contact, and everyone merged into them, whose reads and reactions are theirs. */
-type Person = { contactId: string; family: string[] };
+export type Person = { contactId: string; family: string[] };
 const FAMILY = `WITH RECURSIVE family AS (SELECT $2::text AS id UNION SELECT k.id FROM contacts k JOIN family f ON k.merged_into_contact_id=f.id WHERE k.workspace_id=$1) SELECT id FROM family`;
-async function personOf(db: Sql, w: string, identityId: string): Promise<Person | null> {
+export async function personOf(db: Sql, w: string, identityId: string): Promise<Person | null> {
   const mapping = (await db.query<{ contact_id: string }>("SELECT contact_id FROM identity_contact_mappings WHERE workspace_id=$1 AND identity_id=$2", [w, identityId])).rows[0];
   return mapping ? withFamily(db, w, await resolveContact(db, w, mapping.contact_id)) : null;
 }
-async function withFamily(db: Sql, w: string, contactId: string): Promise<Person> {
+export async function withFamily(db: Sql, w: string, contactId: string): Promise<Person> {
   return { contactId, family: (await db.query<{ id: string }>(FAMILY, [w, contactId])).rows.map((r) => r.id) };
 }
 

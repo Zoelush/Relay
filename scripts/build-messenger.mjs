@@ -2,7 +2,7 @@ import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 await build({
-  entryPoints: ["messenger/frame.tsx"],
+  entryPoints: ["messenger/frame.tsx", "messenger/survey-card.tsx"],
   outdir: "public/messenger",
   bundle: true,
   minify: true,

@@ -369,4 +369,52 @@ outside the audience has no News tab; an opted-out person can read it but gets n
 without a title can't go live, and the editor offers no control group or A/B test, which the API
 refuses in words), a CHANGELOG entry and `docs/OUTBOUND_STEP8.md`.
 
-Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a).
+## O6b: surveys in the messenger, and after a conversation closes (done locally, 23 December 2026: `docs/OUTBOUND_STEP9.md`)
+
+Decided on 23 December 2026: surveys are split in two. **O6b** (this step) is the survey itself, in
+the messenger and after a conversation closes; **O6c** adds surveys by email. The after-close
+survey's 1 to 5 answer **is the conversation's rating**. In the messenger a survey is **a small card
+above the launcher**; after a close it's **inside the conversation**. Results are **on the survey
+itself, with a CSV export**; the Reports dataset comes later.
+
+Why now: the server accepts a rating and the CSAT report reads it, but nothing in the messenger asks
+for one, so live CSAT counts only imported ratings.
+
+1. **An eighth type, `survey`** (flag `outbound_survey_v1`, off by default): a title, a sender, 1 to
+   10 questions and a thank-you line, in plain text.
+2. **Questions:** rating (1 to 5), NPS (0 to 10), multiple choice (one or several of 2 to 10),
+   dropdown (one of 2 to 50), free text (2,000 characters). Each can be required or skippable, and
+   has an id that never changes, so results survive an edit.
+3. **Branching:** each question can have rules ("at most 3", "is Billing", "answered") that go to a
+   LATER question or to the end; otherwise the next one. Only forward, so a survey always ends. One
+   function in `lib/survey.ts` decides the next question, for the server, the messenger and the editor.
+4. **In the messenger:** the existing deliveries (once, ongoing, on an event, recurring), page rules,
+   caps, quiet hours and subscription, through `admit`. The card stays across pages until it's
+   finished or dismissed. It never takes focus or opens the messenger, and waits while a chat or post
+   is opening. It's in Relay's own frame, so the host page can't read the answers.
+5. **After a conversation closes** (a new delivery, `close`, for surveys only): the first question is
+   the 1 to 5 rating. Closing enters the customer, at most once per conversation; it shows inside the
+   conversation while it's closed, and for 7 days. Only messenger conversations the customer wrote
+   in: not internal tickets, merged conversations or blocked people. Also through `admit`.
+6. **Answers** are saved as each is given, so an unfinished survey still counts what was answered. A
+   response stays on the version it started. The server checks every answer against its question and
+   the path taken.
+7. **Results on the survey:** shown, started, completed and dismissed; each question's answers; the
+   NPS score (9 to 10 less 0 to 6) with its count; free text, newest first; a link to the
+   conversation. The CSV export is recorded in the audit log, and cells that could run as formulas
+   are made safe.
+8. **Not in O6b:** email (O6c), the Reports dataset, A/B tests of surveys (refused in words), images,
+   going back to an earlier question.
+
+**How:** migration 0136 widens the type check and adds `survey_responses` (one per entry) and
+`survey_answers`, both with row-level security, in `server/test-copy.ts`, `server/erasure.ts` and the
+person's data export. `server/outbound-surveys.ts` holds the logic. The rollback pauses live surveys
+and suppresses waiting entries; responses and ratings stay.
+
+**Ships with:** seeds (a live NPS survey and an after-close one), unit tests (questions, every branch
+rule, forward-only, versions, merges, another workspace refused, erasure, rollback, CSV), an e2e
+happy path (a branch taken on the card; an after-close rating reaching the CSAT report) and failure
+path (a refused survey, a lost connection mid-answer, a dismissal), a CHANGELOG entry and
+`docs/OUTBOUND_STEP9.md`.
+
+Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a), `docs/OUTBOUND_STEP9.md` (O6b).

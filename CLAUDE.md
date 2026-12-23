@@ -285,7 +285,7 @@ events, subscription types and segments (`segments_v1`), and O2, the engine and 
 and O3, the Outbound area (`agent/outbound.tsx`, `#outbound`) and banners, are done locally (`docs/OUTBOUND_STEP1.md` to `STEP3.md`):
 the scope (O1 to O3) is complete. O4a, email campaigns (`server/email-campaign.ts`, `outbound_email_v1`), is done locally
 (`docs/OUTBOUND_STEP4.md`), without point 8 (the lead token), which waits for a decision. O4b, posts in the messenger and
-audiences from a CSV (`server/outbound-posts.ts`, `lib/csv.ts`, `outbound_post_v1`), is done locally (`docs/OUTBOUND_STEP5.md`); O4c, broadcasts by text and WhatsApp (`server/outbound-broadcasts.ts`, `outbound_broadcast_v1`), is done locally (`docs/OUTBOUND_STEP6.md`); O5, A/B tests (`outbound_ab_v1`), is done locally (`docs/OUTBOUND_STEP7.md`); O6a, news items (`server/outbound-news.ts`, `outbound_news_v1`), is done locally (`docs/OUTBOUND_STEP8.md`); O6b (surveys) is next, planned before it starts, then O7 to O9. Phase 14 (`docs/REPORTING_PLAN.md`, scope R1 to R4): R1 (the store
+audiences from a CSV (`server/outbound-posts.ts`, `lib/csv.ts`, `outbound_post_v1`), is done locally (`docs/OUTBOUND_STEP5.md`); O4c, broadcasts by text and WhatsApp (`server/outbound-broadcasts.ts`, `outbound_broadcast_v1`), is done locally (`docs/OUTBOUND_STEP6.md`); O5, A/B tests (`outbound_ab_v1`), is done locally (`docs/OUTBOUND_STEP7.md`); O6a, news items (`server/outbound-news.ts`, `outbound_news_v1`), is done locally (`docs/OUTBOUND_STEP8.md`); O6b, surveys in the messenger and after a conversation closes (`server/outbound-surveys.ts`, `lib/survey.ts`, `outbound_survey_v1`), is done locally (`docs/OUTBOUND_STEP9.md`); O6c (surveys by email) is next, planned before it starts, then O7 to O9. Phase 14 (`docs/REPORTING_PLAN.md`, scope R1 to R4): R1 (the store
 and dictionary) and R2 (datasets, the query layer `server/reports.ts`, and the benchmark) and R3 (the Reports area, `agent/reports.tsx`,
 `#reports`, in the strip before Outbound) and R4 (the live dashboard, `agent/live.tsx`, `#reports/live`, linked from the inbox menu) are done locally
 (`docs/REPORTING_STEP1.md` to `STEP4.md`, `reports_v1`): the scope (R1 to R4) is complete; R5 to R7 wait until asked. The live dashboard
@@ -421,7 +421,9 @@ Tokens are kept only as hashes. Reports read only the analytical store
 which is idempotent. Every metric is defined once in `lib/metrics.ts`; regenerate `docs/METRICS.md` with `npm run metrics:doc` (a test
 compares them). Contact attributes in reports are the snapshot taken when the conversation started (`conversation_snapshots`); only
 name and email are live. Durations use only phase 06's `businessMilliseconds`. A banner is drawn only by the loader (`showBanner`, its own shadow
-root, brand colours from `theme.css`); clicks and closes are recorded only on the person's own entry (`outboundAction`). Every
+root, brand colours from `theme.css`); clicks and closes are recorded only on the person's own entry (`outboundAction`). A survey's
+card is Relay's own page in a frame (`messenger/survey-card.tsx`), so the site can't read the answers; which question comes next is only
+`nextQuestion` (`lib/survey.ts`), always forward, and the server works out where someone is from the answers it kept (`answerSurvey`). Every
 outbound message to a person goes through `admit` (their lock row, re-entry, holdout, subscription, quiet hours, both caps, then the
 type's delivery); never send outbound around it, and keep `tests/postgres/outbound.test.ts` (the burst) passing. A campaign
 email is a `channel_deliveries` row naming exactly one of a part, an entry or a test (`channel_deliveries_one_source`), built

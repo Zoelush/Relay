@@ -494,7 +494,7 @@ async function oneVersionProblems(db: Sql, w: string, def: OutboundDefinition, m
   else if (def.type === "sms" && type.channel !== "sms") out.push("A text needs an SMS subscription type.");
   else if (def.type === "whatsapp" && type.channel !== "whatsapp") out.push("A WhatsApp message needs a WhatsApp subscription type.");
   else if (!isSent(def.type) && type.channel !== "in_app") out.push("An in-app message needs an in-app subscription type.");
-  if ((def.type === "chat" || def.type === "post" || def.type === "news") && !(await db.query("SELECT 1 FROM teammates WHERE workspace_id=$1 AND id=$2", [w, def.content.senderId])).rows.length) out.push("Choose a teammate to send it.");
+  if ((def.type === "chat" || def.type === "post" || def.type === "news" || def.type === "survey") && !(await db.query("SELECT 1 FROM teammates WHERE workspace_id=$1 AND id=$2", [w, def.content.senderId])).rows.length) out.push("Choose a teammate to send it.");
   // O4b: a post's placeholders name real attributes, as an email's do; posts only while they're on.
   if (def.type === "post") {
     const { placeholderProblems } = await import("./email-campaign");
@@ -506,6 +506,12 @@ async function oneVersionProblems(db: Sql, w: string, def: OutboundDefinition, m
     const { placeholderProblems } = await import("./email-campaign");
     if (!(await (await import("./outbound-news")).newsOn(db, w))) out.push("News items are not enabled for this workspace.");
     out.push(...(await placeholderProblems(db, w, def.content.doc, "news item")));
+  }
+  // O6b: surveys only while they're on; a question that's been live keeps its type.
+  if (def.type === "survey") {
+    const { changedKinds, surveysOn } = await import("./outbound-surveys");
+    if (!(await surveysOn(db, w))) out.push("Surveys are not enabled for this workspace.");
+    if (messageId) out.push(...(await changedKinds(db, w, messageId, def.content.questions ?? [])));
   }
   // O4c: a broadcast's brand, number, template and length.
   if (def.type === "sms" || def.type === "whatsapp") out.push(...(await (await import("./outbound-broadcasts")).broadcastProblemsHere(db, w, def)));
@@ -569,7 +575,9 @@ async function stats(db: Sql, w: string, messageId: string, goal: OutboundDefini
   }
   // O6a: a news item's readers and reactions (reading isn't an entry).
   const news = type === "news" ? await (await import("./outbound-news")).newsStats(db, w, messageId) : undefined;
-  return { ...out, test: await testReadout(db, w, messageId), ...(news ? { news } : {}) };
+  // O6b: a survey's results.
+  const survey = type === "survey" ? await (await import("./outbound-surveys")).surveyStats(db, w, messageId) : undefined;
+  return { ...out, test: await testReadout(db, w, messageId), ...(news ? { news } : {}), ...(survey ? { survey } : {}) };
 }
 
 /** O5: two tests are the same one when their versions and numbers match (the sample size follows). */
@@ -659,6 +667,8 @@ export async function readOutbound(db: Sql, w: string, principal: string) {
       posts: await (await import("./outbound-posts")).postsOn(db, w),
       // O6a: whether news items can be made.
       news: await (await import("./outbound-news")).newsOn(db, w),
+      // O6b: whether surveys can be made.
+      surveys: await (await import("./outbound-surveys")).surveysOn(db, w),
       // O4c: whether texts and WhatsApp broadcasts can be made, and what they offer.
       broadcasts: await (await import("./outbound-broadcasts")).broadcastChoices(db, w),
       // O5: whether A/B tests can be added.
@@ -752,7 +762,7 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
     const title = typeof p.title === "string" ? p.title.trim() : undefined;
     if (title !== undefined && (!title || title.length > 120)) invalid("Name the message (120 characters at most).");
     if (p.action === "create") {
-      if (!(OUTBOUND_TYPES as readonly unknown[]).includes(p.type)) invalid("Choose the message type: chat, banner, email, post, text, WhatsApp or news item.");
+      if (!(OUTBOUND_TYPES as readonly unknown[]).includes(p.type)) invalid("Choose the message type: chat, banner, email, post, text, WhatsApp, news item or survey.");
       const type = p.type as OutboundType;
       // O4c: texts and WhatsApp broadcasts only once they're on (with the channel).
       if ((type === "sms" || type === "whatsapp") && !(await (await import("./outbound-broadcasts")).broadcastsOn(db, w, type)))
@@ -761,6 +771,8 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
       if (type === "post" && !(await (await import("./outbound-posts")).postsOn(db, w))) invalid("Posts are not enabled for this workspace.");
       // O6a: news items only once they're on.
       if (type === "news" && !(await (await import("./outbound-news")).newsOn(db, w))) invalid("News items are not enabled for this workspace.");
+      // O6b: surveys only once they're on.
+      if (type === "survey" && !(await (await import("./outbound-surveys")).surveysOn(db, w))) invalid("Surveys are not enabled for this workspace.");
       // O4a: emails only once they're on (with email itself).
       if (type === "email" && !(await (await import("./email-campaign")).campaignsOn(db, w))) invalid("Email campaigns are not enabled for this workspace.");
       const id = crypto.randomUUID();

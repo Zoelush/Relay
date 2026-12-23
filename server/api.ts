@@ -232,6 +232,7 @@ import { changeSubscriptionTypes, preferencePage, readSubscriptionTypes } from "
 import { changeOutboundMessage, changeOutboundSettings, dueBanner, dueInApp, outboundAction, outboundOn, outboundSeen, readOutbound, readOutboundEmail, readOutboundMessage } from "./outbound";
 import { duePost, postReply, postsFor, uploadList } from "./outbound-posts";
 import { dueNews, newsFor, reactToNews, readNews } from "./outbound-news";
+import { answerSurvey, dismissSurvey, dueSurvey, exportSurvey, surveyAfterClose, surveyWords } from "./outbound-surveys";
 import { changeOutboundEmail, trackClick, trackOpen, unsubscribe } from "./email-campaign";
 import { deviceOf } from "../lib/outbound";
 import { readReportingStatus, reportFlow, reportMetric, reportsOn, type AnalyticsStore } from "./analytics";
@@ -1685,6 +1686,7 @@ async function routeApi(
             "/v1/agent/outbound",
             "/v1/agent/outbound-message",
             "/v1/agent/outbound-email",
+            "/v1/agent/survey-words",
             "/v1/agent/reporting-status",
             "/v1/agent/live-dashboard",
             "/v1/agent/developer-settings",
@@ -1837,6 +1839,7 @@ async function routeApi(
               "/v1/agent/outbound-settings",
               "/v1/agent/outbound-email",
               "/v1/agent/outbound-list",
+              "/v1/agent/survey-export",
               "/v1/agent/report-metric",
               "/v1/agent/report-flow",
               "/v1/agent/developer-token",
@@ -2440,6 +2443,9 @@ async function routeApi(
         if (url.pathname === "/v1/agent/outbound-list")
           // Phase 13 O4b: a CSV uploaded as a message's list (matched to people; never creating anyone).
           return json(await tenant(env.connect, workspace, (db) => uploadList(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
+        if (url.pathname === "/v1/agent/survey-export")
+          // Phase 13 O6b: a survey's responses as CSV (recorded in the audit log).
+          return json(await tenant(env.connect, workspace, (db) => exportSurvey(db, workspace, principal, String(p.id ?? ""))));
         if (url.pathname === "/v1/agent/outbound-email")
           // Phase 13 O4a: a brand's postal address and default template, or the domains clicks aren't tracked on.
           return json(await tenant(env.connect, workspace, (db) => changeOutboundEmail(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
@@ -3239,6 +3245,13 @@ async function routeApi(
       if (url.pathname === "/v1/agent/outbound-message")
         // Phase 13 O2: one message: its draft and what stops it, versions, numbers and latest entries.
         return json(await tenant(env.connect, workspace, (db) => readOutboundMessage(db, workspace, principal, url.searchParams.get("id") ?? "")));
+      if (url.pathname === "/v1/agent/survey-words")
+        // Phase 13 O6b: what people wrote for one of a survey's questions.
+        return json(
+          await tenant(env.connect, workspace, (db) =>
+            surveyWords(db, workspace, principal, url.searchParams.get("id") ?? "", url.searchParams.get("question") ?? "", url.searchParams.get("before") ?? undefined),
+          ),
+        );
       if (url.pathname === "/v1/agent/outbound-email")
         // Phase 13 O4a: Settings › Outbound's email part.
         return json(await tenant(env.connect, workspace, (db) => readOutboundEmail(db, workspace, principal)));
@@ -4074,6 +4087,15 @@ async function routeApi(
     if (url.pathname === "/v1/messenger/news" && req.method === "GET")
       // Phase 13 O6a: the News space: the items this person's audience can read, and how many are unread.
       return json(await tenant(env.connect, s.workspace, (db) => newsFor(db, s.workspace, s)));
+    if (url.pathname === "/v1/messenger/survey" && req.method === "GET")
+      // Phase 13 O6b: the survey about a closed conversation of theirs, if there's one.
+      return json({
+        survey: await tenant(env.connect, s.workspace, async (db) => {
+          const c = await conversation(db, s.workspace, url.searchParams.get("conversation") ?? "");
+          await access(db, s.workspace, c, actor);
+          return surveyAfterClose(db, s.workspace, s, c);
+        }),
+      });
     if (url.pathname === "/v1/messenger/history" && req.method === "GET")
       return json(
         await historyPage(
@@ -4202,7 +4224,10 @@ async function routeApi(
           // O4b: a new post (at most one), unless a chat is opening.
           const posts = outbound.length ? [] : await duePost(db, s.workspace, s, ctx);
           // O6a: news items pushed to them (counted on the News tab; the messenger doesn't open).
-          return { outbound, banners: await dueBanner(db, s.workspace, s, ctx), posts, news: await dueNews(db, s.workspace, s, ctx) };
+          const news = await dueNews(db, s.workspace, s, ctx);
+          // O6b: a survey's card (at most one); no new one while a chat, a post or the messenger is open.
+          const surveys = await dueSurvey(db, s.workspace, s, ctx, !outbound.length && !posts.length && p.open !== true);
+          return { outbound, banners: await dueBanner(db, s.workspace, s, ctx), posts, news, surveys };
         });
         if (result.outbound.length) await env.notify?.(s.workspace, "");
         return json(result);
@@ -4221,6 +4246,17 @@ async function routeApi(
       if (url.pathname === "/v1/messenger/news-react")
         // Phase 13 O6a: a reaction to a news item, or one taken back (`reaction: null`).
         return json({ item: await tenant(env.connect, s.workspace, (db) => reactToNews(db, s.workspace, s, String(p.id ?? ""), p.reaction ?? null)) });
+      if (url.pathname === "/v1/messenger/survey-answer") {
+        // Phase 13 O6b: one answer (null: skipped); the first after a close is the conversation's rating.
+        const r = await tenant(env.connect, s.workspace, (db) =>
+          answerSurvey(db, s.workspace, s, { entryId: String(p.entryId ?? ""), questionId: String(p.questionId ?? ""), answer: p.answer ?? null }),
+        );
+        if (r.rated) await env.notify?.(s.workspace, r.rated);
+        return json({ survey: r.survey });
+      }
+      if (url.pathname === "/v1/messenger/survey-dismiss")
+        // Phase 13 O6b: a survey closed without finishing.
+        return json(await tenant(env.connect, s.workspace, (db) => dismissSurvey(db, s.workspace, s, String(p.entryId ?? ""))));
       if (url.pathname === "/v1/messenger/outbound")
         // Phase 13 O3: an in-app message's action clicked, or the banner closed.
         return json(await tenant(env.connect, s.workspace, (db) => outboundAction(db, s.workspace, s.identityId, String(p.entryId ?? ""), String(p.action ?? ""))));

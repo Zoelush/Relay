@@ -528,6 +528,8 @@ kbd { font:11px ui-monospace, monospace; border:1px solid var(--pg-border-strong
 /* Phase 13 O4b: the audience's uploaded list. */
 .pg-outbound-list { display:grid; gap:6px; }
 .pg-outbound-list p { margin:0; font-size:13px; }
+/* Holds its hidden input, which otherwise makes the whole page taller than the window. */
+.pg-file-button { position:relative; }
 .pg-file-button:focus-within { outline:2px solid var(--pg-accent); outline-offset:2px; }
 .pg-actions { display:grid; gap:6px; border:1px solid var(--pg-border); border-radius:8px; padding:8px 10px; }
 .pg-actions legend { font-size:12px; color:var(--pg-text-3); }
@@ -1882,6 +1884,28 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-outbound-ab { margin-top:14px; display:flex; flex-direction:column; gap:8px; }
 .pg-outbound-ab h4 { margin:0; font-size:13px; }
 .pg-outbound-versus { margin:0; padding-left:18px; font-size:13px; }
+/* Phase 13 O6b: a survey's questions, "Try it" (the messenger's form in the app's colours) and results. */
+.pg-survey-question { margin:0; padding:12px; border:1px solid var(--pg-border); border-radius:10px; min-width:0; display:flex; flex-direction:column; gap:10px; }
+.pg-survey-question-head { display:flex; align-items:center; gap:8px; }
+.pg-survey-question-head > span { flex:1; font-size:12px; }
+.pg-survey-question p { margin:0; font-size:12px; }
+.pg-survey-question > input, .pg-survey-options input { width:100%; padding:7px 9px; border:1px solid var(--pg-input-border); border-radius:8px; background:var(--pg-surface); color:var(--pg-text); font:inherit; }
+.pg-survey-question .pg-people-rule select:last-of-type { flex:1 1 110px; min-width:0; max-width:230px; }
+.pg-survey-options { display:flex; flex-direction:column; gap:6px; align-items:flex-start; }
+.pg-survey-options > div { display:flex; gap:6px; width:100%; }
+.pg-survey-try { --text:var(--pg-text); --muted:var(--pg-muted); --surface:var(--pg-surface); --border:var(--pg-input-border); --accent:var(--pg-accent-fill); --on-accent:var(--pg-on-accent); --accent-text:var(--pg-accent); --error:var(--pg-danger-text); max-width:360px; padding:14px; border:1px solid var(--pg-border); border-radius:14px; background:var(--pg-surface); }
+.pg-survey-try > p { margin:0 0 10px; font-size:12px; }
+.pg-survey-try > p:last-child { margin:12px 0 0; }
+.pg-survey-results { display:flex; flex-direction:column; gap:18px; margin-top:12px; }
+.pg-survey-result h4 { margin:0; font-size:13px; overflow-wrap:anywhere; }
+.pg-survey-result p { margin:4px 0; font-size:13px; }
+.pg-survey-result table { width:100%; border-collapse:collapse; font-size:13px; }
+.pg-survey-result th { text-align:start; font-weight:400; padding:3px 8px 3px 0; overflow-wrap:anywhere; max-width:160px; }
+.pg-survey-result td:last-child { text-align:end; white-space:nowrap; font-variant-numeric:tabular-nums; padding-inline-start:8px; }
+.pg-survey-bar { width:45%; }
+.pg-survey-bar span { display:block; height:8px; width:var(--share); min-width:2px; border-radius:4px; background:var(--pg-accent-fill); }
+.pg-survey-words { list-style:none; margin:6px 0; padding:0; display:flex; flex-direction:column; gap:10px; }
+.pg-survey-words p { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
 
 /* Settings › Reporting data (phase 14 R1): the metric dictionary. */
 .pg-metrics { margin:0; display:flex; flex-direction:column; gap:4px; }

@@ -237,7 +237,7 @@ Shared terms:
 
 - **Formula:** Of ratings given in the period, the share of 4 or 5 out of 5.
 - **Anchored to:** When the rating was given.
-- **Includes:** Conversation ratings (surveys arrive with outbound O6, outside the current scope).
+- **Includes:** Conversation ratings, including those given in a survey after a conversation closes.
 - **Excludes:** A rating changed later counts as its latest value, once.
 - **Automation:** Conversations Zoe resolved alone are included, and can be broken down by whether Zoe was involved.
 - **Unit:** percent
@@ -246,7 +246,7 @@ Shared terms:
 
 - **Formula:** Of conversations closed in the period, the share rated.
 - **Anchored to:** The close's time.
-- **Includes:** Conversations where a rating was asked for.
+- **Includes:** Every conversation closed, whether or not a rating was asked for.
 - **Excludes:** Internal tickets.
 - **Automation:** Conversations Zoe resolved alone are included, as in CSAT.
 - **Unit:** percent

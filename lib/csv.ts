@@ -69,3 +69,6 @@ export const headerKey = (h: string) => h.trim().toLowerCase().replace(/[\s-]+/g
 
 /** One field as a CSV cell: quoted when it holds a separator, a quote or a line break. */
 export const csvCell = (v: string) => (/[",;\t\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+
+/** Words someone else wrote, for a cell: a spreadsheet would run one starting with `=`, `+`, `-` or `@` as a formula. Numbers stay. */
+export const csvText = (v: string) => (/^[\s]*[=+\-@]/.test(v) && !/^-?\d+(\.\d+)?$/.test(v) ? "'" + v : v);

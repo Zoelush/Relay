@@ -498,6 +498,8 @@ async function transition(
       "UPDATE conversation_cycles SET closed_at=$3,closed_seq=$4 WHERE workspace_id=$1 AND conversation_id=$2 AND closed_at IS NULL",
       [w, c.id, part.created_at, part.seq],
     );
+  // Phase 13 O6b: whoever wrote in may be asked how it went.
+  if (state === "closed") await (await import("./outbound-surveys")).enterOnClose(db, w, c);
   if (state === "open" && c.status === "closed")
     await db.query(
       "INSERT INTO conversation_cycles(workspace_id,conversation_id,opened_seq,opened_at) VALUES($1,$2,$3,$4)",

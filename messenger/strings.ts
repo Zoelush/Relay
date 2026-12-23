@@ -124,6 +124,14 @@ const en = {
   postDismiss: "Dismiss",
   posts: "News",
   postFrom: "From {name}",
+  // Phase 13 O6b: surveys.
+  surveySkip: "Skip",
+  surveyNext: "Next",
+  surveyOf: "{n} out of {max}",
+  surveyMany: "Choose all that apply",
+  surveyChoose: "Choose…",
+  surveyClose: "Close survey",
+  surveyThanks: "Thank you",
   // Phase 13 O6a: the News space.
   news: "News",
   newsUnread: "{n} unread",
@@ -254,6 +262,13 @@ const ar: typeof en = {
   posts: "الأخبار",
   postFrom: "من {name}",
   // Phase 13 O6a: the News space.
+  surveySkip: "تخطٍّ",
+  surveyNext: "التالي",
+  surveyOf: "{n} من {max}",
+  surveyMany: "اختر كل ما ينطبق",
+  surveyChoose: "اختر…",
+  surveyClose: "إغلاق الاستبيان",
+  surveyThanks: "شكرًا لك",
   news: "الأخبار",
   newsUnread: "{n} غير مقروءة",
   newsSeeAll: "عرض كل الأخبار",

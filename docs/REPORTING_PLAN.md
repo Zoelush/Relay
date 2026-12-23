@@ -17,7 +17,7 @@ The brief's warning shapes everything: reports never query the tables that serve
 - **An analytical store:** STATUS says it isn't built or provisioned.
 - **Attribute snapshots, a metric dictionary, and any reports area.**
 - **Phase 10 (copilot) was skipped,** so there's no copilot usage to report on.
-- **Surveys (outbound O6) are outside phase 13's scope,** so CSAT comes from conversation ratings only.
+- **Surveys (outbound O6b) give CSAT its ratings:** the first answer of a survey after a conversation closes is the conversation's rating. A survey's other answers are on its own page; they aren't a dataset here yet.
 
 ## Steps
 
@@ -43,7 +43,7 @@ Each step ships the usual: migration and rollback, seed, unit tests, an end-to-e
 4. **One definition of each metric,** in code (`lib/metrics.ts`), used by every report. `docs/METRICS.md` is written alongside, and a test fails if they disagree.
 5. **Durations use only phase 06's business-time engine,** with the calendar pinned on the conversation (as SLAs do).
 6. **The real-time dashboard reads live counters,** never the history. It's refreshed every few seconds from small aggregate queries on indexed columns, with a test bounding their cost.
-7. **Phase 10's copilot report is left out** (phase 10 was skipped), and **survey responses wait for outbound O6.** CSAT comes from conversation ratings.
+7. **Phase 10's copilot report is left out** (phase 10 was skipped), and **survey responses wait for outbound O6** (O6b shows them on the survey itself). CSAT comes from conversation ratings.
 
 ## Needs you
 
