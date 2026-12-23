@@ -79,14 +79,20 @@ export function WorkloadBar({
   const [panel, setPanel] = useState(false);
   const [notice, setNotice] = useState("");
   const [reload, setReload] = useState(0);
+  // Any answer newer than the one shown is used, though a later one is already asked for: on a busy
+  // workspace there may always be one, and waiting for the last would leave the count out of date.
+  const asked = useRef(0),
+    shown = useRef(0);
   useEffect(() => {
-    let live = true;
-    api<Workload>("workload")
-      .then((w) => live && setData(w))
-      .catch(() => live && setData(null));
-    return () => {
-      live = false;
+    const n = ++asked.current;
+    const use = (w: Workload | null) => {
+      if (n < shown.current) return;
+      shown.current = n;
+      setData(w);
     };
+    api<Workload>("workload")
+      .then(use)
+      .catch(() => n === asked.current && use(null));
   }, [revision, reload]);
   const next = async () => {
     setNotice("");

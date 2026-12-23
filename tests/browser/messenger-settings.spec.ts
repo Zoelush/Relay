@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Browser } from "@playwright/test";
+import { test, expect, type Page, type Browser } from "./test";
 import { startLocalRelay } from "../../scripts/local-relay";
 import { tenant } from "../../server/db";
 import { audience, section, setLive } from "./messenger-sections";

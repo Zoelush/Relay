@@ -101,7 +101,7 @@ Run `npm run dev:relay`, then:
   - **Through the API:**
     - Off by default, refused in words, then on.
     - The size fixed at go-live.
-    - 80 visitors, each shown their version's banner text and whether it closes.
+    - 100 visitors, each shown their version's banner text and whether it closes.
     - The lock (versions, goal), with other changes still allowed.
     - The readout: nothing until windows close, then B ahead from the first 29 of each.
     - Choosing: a bad variant refused, another workspace refused, B chosen, a later visitor shown B as `message`, someone already in A still shown A, and choosing again refused.

@@ -698,6 +698,7 @@ export function Settings({
   macros,
   onLink,
   onProfile,
+  onWorkspace,
   onDirectory,
   onOpenConversation,
 }: {
@@ -710,6 +711,8 @@ export function Settings({
   onLink: (target: Link) => void;
   /** Your profile changed: the app updates your name, signature and alerts. */
   onProfile: (profile: Profile) => void;
+  /** The workspace was renamed: the app shows its new name (the account menu). */
+  onWorkspace: (name: string) => void;
   /** Teams or tags changed: the app reloads its directory of names. */
   onDirectory?: () => void;
   /** Phase 17 O1: opens a conversation in the inbox (Settings › Traces). */
@@ -912,7 +915,7 @@ export function Settings({
               onTheme={onTheme}
             />
           ) : current.id === "general" ? (
-            <GeneralPage menu={menu} page={current} />
+            <GeneralPage menu={menu} page={current} onSaved={onWorkspace} />
           ) : current.id === "teammates" ? (
             <TeammatesPage menu={menu} page={current} />
           ) : current.id === "roles" ? (
@@ -1431,7 +1434,15 @@ function AppearancePage({
   );
 }
 
-function GeneralPage({ menu, page }: { menu: MenuState; page: Page }) {
+function GeneralPage({
+  menu,
+  page,
+  onSaved,
+}: {
+  menu: MenuState;
+  page: Page;
+  onSaved: (name: string) => void;
+}) {
   const f = useForm("general", (d) => ({
     name: String(d.name ?? ""),
     timezone: String(d.timezone ?? "UTC"),
@@ -1452,7 +1463,10 @@ function GeneralPage({ menu, page }: { menu: MenuState; page: Page }) {
         busy: f.busy,
         saved: f.done,
         error: f.error,
-        onSave: () => void f.save({ section: "general", ...f.form }),
+        onSave: () =>
+          void f.save({ section: "general", ...f.form }).then((saved) => {
+            if (saved) onSaved(String(saved.name ?? ""));
+          }),
       }}
       load={f.load}
     >

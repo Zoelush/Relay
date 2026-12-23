@@ -285,7 +285,7 @@ events, subscription types and segments (`segments_v1`), and O2, the engine and 
 and O3, the Outbound area (`agent/outbound.tsx`, `#outbound`) and banners, are done locally (`docs/OUTBOUND_STEP1.md` to `STEP3.md`):
 the scope (O1 to O3) is complete. O4a, email campaigns (`server/email-campaign.ts`, `outbound_email_v1`), is done locally
 (`docs/OUTBOUND_STEP4.md`), without point 8 (the lead token), which waits for a decision. O4b, posts in the messenger and
-audiences from a CSV (`server/outbound-posts.ts`, `lib/csv.ts`, `outbound_post_v1`), is done locally (`docs/OUTBOUND_STEP5.md`); O4c, broadcasts by text and WhatsApp (`server/outbound-broadcasts.ts`, `outbound_broadcast_v1`), is done locally (`docs/OUTBOUND_STEP6.md`); O5, A/B tests (`outbound_ab_v1`), is done locally (`docs/OUTBOUND_STEP7.md`); O6 onwards wait until asked. Phase 14 (`docs/REPORTING_PLAN.md`, scope R1 to R4): R1 (the store
+audiences from a CSV (`server/outbound-posts.ts`, `lib/csv.ts`, `outbound_post_v1`), is done locally (`docs/OUTBOUND_STEP5.md`); O4c, broadcasts by text and WhatsApp (`server/outbound-broadcasts.ts`, `outbound_broadcast_v1`), is done locally (`docs/OUTBOUND_STEP6.md`); O5, A/B tests (`outbound_ab_v1`), is done locally (`docs/OUTBOUND_STEP7.md`); O6a, news items (`server/outbound-news.ts`, `outbound_news_v1`), is done locally (`docs/OUTBOUND_STEP8.md`); O6b (surveys) is next, planned before it starts, then O7 to O9. Phase 14 (`docs/REPORTING_PLAN.md`, scope R1 to R4): R1 (the store
 and dictionary) and R2 (datasets, the query layer `server/reports.ts`, and the benchmark) and R3 (the Reports area, `agent/reports.tsx`,
 `#reports`, in the strip before Outbound) and R4 (the live dashboard, `agent/live.tsx`, `#reports/live`, linked from the inbox menu) are done locally
 (`docs/REPORTING_STEP1.md` to `STEP4.md`, `reports_v1`): the scope (R1 to R4) is complete; R5 to R7 wait until asked. The live dashboard
@@ -622,7 +622,8 @@ Knowledge's pages drawn as the panel's drawer).
   (`scripts/local-storage.ts`); its scanner flags the EICAR test file.
 - Frontend is React 19 + TypeScript on Vinext/Vite. Tests:
   `npm test` (Node), `npm run test:e2e` (Playwright; builds the messenger, agent
-  and portal bundles first, so do not call `npx playwright test` directly),
+  and portal bundles first, so do not call `npx playwright test` directly; a spec imports `test`
+  from `./test`, which closes the windows its tests open),
   `npm run typecheck`, and `npm run test:postgres` (assignment under real
   concurrency, outbound's burst, phase 01's 50,000-contact acceptance run and O3's small restore rehearsal on a throwaway
   PostgreSQL 17; about a minute, its files side by side, so not part of `npm test`). A change to how segments compile

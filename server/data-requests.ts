@@ -146,7 +146,7 @@ const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
 const from = (t: string) => (t === "contact" ? "you" : t === "teammate" ? "teammate" : t === "ai" ? "Zoe (AI agent)" : "system");
 
 /** What they can see and what is about them: their records and customer-visible messages, never internal notes. */
-async function exportDocument(db: Sql, w: string, s: Subject) {
+export async function exportDocument(db: Sql, w: string, s: Subject) {
   const contacts = (
     await db.query<{ id: string; name: string | null; external_id: string | null; role: string; profile: unknown; first_seen_at: Date; last_seen_at: Date | null; signed_up_at: Date | null }>(
       "SELECT id,name,external_id,role,profile,first_seen_at,last_seen_at,signed_up_at FROM contacts WHERE workspace_id=$1 AND id=ANY($2) ORDER BY merged_into_contact_id IS NOT NULL,first_seen_at",
@@ -162,6 +162,16 @@ async function exportDocument(db: Sql, w: string, s: Subject) {
   ).rows;
   const events = (
     await db.query<{ name: string; metadata: unknown; occurred_at: Date }>("SELECT name,metadata,occurred_at FROM contact_events WHERE workspace_id=$1 AND contact_id=ANY($2) ORDER BY occurred_at", [w, s.contacts])
+  ).rows;
+  // News items they read, and how they reacted (phase 13 O6a), under the title now live.
+  const news = (
+    await db.query<{ title: string; read_at: Date; reaction: string | null; reacted_at: Date | null }>(
+      `SELECT COALESCE(n.definition->'content'->>'title',m.title) AS title,v.read_at,v.reaction,v.reacted_at FROM outbound_news_views v
+       JOIN outbound_messages m ON m.workspace_id=v.workspace_id AND m.id=v.message_id
+       LEFT JOIN outbound_versions n ON n.workspace_id=m.workspace_id AND n.message_id=m.id AND n.version=m.live_version
+       WHERE v.workspace_id=$1 AND v.contact_id=ANY($2) ORDER BY v.read_at,v.message_id`,
+      [w, s.contacts],
+    )
   ).rows;
   const conversations = (
     await db.query<{ id: string; channel: string; created_at: Date; status: string; title: string | null; rating: number | null }>(
@@ -213,6 +223,7 @@ async function exportDocument(db: Sql, w: string, s: Subject) {
       channelAddresses: addresses,
       subscriptions: subscriptions.map((x) => ({ type: x.name, state: x.state, since: iso(x.updated_at) })),
       events: events.map((e) => ({ name: e.name, metadata: e.metadata, at: iso(e.occurred_at) })),
+      news: news.map((n) => ({ title: n.title, readAt: iso(n.read_at), reaction: n.reaction, reactedAt: iso(n.reacted_at) })),
       conversations: conversations.map((c) => ({
         id: c.id,
         channel: c.channel,

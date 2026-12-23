@@ -77,7 +77,7 @@ export async function emailProblemsHere(db: Sql, w: string, def: OutboundDefinit
   return [...new Set(out)];
 }
 /** An email's or a post's (O4b) attribute placeholders must name attributes that exist. */
-export async function placeholderProblems(db: Sql, w: string, raw: RichDoc | null | undefined, kind: "email" | "post" | "text") {
+export async function placeholderProblems(db: Sql, w: string, raw: RichDoc | null | undefined, kind: "email" | "post" | "text" | "news item") {
   let doc: RichDoc;
   try {
     doc = normalizeDoc(raw, { variables: "email" });

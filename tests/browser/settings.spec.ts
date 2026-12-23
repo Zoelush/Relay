@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./test";
 import { startLocalRelay } from "../../scripts/local-relay";
 import { tenant } from "../../server/db";
 import { getIdentity } from "../../server/people";
@@ -290,4 +290,55 @@ test("the settings menu's groups fold: closed by default but the shown page's, o
   await page.getByRole("button", { name: /^Audit log/ }).first().click();
   await expect(group("Security")).toHaveAttribute("aria-expanded", "true");
   await expect(nav.getByRole("button", { name: "Audit log" })).toHaveAttribute("aria-current", "page");
+});
+
+test("a renamed workspace shows at once in the account menu, for whoever renamed it and for anyone else with the app open", async ({
+  page,
+  context,
+}) => {
+  const accountName = async (p: Page, name: string) => {
+    await p.getByRole("button", { name: /^Account:/ }).click();
+    await expect(
+      p
+        .getByRole("dialog", { name: "Account" })
+        .getByRole("region", { name: "Workspace" }),
+    ).toContainText(name);
+    await p.keyboard.press("Escape");
+  };
+  // Another tab on the inbox, live; both quiet, so nothing else reloads the workspace's name.
+  const other = await context.newPage();
+  await open(other);
+  await open(page, "#settings/general");
+  await expect(page.getByLabel("Workspace name")).not.toHaveValue("");
+  await other.waitForLoadState("networkidle");
+  await page.waitForLoadState("networkidle");
+
+  await page.getByLabel("Workspace name").fill("Quiet Harbour");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Saved" }),
+  ).toBeVisible();
+  await accountName(page, "Quiet Harbour");
+  await accountName(other, "Quiet Harbour");
+
+  // A load already under way when the name is saved can't put the old one back.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let holding = false;
+  await page.route("**/api/agent/inbox", async (route) => {
+    if (holding) return route.continue();
+    holding = true;
+    const stale = await route.fetch();
+    await held;
+    await route.fulfill({ response: stale });
+  });
+  // A change elsewhere starts that load.
+  await relay.env.notify!("demo", "");
+  await expect.poll(() => holding).toBe(true);
+  await page.getByLabel("Workspace name").fill("Harbour Lights");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await accountName(page, "Harbour Lights");
+  release();
+  await page.waitForLoadState("networkidle");
+  await accountName(page, "Harbour Lights");
 });

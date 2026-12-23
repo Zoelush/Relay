@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./test";
 import { startLocalRelay } from "../../scripts/local-relay";
 import { tenant } from "../../server/db";
 import { getIdentity } from "../../server/people";
@@ -167,4 +167,36 @@ test("Next conversation at the limit is refused with the reason, and nothing is 
       )
     )[0].n,
   ).toBe(1);
+});
+
+test("the workload count keeps up while the workspace keeps changing, however slow the answers", async ({
+  page,
+}) => {
+  await open(page);
+  const before = await assignedToOwner();
+  await sql("UPDATE teammates SET presence='active' WHERE id='owner'");
+  await expect(workload(page)).toHaveText(`Workload ${before} / 5`);
+  await page.waitForLoadState("networkidle");
+  // Each answer arrives only once the next has been asked for: there's always one under way.
+  let asked = 0;
+  let release = () => {};
+  await page.route("**/api/agent/workload", async (route) => {
+    release();
+    asked++;
+    const answer = await route.fetch();
+    await new Promise<void>((resolve) => (release = resolve));
+    await route.fulfill({ response: answer }).catch(() => {});
+  });
+  await arrive(["Busy day"]);
+  await sql(
+    "UPDATE conversations SET assigned='owner' WHERE title='Busy day'",
+  );
+  const now = await assignedToOwner();
+  expect(now).toBe(before + 1);
+  for (let i = 0; i < 2; i++) {
+    const seen = asked;
+    await relay.env.notify!("demo", "");
+    await expect.poll(() => asked).toBeGreaterThan(seen);
+  }
+  await expect(workload(page)).toHaveText(`Workload ${now} / 5`);
 });

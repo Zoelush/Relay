@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Frame } from "@playwright/test";
+import { test, expect, type Page, type Frame } from "./test";
 import { startLocalRelay } from "../../scripts/local-relay";
 import { tenant } from "../../server/db";
 
@@ -229,4 +229,53 @@ test("the customer sees their ticket's status; a back-office ticket refuses repl
   await expect(widget.getByText("Approve refund")).toHaveCount(0);
   await expect(widget.getByText("Approved")).toHaveCount(0);
   await expect(widget.getByText("Hello customer")).toHaveCount(0);
+});
+
+test("a conversation the list hasn't loaded shows its title and details: a tracker just made, and one made elsewhere, opened by its link", async ({
+  browser,
+}) => {
+  const open = async () => {
+    const page = await (
+      await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    ).newPage();
+    await inbox(page);
+    return page;
+  };
+  const make = async (page: Page, title: string) => {
+    await page.locator("body").click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press("ControlOrMeta+k");
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await palette
+      .getByRole("combobox", { name: "Search commands" })
+      .fill("tracker");
+    await palette.getByRole("option", { name: /Create tracker ticket/ }).click();
+    const create = page.getByRole("dialog", { name: "Create tracker ticket" });
+    await create.getByLabel("Title").fill(title);
+    await create.getByLabel("Ticket type").selectOption({ label: "Incident" });
+    await create.getByRole("button", { name: "Create" }).click();
+  };
+  const heading = (page: Page, title: string) =>
+    page
+      .getByRole("region", { name: "Conversation timeline" })
+      .getByRole("heading", { name: title });
+  const page = await open();
+  const other = await open();
+  // This page's list stays as it is from here: nothing it loads later can supply a title.
+  await page.waitForLoadState("networkidle");
+  await page.route("**/api/agent/inbox", () => {});
+
+  await make(page, "Slow exports");
+  await expect(heading(page, "Slow exports")).toBeVisible();
+
+  await make(other, "Missing invoices");
+  await expect(heading(other, "Missing invoices")).toBeVisible({
+    timeout: 15000,
+  });
+  const [{ id }] = await sql<{ id: string }>(
+    "SELECT id FROM conversations WHERE title='Missing invoices'",
+  );
+  await page.evaluate((c) => {
+    location.hash = "#conversation/" + c;
+  }, id);
+  await expect(heading(page, "Missing invoices")).toBeVisible();
 });

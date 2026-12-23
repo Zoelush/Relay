@@ -78,7 +78,7 @@ async function audienceOf(db: Sql, w: string, def: OutboundDefinition): Promise<
   return out;
 }
 const LIST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-async function inAudience(db: Sql, w: string, def: OutboundDefinition, contactId: string, now: number) {
+export async function inAudience(db: Sql, w: string, def: OutboundDefinition, contactId: string, now: number) {
   // O4b: an uploaded list first; a list that's gone reaches nobody. Merges don't move rows, so the
   // person is in it when anyone merged into them (at any depth) is.
   const list = def.audience.listId;
@@ -494,12 +494,18 @@ async function oneVersionProblems(db: Sql, w: string, def: OutboundDefinition, m
   else if (def.type === "sms" && type.channel !== "sms") out.push("A text needs an SMS subscription type.");
   else if (def.type === "whatsapp" && type.channel !== "whatsapp") out.push("A WhatsApp message needs a WhatsApp subscription type.");
   else if (!isSent(def.type) && type.channel !== "in_app") out.push("An in-app message needs an in-app subscription type.");
-  if ((def.type === "chat" || def.type === "post") && !(await db.query("SELECT 1 FROM teammates WHERE workspace_id=$1 AND id=$2", [w, def.content.senderId])).rows.length) out.push("Choose a teammate to send it.");
+  if ((def.type === "chat" || def.type === "post" || def.type === "news") && !(await db.query("SELECT 1 FROM teammates WHERE workspace_id=$1 AND id=$2", [w, def.content.senderId])).rows.length) out.push("Choose a teammate to send it.");
   // O4b: a post's placeholders name real attributes, as an email's do; posts only while they're on.
   if (def.type === "post") {
     const { placeholderProblems } = await import("./email-campaign");
     if (!(await (await import("./outbound-posts")).postsOn(db, w))) out.push("Posts are not enabled for this workspace.");
     out.push(...(await placeholderProblems(db, w, def.content.doc, "post")));
+  }
+  // O6a: a news item's, the same; news items only while they're on.
+  if (def.type === "news") {
+    const { placeholderProblems } = await import("./email-campaign");
+    if (!(await (await import("./outbound-news")).newsOn(db, w))) out.push("News items are not enabled for this workspace.");
+    out.push(...(await placeholderProblems(db, w, def.content.doc, "news item")));
   }
   // O4c: a broadcast's brand, number, template and length.
   if (def.type === "sms" || def.type === "whatsapp") out.push(...(await (await import("./outbound-broadcasts")).broadcastProblemsHere(db, w, def)));
@@ -521,7 +527,7 @@ async function oneVersionProblems(db: Sql, w: string, def: OutboundDefinition, m
   return out;
 }
 
-async function stats(db: Sql, w: string, messageId: string, goal: OutboundDefinition["goal"]) {
+async function stats(db: Sql, w: string, messageId: string, goal: OutboundDefinition["goal"], type?: string) {
   const r = (
     await db.query<{ status: string; variant: string; n: number; seen: number; replied: number; clicked: number; dismissed: number; delivered: number; bounced: number; unsubscribed: number }>(
       `SELECT status,variant,count(*)::int AS n,count(seen_at)::int AS seen,count(replied_at)::int AS replied,count(clicked_at)::int AS clicked,count(dismissed_at)::int AS dismissed,
@@ -561,7 +567,9 @@ async function stats(db: Sql, w: string, messageId: string, goal: OutboundDefini
     const control = g.find((x) => x.variant === "control") ?? { n: 0, converted: 0 };
     out.goal = { event: goal.event, days: goal.days, sent: { n: sent.n, converted: sent.converted }, control: { n: control.n, converted: control.converted }, ...goalReadout(sent, control) };
   }
-  return { ...out, test: await testReadout(db, w, messageId) };
+  // O6a: a news item's readers and reactions (reading isn't an entry).
+  const news = type === "news" ? await (await import("./outbound-news")).newsStats(db, w, messageId) : undefined;
+  return { ...out, test: await testReadout(db, w, messageId), ...(news ? { news } : {}) };
 }
 
 /** O5: two tests are the same one when their versions and numbers match (the sample size follows). */
@@ -633,7 +641,7 @@ export async function readOutbound(db: Sql, w: string, principal: string) {
   const out = [];
   for (const m of messages) {
     const live = m.live_version ? await versionOf(db, w, m.id, m.live_version) : null;
-    out.push({ id: m.id, title: m.title, type: m.type, state: m.state, liveVersion: m.live_version, updatedAt: new Date(m.updated_at).toISOString(), stats: await stats(db, w, m.id, (live ?? m.draft).goal) });
+    out.push({ id: m.id, title: m.title, type: m.type, state: m.state, liveVersion: m.live_version, updatedAt: new Date(m.updated_at).toISOString(), stats: await stats(db, w, m.id, (live ?? m.draft).goal, m.type) });
   }
   const rows = async <T,>(text: string) => (await db.query<T>(text, [w])).rows;
   return {
@@ -649,6 +657,8 @@ export async function readOutbound(db: Sql, w: string, principal: string) {
       email: await (await import("./email-campaign")).campaignsOn(db, w),
       // O4b: whether posts can be made.
       posts: await (await import("./outbound-posts")).postsOn(db, w),
+      // O6a: whether news items can be made.
+      news: await (await import("./outbound-news")).newsOn(db, w),
       // O4c: whether texts and WhatsApp broadcasts can be made, and what they offer.
       broadcasts: await (await import("./outbound-broadcasts")).broadcastChoices(db, w),
       // O5: whether A/B tests can be added.
@@ -686,7 +696,7 @@ export async function readOutboundMessage(db: Sql, w: string, principal: string,
     versions: (
       await db.query<{ version: number; effective_at: Date; published_by: string }>("SELECT version,effective_at,published_by FROM outbound_versions WHERE workspace_id=$1 AND message_id=$2 ORDER BY version", [w, m.id])
     ).rows.map((v) => ({ version: v.version, effectiveAt: new Date(v.effective_at).toISOString(), publishedBy: v.published_by })),
-    stats: await stats(db, w, m.id, (live ?? m.draft).goal),
+    stats: await stats(db, w, m.id, (live ?? m.draft).goal, m.type),
     entries: (
       await db.query<{ id: string; contact_id: string; name: string; email: string | null; version: number; variant: string; status: string; reason: string; entered_at: Date | null; seen_at: Date | null; replied_at: Date | null; clicked_at: Date | null; dismissed_at: Date | null; conversation_id: string | null; delivered_at: Date | null; bounced_at: Date | null; unsubscribed_at: Date | null }>(
         `SELECT e.id,e.contact_id,c.name,(SELECT min(email) FROM contact_emails x WHERE x.workspace_id=e.workspace_id AND x.contact_id=e.contact_id) AS email,
@@ -742,13 +752,15 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
     const title = typeof p.title === "string" ? p.title.trim() : undefined;
     if (title !== undefined && (!title || title.length > 120)) invalid("Name the message (120 characters at most).");
     if (p.action === "create") {
-      if (!(OUTBOUND_TYPES as readonly unknown[]).includes(p.type)) invalid("Choose the message type: chat, banner, email, post, text or WhatsApp.");
+      if (!(OUTBOUND_TYPES as readonly unknown[]).includes(p.type)) invalid("Choose the message type: chat, banner, email, post, text, WhatsApp or news item.");
       const type = p.type as OutboundType;
       // O4c: texts and WhatsApp broadcasts only once they're on (with the channel).
       if ((type === "sms" || type === "whatsapp") && !(await (await import("./outbound-broadcasts")).broadcastsOn(db, w, type)))
         invalid(type === "sms" ? "Texts are not enabled for this workspace." : "WhatsApp broadcasts are not enabled for this workspace.");
       // O4b: posts only once they're on.
       if (type === "post" && !(await (await import("./outbound-posts")).postsOn(db, w))) invalid("Posts are not enabled for this workspace.");
+      // O6a: news items only once they're on.
+      if (type === "news" && !(await (await import("./outbound-news")).newsOn(db, w))) invalid("News items are not enabled for this workspace.");
       // O4a: emails only once they're on (with email itself).
       if (type === "email" && !(await (await import("./email-campaign")).campaignsOn(db, w))) invalid("Email campaigns are not enabled for this workspace.");
       const id = crypto.randomUUID();
@@ -770,7 +782,7 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
       if (!def || typeof def !== "object" || def.type !== m.type) invalid("A message's type stays as it was made.");
       if (JSON.stringify(def).length > 50_000) invalid("That message is too large.");
       // O4a: an email's (O4b: and a post's) links keep to the workspace's link policy, as teammates' replies do.
-      if ((def.type === "email" || def.type === "post" || def.type === "sms") && def.content?.doc) await (await import("./link-policy")).assertLinksAllowed(db, w, "", def.content.doc);
+      if ((def.type === "email" || def.type === "post" || def.type === "sms" || def.type === "news") && def.content?.doc) await (await import("./link-policy")).assertLinksAllowed(db, w, "", def.content.doc);
       // O5: version B's links too.
       if ((def.type === "email" || def.type === "post" || def.type === "sms") && def.test?.content?.doc) await (await import("./link-policy")).assertLinksAllowed(db, w, "", def.test.content.doc);
       await db.query("UPDATE outbound_messages SET draft=$3,title=COALESCE($4,title),updated_by=$5,updated_at=now() WHERE workspace_id=$1 AND id=$2", [w, id, JSON.stringify(def), title ?? null, t.id]);

@@ -231,6 +231,7 @@ import { changePeople, readPeople, segmentsOn } from "./segments";
 import { changeSubscriptionTypes, preferencePage, readSubscriptionTypes } from "./subscriptions";
 import { changeOutboundMessage, changeOutboundSettings, dueBanner, dueInApp, outboundAction, outboundOn, outboundSeen, readOutbound, readOutboundEmail, readOutboundMessage } from "./outbound";
 import { duePost, postReply, postsFor, uploadList } from "./outbound-posts";
+import { dueNews, newsFor, reactToNews, readNews } from "./outbound-news";
 import { changeOutboundEmail, trackClick, trackOpen, unsubscribe } from "./email-campaign";
 import { deviceOf } from "../lib/outbound";
 import { readReportingStatus, reportFlow, reportMetric, reportsOn, type AnalyticsStore } from "./analytics";
@@ -2042,19 +2043,22 @@ async function routeApi(
             ),
           );
         if (url.pathname === "/v1/agent/settings")
+        {
           // Settings (S1): your profile, notifications, and the workspace's General page.
-          return json(
-            await tenant(env.connect, workspace, (db) =>
-              once(
-                db,
-                workspace,
-                "settings:" + principal,
-                req.headers.get("idempotency-key") ?? "",
-                p,
-                () => saveSettings(db, workspace, principal, p),
-              ),
+          const saved = await tenant(env.connect, workspace, (db) =>
+            once(
+              db,
+              workspace,
+              "settings:" + principal,
+              req.headers.get("idempotency-key") ?? "",
+              p,
+              () => saveSettings(db, workspace, principal, p),
             ),
           );
+          // The workspace's name is in everyone's account menu: every open app reloads it.
+          if (p.section === "general") await env.notify?.(workspace, "");
+          return json(saved);
+        }
         if (url.pathname === "/v1/agent/knowledge-health") {
           // Phase 07 C2b: "Check now" for near-duplicates, and "Not duplicates" on a pair.
           const result = await tenant(env.connect, workspace, (db) =>
@@ -4067,6 +4071,9 @@ async function routeApi(
     if (url.pathname === "/v1/messenger/posts" && req.method === "GET")
       // Phase 13 O4b: the posts shown to this person and not dismissed, for Home.
       return json({ posts: await tenant(env.connect, s.workspace, (db) => postsFor(db, s.workspace, s)) });
+    if (url.pathname === "/v1/messenger/news" && req.method === "GET")
+      // Phase 13 O6a: the News space: the items this person's audience can read, and how many are unread.
+      return json(await tenant(env.connect, s.workspace, (db) => newsFor(db, s.workspace, s)));
     if (url.pathname === "/v1/messenger/history" && req.method === "GET")
       return json(
         await historyPage(
@@ -4193,7 +4200,9 @@ async function routeApi(
           // O3: a banner for this page too (at most one), shown until they close it.
           const outbound = await dueInApp(db, s.workspace, s, ctx);
           // O4b: a new post (at most one), unless a chat is opening.
-          return { outbound, banners: await dueBanner(db, s.workspace, s, ctx), posts: outbound.length ? [] : await duePost(db, s.workspace, s, ctx) };
+          const posts = outbound.length ? [] : await duePost(db, s.workspace, s, ctx);
+          // O6a: news items pushed to them (counted on the News tab; the messenger doesn't open).
+          return { outbound, banners: await dueBanner(db, s.workspace, s, ctx), posts, news: await dueNews(db, s.workspace, s, ctx) };
         });
         if (result.outbound.length) await env.notify?.(s.workspace, "");
         return json(result);
@@ -4206,6 +4215,12 @@ async function routeApi(
         await env.notify?.(s.workspace, result.conversationId);
         return json(result);
       }
+      if (url.pathname === "/v1/messenger/news-read")
+        // Phase 13 O6a: a news item opened (read once; a pushed one is then seen).
+        return json({ item: await tenant(env.connect, s.workspace, (db) => readNews(db, s.workspace, s, String(p.id ?? ""))) });
+      if (url.pathname === "/v1/messenger/news-react")
+        // Phase 13 O6a: a reaction to a news item, or one taken back (`reaction: null`).
+        return json({ item: await tenant(env.connect, s.workspace, (db) => reactToNews(db, s.workspace, s, String(p.id ?? ""), p.reaction ?? null)) });
       if (url.pathname === "/v1/messenger/outbound")
         // Phase 13 O3: an in-app message's action clicked, or the banner closed.
         return json(await tenant(env.connect, s.workspace, (db) => outboundAction(db, s.workspace, s.identityId, String(p.entryId ?? ""), String(p.action ?? ""))));

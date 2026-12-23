@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./test";
 import { startLocalRelay } from "../../scripts/local-relay";
 import { writeFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -266,6 +266,8 @@ test("RTL locale and forged identity fail without exposing history", async ({
 });
 
 test("cold browser host-load measurement and CLS", async ({ browser }) => {
+  // The local relay's own upkeep would be timed as the messenger's.
+  const resume = await relay.holdUpkeep();
   const samples: {
     baseline: number;
     widget: number;
@@ -328,10 +330,11 @@ test("cold browser host-load measurement and CLS", async ({ browser }) => {
     }
     samples.push({ ...pair, delta: pair.widget - pair.baseline });
   }
+  resume();
   const sorted = samples.map((x) => x.delta).sort((a, b) => a - b),
     result = {
       environment:
-        "Local loopback Chromium; new browser context each run; 20 alternating baseline/widget pairs. Includes async launcher boot; iframe unopened.",
+        "Local loopback Chromium; new browser context each run; 20 alternating baseline/widget pairs. Includes async launcher boot; iframe unopened; the local relay's upkeep held.",
       samples,
       p50DeltaMs: sorted[9],
       p95DeltaMs: sorted[18],

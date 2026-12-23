@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased: News items
+
+- **Post news to the messenger,** behind `outbound_news_v1` (off by default). Everyone in an item's
+  audience finds it in a new News tab, newest first, for as long as it's live.
+- **Reading never needs a subscription** and never counts against a cap: people open News
+  themselves.
+- **Notify the audience if you want to.** A notified item counts as unread on the News tab and the
+  launcher, and stays at the top of Home until it's opened. Notifying goes through the item's
+  subscription type and the caps, like any message. Without it, Home shows the newest item.
+- **People react** with 👍 ❤️ 🎉 😄 or 😮, one each, and can change or take it back. The editor
+  shows who read the item, its reactions, and how many were notified.
+- **News items have no control group or A/B test,** since anyone in the audience can open News.
+  They can have a goal.
+- **One person, one reader.** What someone read and reacted to as a visitor stays theirs once they
+  sign in: they aren't notified again or counted twice. Their data export lists both.
+
+## Unreleased: Fixes
+
+- **A renamed workspace shows at once** in the account menu, for you and for every teammate with
+  Relay open. It used to keep the old name until something else changed in the inbox.
+- **A conversation opened from outside the list shows its title and details:** a tracker you've just
+  made, or one from a notification or a link. It could say only "Conversation".
+- **Your workload count keeps up on a busy workspace.** It could stay out of date while other
+  conversations kept changing.
+
 ## Unreleased: A/B tests
 
 - **Any outbound message can test two versions of its content,** behind `outbound_ab_v1` (off by
