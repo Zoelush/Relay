@@ -72,9 +72,11 @@ export function requestConvert(conversationId: string) {
 function Convert({
   conversationId,
   onError,
+  onChanged,
 }: {
   conversationId: string;
   onError: (e: unknown) => void;
+  onChanged: () => void;
 }) {
   const [types, setTypes] = useState<TicketType[] | null>(null);
   const [typeId, setTypeId] = useState(""),
@@ -128,6 +130,7 @@ function Convert({
         stateId: stateId || open[0]?.id,
       });
       setTypes(null);
+      onChanged();
     } catch (e) {
       setError(message(e, "The conversation could not be converted."));
     } finally {
@@ -203,10 +206,12 @@ function ChangeType({
   conversationId,
   current,
   onClose,
+  onChanged,
 }: {
   conversationId: string;
   current: { id: string; category: string };
   onClose: () => void;
+  onChanged: () => void;
 }) {
   const [types, setTypes] = useState<TicketType[]>([]);
   const [typeId, setTypeId] = useState(""),
@@ -279,6 +284,7 @@ function ChangeType({
         mapping,
         token: preview.token,
       });
+      onChanged();
       onClose();
     } catch (e) {
       setError(message(e, "The type could not be changed."));
@@ -880,12 +886,18 @@ export function TicketPanel({
   editable,
   onError,
   onOpen,
+  onChanged,
 }: {
   conversationId: string;
   tickets: TicketContext;
   editable: boolean;
   onError: (e: unknown) => void;
   onOpen: (id: string) => void;
+  /**
+   * The teammate's own change was made: the details reload at once, rather than when the
+   * conversation's new parts arrive over the live connection (seconds later on a busy server).
+   */
+  onChanged: () => void;
 }) {
   const [error, setError] = useState<{ text: string; fields: string[] }>({
     text: "",
@@ -904,6 +916,7 @@ export function TicketPanel({
     setError({ text: "", fields: [] });
     try {
       await api("command", { action: "ticket_state", conversationId, stateId });
+      onChanged();
     } catch (e) {
       const details = (e instanceof InboxError
         ? (e.data as { error?: { details?: { fields?: { id: string }[] } } })
@@ -920,7 +933,11 @@ export function TicketPanel({
       <h3 id="ctx-ticket">Ticket</h3>
       {!t ? (
         editable && !internal ? (
-          <Convert conversationId={conversationId} onError={onError} />
+          <Convert
+            conversationId={conversationId}
+            onError={onError}
+            onChanged={onChanged}
+          />
         ) : (
           <p className="pg-empty">Not a ticket.</p>
         )
@@ -976,6 +993,7 @@ export function TicketPanel({
               conversationId={conversationId}
               current={t.type}
               onClose={() => setChanging(false)}
+              onChanged={onChanged}
             />
           )}
         </>

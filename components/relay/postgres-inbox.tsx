@@ -789,6 +789,10 @@ export default function PostgresInbox({
             setConnection("Live");
             setError("");
             void load();
+            // The views too: an inbox_changed sent before the socket was ready (a view's rebuild
+            // finishing while the page connected, or anything during a reconnect) never arrived,
+            // and the views' readiness and the list would stay as first fetched.
+            setViewRevision((n) => n + 1);
             retryDrafts();
             if (selectedRef.current)
               ws.send(
