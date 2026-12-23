@@ -308,6 +308,8 @@ export function ContextSidebar({
     context: Context;
     receivedAt: number;
   } | null>(null);
+  // Bumped by the teammate's own changes made here, which reload the details without waiting.
+  const [changed, setChanged] = useState(0);
   useEffect(() => {
     let live = true;
     api<Context>(
@@ -321,7 +323,7 @@ export function ContextSidebar({
     return () => {
       live = false;
     };
-  }, [conversationId, refresh, onError]);
+  }, [conversationId, refresh, changed, onError]);
   const c = data?.id === conversationId ? data.context : null;
   if (!c)
     return (
@@ -434,6 +436,7 @@ export function ContextSidebar({
         editable={c.canEditAttributes}
         onError={onError}
         onOpen={onOpen}
+        onChanged={() => setChanged((n) => n + 1)}
       />
       {c.attributes.length > 0 && (
         <section aria-labelledby="ctx-attributes">

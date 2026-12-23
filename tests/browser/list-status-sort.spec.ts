@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { startLocalRelay } from "../../scripts/local-relay";
 import { tenant } from "../../server/db";
+import { enqueueJob } from "../../server/jobs";
 
 let relay: Awaited<ReturnType<typeof startLocalRelay>>;
 const sql = <T = any>(text: string, values: unknown[] = []) =>
@@ -35,10 +36,33 @@ test.beforeAll(async () => {
   await sql(
     "INSERT INTO tickets(workspace_id,conversation_id,number,type_id,state_id,created_by) VALUES('demo','ls-1',99001,'ls-bug','ls-waiting','owner')",
   );
+  // The relay's seed queues a rebuild of every view's list; it would mark a view ready in the
+  // middle of a test that marked it otherwise.
+  await rebuilt();
 });
 test.afterAll(async () => {
   await relay?.close();
 });
+
+/** Waits until no view's list is waiting to be rebuilt. */
+const rebuilt = () =>
+  expect
+    .poll(
+      async () =>
+        (
+          await sql<{ n: number }>(
+            "SELECT count(*)::int AS n FROM jobs WHERE kind='inbox.views.rebuild' AND state IN ('queued','running')",
+          )
+        )[0].n,
+      { timeout: 30000 },
+    )
+    .toBe(0);
+const allSets = async () =>
+  (
+    await sql<{ id: string }>(
+      "SELECT s.id FROM inbox_filter_sets s JOIN inbox_views v ON v.workspace_id=s.workspace_id AND v.set_id=s.id WHERE v.builtin='all'",
+    )
+  ).map((s) => s.id);
 
 const list = (page: Page) => page.getByTestId("virtual-conversations");
 const titles = (page: Page) =>
@@ -53,6 +77,7 @@ async function open(page: Page) {
     .getByRole("navigation", { name: "Inbox views" })
     .getByRole("button", { name: /^All/ });
   await expect(all).toBeVisible({ timeout: 15000 });
+  // All is usually shown already; picking it again must keep its counts.
   await all.click();
 }
 const statusButton = (page: Page) =>
@@ -130,12 +155,10 @@ test("a view still being prepared says so, and its counts wait", async ({
   page,
 }) => {
   // As if the view's list were still being built (a new view, or after a rebuild).
-  const sets = await sql<{ id: string }>(
-    "SELECT s.id FROM inbox_filter_sets s JOIN inbox_views v ON v.workspace_id=s.workspace_id AND v.set_id=s.id WHERE v.builtin='all'",
-  );
+  const sets = await allSets();
   await sql(
     "UPDATE inbox_filter_sets SET ready=false WHERE id=ANY($1::text[])",
-    [sets.map((s) => s.id)],
+    [sets],
   );
   try {
     await open(page);
@@ -154,7 +177,39 @@ test("a view still being prepared says so, and its counts wait", async ({
   } finally {
     await sql(
       "UPDATE inbox_filter_sets SET ready=true WHERE id=ANY($1::text[])",
-      [sets.map((s) => s.id)],
+      [sets],
     );
   }
+});
+
+test("a view that becomes ready while the inbox connects shows its counts once live", async ({
+  page,
+}) => {
+  const sets = await allSets();
+  await sql(
+    "UPDATE inbox_filter_sets SET ready=false WHERE id=ANY($1::text[])",
+    [sets],
+  );
+  // Hold the live connection back, so the rebuild's notice goes out before it is there to hear it.
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/realtime-ticket*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(relay.hostOrigin + "/agent");
+  await page
+    .getByRole("navigation", { name: "Inbox views" })
+    .getByRole("button", { name: /^All/ })
+    .click();
+  await expect(statusButton(page)).toContainText("… Open");
+  await tenant(relay.db.connect, "demo", (db) =>
+    enqueueJob(db, "demo", "inbox.views.rebuild", { setIds: sets }, {}),
+  );
+  await rebuilt();
+  release();
+  await expect(page.getByRole("status")).toHaveText("● Live");
+  await expect(statusButton(page)).toContainText(
+    `${await count("status='open'")} Open`,
+  );
 });

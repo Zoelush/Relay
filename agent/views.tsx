@@ -809,9 +809,11 @@ export function InboxViews({
           aria-pressed={viewId === v.id}
           onClick={() => {
             chosen.current = true;
+            // Another view's counts aren't this one's; the view already shown keeps its own, since
+            // picking it again loads nothing that would bring them back.
+            if (v.id !== viewId) setStatusCounts(null);
             setViewId(v.id);
             applySaved(v.sort);
-            setStatusCounts(null);
           }}
         >
           <span className="pg-menu-entry-icon" aria-hidden="true">
