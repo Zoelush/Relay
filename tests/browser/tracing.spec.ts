@@ -72,6 +72,18 @@ test("a conversation's Trace panel shows how its message travelled, and its refe
   // Internals only: never the customer's words.
   await expect(panel).not.toContainText("reset my password");
 
+  // The details scroll in their own panel, however long they are: the page itself never moves.
+  await page.setViewportSize({ width: 1440, height: 600 });
+  expect(await details.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight)).toBe(0);
+  await page.mouse.move(700, 250);
+  await page.mouse.wheel(0, 2000);
+  await page.mouse.move(1300, 250);
+  await page.mouse.wheel(0, 5000);
+  await expect.poll(() => details.evaluate((e) => Math.round(e.scrollHeight - e.clientHeight - e.scrollTop))).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
   // The reference finds the conversation from Settings › Traces, and opens it.
   await page.goto(relay.hostOrigin + "/agent#settings/traces");
   const find = page.getByRole("region", { name: "Find a conversation by its reference" }).or(page.locator("form.pg-trace-find"));
