@@ -304,6 +304,10 @@ export async function startLocalRelay(
     outboundPostFlag?: boolean;
     /** Texts and WhatsApp broadcasts (phase 13 O4c), on unless turned off (production's flag is off by default). */
     outboundBroadcastFlag?: boolean;
+    /** Phase 13 O5: A/B tests (on unless false). */
+    outboundAbFlag?: boolean;
+    /** Phase 13 O5: seed a banner draft with an A/B test (the dev server, and the O5 spec). */
+    exampleAbTest?: boolean;
     /** Reporting (phase 14 R1), on unless turned off. */
     reportsFlag?: boolean;
     developerFlag?: boolean;
@@ -939,6 +943,11 @@ export async function startLocalRelay(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_broadcast_v1'",
         [w, options.outboundBroadcastFlag !== false],
       );
+      // A/B tests (phase 13, O5).
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_ab_v1'",
+        [w, options.outboundAbFlag !== false],
+      );
       // Events, subscriptions and segments (phase 13, O1).
       await sql.query(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='segments_v1'",
@@ -1390,6 +1399,19 @@ export async function startLocalRelay(
         goal: null,
       };
       await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','maintenance','banner','Maintenance tonight','draft',$1,'owner','owner')", [JSON.stringify(banner)]);
+      // O5: a banner draft with an A/B test: two wordings, decided by exporting a report within 14 days.
+      if (options.exampleAbTest && options.outboundAbFlag !== false) {
+        const action = { label: "Try it", url: "https://acme.example/reports" };
+        const tested = {
+          ...def,
+          type: "banner",
+          content: { text: "New: share any report with your team.", position: "top", dismissible: true, action },
+          test: { content: { text: "Your team can now see your reports: share one in a click.", position: "top", dismissible: true, action }, expectedPercent: 10, minPoints: 5 },
+          audience: { segmentId: null, rules: { match: "all", rules: [] }, sendTime: [] },
+          quietHours: false,
+        };
+        await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','reports-ab','banner','Shared reports: which wording?','draft',$1,'owner','owner')", [JSON.stringify(tested)]);
+      }
       const paragraph = (...content: unknown[]) => ({ type: "paragraph", content });
       // O4b: a post draft for the beta testers, a small list uploaded for it (Ada and Grace; its
       // third row matched nobody, so it isn't kept).
@@ -2288,6 +2310,7 @@ if (
     exampleVoice: true,
     examplePeople: true,
     exampleOutbound: true,
+    exampleAbTest: true,
     exampleWorkflow: true,
     apiPort: Number(process.env.RELAY_LOCAL_API_PORT ?? 8788),
     hostPort: Number(process.env.RELAY_LOCAL_HOST_PORT ?? 8789),

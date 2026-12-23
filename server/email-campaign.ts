@@ -300,13 +300,13 @@ export async function prepareCampaign(db: Sql, w: string, d: { entryId: string |
   let teammate: { name: string; email: string } | undefined;
   if (d.entryId) {
     const entry = (
-      await db.query<{ message_id: string; version: number; contact_id: string; email_token: string | null }>(
-        "SELECT message_id,version,contact_id,email_token FROM outbound_entries WHERE workspace_id=$1 AND id=$2",
+      await db.query<{ message_id: string; version: number; variant: string; contact_id: string; email_token: string | null }>(
+        "SELECT message_id,version,variant,contact_id,email_token FROM outbound_entries WHERE workspace_id=$1 AND id=$2",
         [w, d.entryId],
       )
     ).rows[0];
     if (!entry?.email_token) return { refuse: "Its outbound entry isn't available." };
-    def = await versionOf(db, w, entry.message_id, entry.version);
+    def = await versionOf(db, w, entry.message_id, entry.version, entry.variant);
     token = entry.email_token;
     contactId = await resolveContact(db, w, entry.contact_id);
   } else if (d.testId) {
@@ -371,10 +371,10 @@ const page = (status: number, text: string) =>
   new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relay</title><p>${text}</p>`, { status, headers: PAGE_HEADERS });
 const WORKSPACE = /^[A-Za-z0-9_-]{1,100}$/;
 
-type Found = { id: string; contact_id: string; message_id: string; version: number };
+type Found = { id: string; contact_id: string; message_id: string; version: number; variant: string };
 async function entryByToken(db: Sql, w: string, token: string) {
   if (!TOKEN.test(token)) return null;
-  return (await db.query<Found>("SELECT id,contact_id,message_id,version FROM outbound_entries WHERE workspace_id=$1 AND email_token=$2", [w, token])).rows[0] ?? null;
+  return (await db.query<Found>("SELECT id,contact_id,message_id,version,variant FROM outbound_entries WHERE workspace_id=$1 AND email_token=$2", [w, token])).rows[0] ?? null;
 }
 /** Runs with the entry's workspace, or answers as if there were none (an unknown workspace looks the same). */
 async function withEntry<T>(connect: Connect, w: string, token: string, run: (db: Sql, e: Found) => Promise<T>, missing: () => T): Promise<T> {
@@ -412,7 +412,7 @@ export async function trackClick(connect: Connect, w: string, token: string, ind
     w,
     token,
     async (db, e) => {
-      const def = await versionOf(db, w, e.message_id, e.version);
+      const def = await versionOf(db, w, e.message_id, e.version, e.variant);
       const links = def?.content.doc ? emailLinksOf(normalizeDoc(def.content.doc, { variables: "email" })) : [];
       const href = Number.isInteger(index) ? links[index] : undefined;
       if (!href) return page(404, "This link isn't valid.");
@@ -438,7 +438,7 @@ export async function unsubscribe(connect: Connect, secret: string, w: string, t
       const contactId = await resolveContact(db, w, e.contact_id);
       if (req.method === "GET")
         return new Response(null, { status: 302, headers: { location: `${apiOrigin}/v1/preferences/${await preferenceToken(secret, w, contactId)}`, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
-      const def = await versionOf(db, w, e.message_id, e.version);
+      const def = await versionOf(db, w, e.message_id, e.version, e.variant);
       if (def?.subscriptionTypeId) await setSubscription(db, w, contactId, def.subscriptionTypeId, "opted_out", "one_click", `entry:${e.id}`);
       await db.query("UPDATE outbound_entries SET unsubscribed_at=COALESCE(unsubscribed_at,now()) WHERE workspace_id=$1 AND id=$2", [w, e.id]);
       return page(200, "You're unsubscribed.");
@@ -451,7 +451,7 @@ export async function unsubscribe(connect: Connect, secret: string, w: string, t
 export async function replyBrand(db: Sql, w: string, token: string) {
   const e = await entryByToken(db, w, token);
   if (!e) return null;
-  const def = await versionOf(db, w, e.message_id, e.version);
+  const def = await versionOf(db, w, e.message_id, e.version, e.variant);
   return def?.content.brandId ? { brand_id: def.content.brandId } : null;
 }
 
@@ -466,7 +466,7 @@ export async function campaignThread(db: Sql, w: string, token: string) {
   const key = `campaign:${token}`;
   const known = (await db.query<{ conversation_id: string | null }>("SELECT conversation_id FROM outbound_entries WHERE workspace_id=$1 AND id=$2 FOR UPDATE", [w, e.id])).rows[0];
   if (known?.conversation_id) return key;
-  const def = await versionOf(db, w, e.message_id, e.version);
+  const def = await versionOf(db, w, e.message_id, e.version, e.variant);
   const d = (
     await db.query<{ id: string; identity_id: string; domain: string | null }>(
       "SELECT id,identity_id,domain FROM channel_deliveries WHERE workspace_id=$1 AND outbound_entry_id=$2",

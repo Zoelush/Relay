@@ -186,8 +186,8 @@ export function broadcastDelivery(w: string, contactId: string, def: OutboundDef
 
 /** What a broadcast entry sends, rendered for the person at send time (the adapters' `prepare`). */
 export async function broadcastFor(db: Sql, w: string, entryId: string): Promise<{ refuse: string } | { kind: "sms"; brandId: string; text: string } | { kind: "whatsapp"; templateId: string; numberId: string; name: string; language: string; params: string[] }> {
-  const e = (await db.query<{ message_id: string; version: number; contact_id: string }>("SELECT message_id,version,contact_id FROM outbound_entries WHERE workspace_id=$1 AND id=$2", [w, entryId])).rows[0];
-  const def = e ? await versionOf(db, w, e.message_id, e.version) : undefined;
+  const e = (await db.query<{ message_id: string; version: number; variant: string; contact_id: string }>("SELECT message_id,version,variant,contact_id FROM outbound_entries WHERE workspace_id=$1 AND id=$2", [w, entryId])).rows[0];
+  const def = e ? await versionOf(db, w, e.message_id, e.version, e.variant) : undefined;
   if (!e || !def || (def.type !== "sms" && def.type !== "whatsapp")) return { refuse: "Its outbound entry isn't available." };
   const contactId = await resolveContact(db, w, e.contact_id);
   if (def.type === "sms") {
@@ -218,8 +218,8 @@ async function sentText(db: Sql, w: string, entryId: string) {
 /** The latest broadcast delivered to this number for this brand, within the reply window. */
 async function latestTo(db: Sql, w: string, kind: Kind, phone: string, brandId: string) {
   const rows = (
-    await db.query<{ id: string; identity_id: string; entry_id: string; message_id: string; version: number; conversation_id: string | null }>(
-      `SELECT d.id,d.identity_id,e.id AS entry_id,e.message_id,e.version,e.conversation_id FROM channel_deliveries d
+    await db.query<{ id: string; identity_id: string; entry_id: string; message_id: string; version: number; variant: string; conversation_id: string | null }>(
+      `SELECT d.id,d.identity_id,e.id AS entry_id,e.message_id,e.version,e.variant,e.conversation_id FROM channel_deliveries d
        JOIN outbound_entries e ON e.workspace_id=d.workspace_id AND e.id=d.outbound_entry_id
        WHERE d.workspace_id=$1 AND d.channel=$2 AND d.address=$3 AND d.outbound_entry_id IS NOT NULL AND d.status IN ('sent','delivered','read') AND d.created_at>$4
        ORDER BY d.created_at DESC LIMIT 5`,
@@ -227,7 +227,7 @@ async function latestTo(db: Sql, w: string, kind: Kind, phone: string, brandId: 
     )
   ).rows;
   for (const r of rows) {
-    const def = await versionOf(db, w, r.message_id, r.version);
+    const def = await versionOf(db, w, r.message_id, r.version, r.variant);
     if (!def) continue;
     const from = def.type === "sms" ? def.content.brandId : (await templateOf(db, w, def.content.templateId ?? ""))?.brand_id;
     if (from === brandId) return { ...r, def };

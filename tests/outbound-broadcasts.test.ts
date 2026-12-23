@@ -9,6 +9,7 @@ import { bridgeAgentRequest } from "../server/agent-bridge";
 import { handleApi, type ApiEnvironment } from "../server/api";
 import { runDelivery } from "../server/channels";
 import { launchJob, outboundSweep } from "../server/outbound";
+import { broadcastFor } from "../server/outbound-broadcasts";
 import { setSubscription } from "../server/subscriptions";
 import { checkSmsAccountJob, connectSmsNumberJob, receiveSmsJob, type SmsEnvironment } from "../server/sms";
 import { checkWhatsAppNumberJob, receiveWhatsAppJob, type WhatsAppEnvironment } from "../server/whatsapp";
@@ -292,6 +293,24 @@ test("broadcasts: off by default, an opt-in SMS type, the estimate, texts and Wh
     assert.equal((await agent(`outbound-message?id=${ID}`, undefined, "owner-b", "b")).status, 404);
     assert.equal((await agent("outbound-message", { action: "pause", id: WID }, "owner-b", "b")).status, 404);
     assert.equal((await agent("outbound-message", { action: "create", type: "sms", title: "x" }, "owner-b", "b")).body.error.message, "Texts are not enabled for this workspace.");
+
+    // O5: an entry in version B of a test is sent B's text, and B's template values.
+    // (Versions are append-only: one with the test is added, not made live, and her entry moved to it.)
+    const inB = async (id: string, content: unknown) => {
+      const entry = (await sql<{ id: string; version: number }>("a", "SELECT e.id,e.version FROM outbound_entries e JOIN contacts c ON c.id=e.contact_id WHERE e.message_id=$1 AND c.name='Ada Lovelace'", [id]))[0];
+      const before = await tenant(db.connect, "a", (q) => broadcastFor(q, "a", entry.id));
+      await sql(
+        "a",
+        "INSERT INTO outbound_versions(workspace_id,message_id,version,definition,published_by) SELECT workspace_id,message_id,version+100,jsonb_set(definition,'{test}',$3::jsonb),'owner' FROM outbound_versions WHERE message_id=$1 AND version=$2",
+        [id, entry.version, JSON.stringify({ content, expectedPercent: 10, minPoints: 5 })],
+      );
+      await sql("a", "UPDATE outbound_entries SET version=version+100,variant='b' WHERE id=$1", [entry.id]);
+      return [before, await tenant(db.connect, "a", (q) => broadcastFor(q, "a", entry.id))] as const;
+    };
+    const [smsA, smsB] = await inB(ID, { ...def.content, doc: doc([text("Hi "), variable("contact.first_name", "there"), text(", spring is here: SPRING for 20% off.")]) });
+    assert.deepEqual(["text" in smsA && smsA.text, "text" in smsB && smsB.text], [`Hi Ada, 20% off this week with code SPRING.\n\n${STOP_LINE}`, `Hi Ada, spring is here: SPRING for 20% off.\n\n${STOP_LINE}`]);
+    const [waA, waB] = await inB(WID, { ...wdef.content, params: [{ variable: "contact.first_name", text: "there" }, { variable: null, text: "#5522" }] });
+    assert.deepEqual(["params" in waA && waA.params, "params" in waB && waB.params], [["Ada", "#4411"], ["Ada", "#5522"]]);
 
     // The rollback: live broadcasts paused, pending entries suppressed, nothing queued left to send.
     await sql("a", "INSERT INTO outbound_entries(workspace_id,id,message_id,version,contact_id,entry_key,status,due_at) VALUES('a','pending-1',$1,1,$2,'c:x','pending',now())", [ID, lin.contactId]);

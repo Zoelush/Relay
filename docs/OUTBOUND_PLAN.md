@@ -260,4 +260,62 @@ broadcast set live, sent through the stand-in, replied to, the conversation in t
 path (a number that didn't opt in, or texted STOP, gets nothing, with the reason; an SMS over 10
 segments can't go live), a CHANGELOG entry and `docs/OUTBOUND_STEP6.md`.
 
-Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c).
+## O5: A/B tests and the goal's readout (done locally, 22 December 2026: `docs/OUTBOUND_STEP7.md`)
+
+Decided on 22 December 2026: variants differ in **content only**; **two** of them, A and B; at the
+sample size the readout **reports, and a manager chooses**; the **message's goal** decides.
+
+1. **A test is part of a message's definition** (`test`: B's content, the expected goal rate and the
+   smallest difference worth finding). A's content is the message's own. Every type can be tested:
+   - a chat's text;
+   - a banner's text and button;
+   - a post;
+   - an email's subject, preheader and body;
+   - a text's wording;
+   - a WhatsApp broadcast's template and values.
+
+   Audience, sender, brand, schedule, rules, caps and the control group are shared. A test needs a
+   goal, as a control group does, and a re-entry of once or once a period.
+2. **The split:**
+   - People outside the control group are split 50/50 into A and B.
+   - It's a second stable hash of the person and the message, so nobody switches, as with the holdout.
+   - Their entries carry `variant` `a` or `b`; the control group stays `control`.
+   - Each consumer of the content (the chat, the banner, the post, the email, the text, the WhatsApp
+     template, the test workspace's record) takes it from the entry's variant.
+3. **The sample size is fixed when the test goes live:**
+   - It's the two-proportion size for 80% power at 5% significance (two-sided). It comes from the
+     expected rate and the smallest difference, in percentage points (defaults 10% and 5 points).
+   - It's stored in the live version. The editor shows it as the numbers are typed.
+4. **The readout is honest:**
+   - Only people whose goal window has closed count towards the sample; a later conversion can
+     still come.
+   - Until both A and B have the sample, it says "Not enough data yet: N of M in each". There's no
+     early winner, and no percentages that look like one.
+   - At the sample, a two-proportion test says "B reached the goal more often: X points (between
+     L and H)" (or A), or "No clear difference between A and B".
+   - Each variant's lift against the control group is said as today (100 in each group, its 95%
+     interval).
+5. **A manager chooses** ("Send only A", "Send only B", at any point; the readout shows whether
+   that's backed):
+   - It makes a new version with the chosen content as the message's own, and no test.
+   - People already in keep their variant (decision 7). The test's readout stays on the message.
+6. **A running test's content is locked:** while the live version has a test, A's and B's content
+   (and its size and goal, which decide it) can't change. Choose a winner ("Send only A" ends it on
+   A) to edit again. This stops a mid-test edit from mixing two tests into one result.
+7. **Not in O5:**
+   - more than two variants;
+   - testing anything but content;
+   - switching to the winner automatically;
+   - "test on a share, then send the winner";
+   - engagement numbers (opens, clicks, reads) as the measure;
+   - sequential testing that can stop early.
+
+**Ships with:** migration 0134 (the variant check allows `a` and `b`; the flag `outbound_ab_v1`, off)
+and its rollback (A/B entries become `message`, live tests end on A), seed (a banner with a test),
+unit tests (the split is stable and about even, the sample size, the readout before and at the
+sample, each type's content by variant, choosing a winner, the lock, cross-workspace, the
+rollback), an end-to-end happy path (a test set live, both variants delivered, the readout, a winner
+chosen) and failure path (no goal, a locked edit, too small a difference, each refused in words), a
+CHANGELOG entry and `docs/OUTBOUND_STEP7.md`.
+
+Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5).

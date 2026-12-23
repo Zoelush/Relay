@@ -7,7 +7,7 @@ import { resolveContact } from "./people";
 import { compileSegment, inSegment } from "./segments";
 import { effectiveSubscriptions } from "./subscriptions";
 import { PREDEFINED, type SegmentDefinition } from "../lib/segments";
-import { blankDefinition, bucket, goalReadout, inQuietHours, isSent, OUTBOUND_TYPES, outboundProblems, sendTimeMatches, type OutboundDefinition, type OutboundType, type PageContext } from "../lib/outbound";
+import { abReadout, blankDefinition, bucket, entryDefinition, goalReadout, inQuietHours, isSent, OUTBOUND_TYPES, outboundProblems, sampleSize, sendTimeMatches, variantOf, type OutboundDefinition, type OutboundType, type PageContext } from "../lib/outbound";
 import { featureOn } from "./plans";
 
 /**
@@ -56,9 +56,13 @@ export async function liveMessages(db: Sql, w: string, now: Date, id?: string): 
     .map((r) => ({ id: r.id, title: r.title, version: r.version, def: r.definition, effective_at: r.effective_at }))
     .filter((m) => (!m.def.startAt || Date.parse(m.def.startAt) <= now.getTime()) && (!m.def.stopAt || Date.parse(m.def.stopAt) > now.getTime()));
 }
-export async function versionOf(db: Sql, w: string, messageId: string, version: number) {
-  return (await db.query<{ definition: OutboundDefinition }>("SELECT definition FROM outbound_versions WHERE workspace_id=$1 AND message_id=$2 AND version=$3", [w, messageId, version])).rows[0]?.definition;
+/** A version's definition; with an entry's `variant` (O5), its content is that version's (B's for `b`). */
+export async function versionOf(db: Sql, w: string, messageId: string, version: number, variant?: string | null) {
+  const def = (await db.query<{ definition: OutboundDefinition }>("SELECT definition FROM outbound_versions WHERE workspace_id=$1 AND message_id=$2 AND version=$3", [w, messageId, version])).rows[0]?.definition;
+  return entryDefinition(def, variant);
 }
+/** O5: what flags A/B tests. */
+export const AB_FLAG = "outbound_ab_v1";
 
 /** The audience's two halves: its segment (predefined or saved) and its own rules. */
 async function audienceOf(db: Sql, w: string, def: OutboundDefinition): Promise<SegmentDefinition[]> {
@@ -120,16 +124,19 @@ export function entryKey(def: OutboundDefinition, contactId: string, occurrence:
   return `c:${contactId}:o:${occurrence || crypto.randomUUID()}`;
 }
 
-export type Admitted = { status: "sent" | "held_out" | "suppressed" | "later" | "already"; reason: string; entryId?: string; conversationId?: string };
-export type Deliver = (db: Sql, entryId: string) => Promise<{ channel: string; conversationId: string | null; partId: string | null } | { refused: string }>;
+export type Admitted = { status: "sent" | "held_out" | "suppressed" | "later" | "already"; reason: string; entryId?: string; conversationId?: string; variant?: string };
+/** O5: `def` is the definition the entry gets (its variant's content). */
+export type Deliver = (db: Sql, entryId: string, def: OutboundDefinition) => Promise<{ channel: string; conversationId: string | null; partId: string | null } | { refused: string }>;
 
 /** The one decision, per contact and entry (see above). `deliver` is the type's. */
 export async function admit(db: Sql, w: string, m: Live, def: OutboundDefinition, version: number, contactId: string, key: string, deliver: Deliver, now = new Date(), occurrence = ""): Promise<Admitted> {
   await db.query("INSERT INTO outbound_contact_locks(workspace_id,contact_id) VALUES($1,$2) ON CONFLICT DO NOTHING", [w, contactId]);
   await db.query("SELECT 1 FROM outbound_contact_locks WHERE workspace_id=$1 AND contact_id=$2 FOR UPDATE", [w, contactId]);
-  const existing = (await db.query<{ id: string; status: string }>("SELECT id,status FROM outbound_entries WHERE workspace_id=$1 AND message_id=$2 AND entry_key=$3", [w, m.id, key])).rows[0];
+  const existing = (await db.query<{ id: string; status: string; variant: string }>("SELECT id,status,variant FROM outbound_entries WHERE workspace_id=$1 AND message_id=$2 AND entry_key=$3", [w, m.id, key])).rows[0];
   if (existing && existing.status !== "pending") return { status: "already", reason: "", entryId: existing.id };
   const entryId = existing?.id ?? crypto.randomUUID();
+  // O5: A or B (decided once, when they enter); the control group is decided below.
+  const variant = existing?.variant ?? (await variantOf(def, contactId, m.id));
   const write = async (status: string, reason: string, extra: { channel?: string; conversationId?: string; partId?: string; variant?: string } = {}) => {
     if (existing)
       await db.query(
@@ -140,7 +147,7 @@ export async function admit(db: Sql, w: string, m: Live, def: OutboundDefinition
       await db.query(
         `INSERT INTO outbound_entries(workspace_id,id,message_id,version,contact_id,entry_key,variant,status,reason,occurrence,channel,conversation_id,part_id,entered_at)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,CASE WHEN $8 IN ('sent','held_out') THEN $14::timestamptz END)`,
-        [w, entryId, m.id, version, contactId, key, extra.variant ?? "message", status, reason, occurrence, extra.channel ?? null, extra.conversationId ?? null, extra.partId ?? null, now.toISOString()],
+        [w, entryId, m.id, version, contactId, key, extra.variant ?? variant, status, reason, occurrence, extra.channel ?? null, extra.conversationId ?? null, extra.partId ?? null, now.toISOString()],
       );
   };
   // The control group: entered (its goal is counted), never sent.
@@ -152,7 +159,7 @@ export async function admit(db: Sql, w: string, m: Live, def: OutboundDefinition
   if (!type || (await effectiveSubscriptions(db, w, contactId, [def.subscriptionTypeId]))[def.subscriptionTypeId] !== "opted_in") {
     const reason = `Not subscribed to ${type?.name ?? "its subscription"}.`;
     await write("suppressed", reason);
-    return { status: "suppressed", reason, entryId };
+    return { status: "suppressed", reason, entryId, variant };
   }
   const s = await settingsOf(db, w);
   const later = async (reason: string): Promise<Admitted> => {
@@ -179,10 +186,10 @@ export async function admit(db: Sql, w: string, m: Live, def: OutboundDefinition
   if (def.cap && (await sentSince(def.cap.days, m.id)) >= def.cap.count) return later(`Over this message's cap (${def.cap.count} in ${def.cap.days} days).`);
   // The entry exists before delivery, so what's delivered can point back to it.
   if (!existing) await write("pending", "");
-  const d = await deliver(db, entryId);
+  const d = await deliver(db, entryId, entryDefinition(def, variant));
   if ("refused" in d) {
     await db.query("UPDATE outbound_entries SET status='suppressed',reason=$3 WHERE workspace_id=$1 AND id=$2", [w, entryId, d.refused]);
-    return { status: "suppressed", reason: d.refused, entryId };
+    return { status: "suppressed", reason: d.refused, entryId, variant };
   }
   await db.query("UPDATE outbound_entries SET status='sent',reason='',channel=$3,conversation_id=$4,part_id=$5,entered_at=$6 WHERE workspace_id=$1 AND id=$2", [
     w,
@@ -192,12 +199,12 @@ export async function admit(db: Sql, w: string, m: Live, def: OutboundDefinition
     d.partId,
     now.toISOString(),
   ]);
-  return { status: "sent", reason: "", entryId, conversationId: d.conversationId ?? undefined };
+  return { status: "sent", reason: "", entryId, conversationId: d.conversationId ?? undefined, variant };
 }
 
 /** The in-app chat: a conversation from its sender, closed until they reply (then it's the team's). */
-function chatDelivery(w: string, m: Live, def: OutboundDefinition, version: number, identityId: string, brandId: string): Deliver {
-  return async (db, entryId) => {
+function chatDelivery(w: string, m: Live, version: number, identityId: string, brandId: string): Deliver {
+  return async (db, entryId, def) => {
     const sender = (await db.query<{ id: string; name: string }>("SELECT id,name FROM teammates WHERE workspace_id=$1 AND id=$2", [w, def.content.senderId])).rows[0];
     if (!sender) return { refused: "Its sender isn't a teammate any more." };
     const { append } = await import("./conversations");
@@ -264,7 +271,7 @@ export async function dueInApp(db: Sql, w: string, session: { identityId: string
   if (!p) return [];
   for (const t of await tries(db, w, p.contactId, p.live, now)) {
     if (!sendTimeMatches(t.def.audience.sendTime, p.page)) continue;
-    const r = await admit(db, w, t.m, t.def, t.version, p.contactId, t.key, chatDelivery(w, t.m, t.def, t.version, session.identityId, session.brandId), now, t.occurrence);
+    const r = await admit(db, w, t.m, t.def, t.version, p.contactId, t.key, chatDelivery(w, t.m, t.version, session.identityId, session.brandId), now, t.occurrence);
     if (r.status === "sent") return [{ conversationId: r.conversationId!, entryId: r.entryId! }];
   }
   return [];
@@ -287,14 +294,14 @@ export async function dueBanner(db: Sql, w: string, session: { identityId: strin
   const p = await prepare(db, w, session.identityId, "banner", ctx, now);
   if (!p) return [];
   const showing = (
-    await db.query<{ id: string; message_id: string; version: number }>(
-      "SELECT id,message_id,version FROM outbound_entries WHERE workspace_id=$1 AND contact_id=$2 AND status='sent' AND dismissed_at IS NULL AND message_id=ANY($3::text[]) ORDER BY entered_at DESC,id",
+    await db.query<{ id: string; message_id: string; version: number; variant: string }>(
+      "SELECT id,message_id,version,variant FROM outbound_entries WHERE workspace_id=$1 AND contact_id=$2 AND status='sent' AND dismissed_at IS NULL AND message_id=ANY($3::text[]) ORDER BY entered_at DESC,id",
       [w, p.contactId, p.live.map((m) => m.id)],
     )
   ).rows;
   for (const e of showing) {
     const m = p.live.find((x) => x.id === e.message_id)!;
-    const def = e.version === m.version ? m.def : await versionOf(db, w, m.id, e.version);
+    const def = e.version === m.version ? entryDefinition(m.def, e.variant) : await versionOf(db, w, m.id, e.version, e.variant);
     if (def && sendTimeMatches(def.audience.sendTime, p.page)) return [shown(e.id, def)];
   }
   for (const t of await tries(db, w, p.contactId, p.live, now)) {
@@ -302,7 +309,7 @@ export async function dueBanner(db: Sql, w: string, session: { identityId: strin
     const r = await admit(db, w, t.m, t.def, t.version, p.contactId, t.key, async () => ({ channel: "in_app", conversationId: null, partId: null }), now, t.occurrence);
     if (r.status === "sent") {
       await db.query("UPDATE outbound_entries SET seen_at=$3 WHERE workspace_id=$1 AND id=$2", [w, r.entryId, now.toISOString()]);
-      return [shown(r.entryId!, t.def)];
+      return [shown(r.entryId!, entryDefinition(t.def, r.variant))];
     }
   }
   return [];
@@ -316,10 +323,10 @@ export async function outboundAction(db: Sql, w: string, identityId: string, ent
   assert(action === "clicked" || action === "dismissed", "INVALID_OUTBOUND", "Say clicked or dismissed.", 400);
   const mapping = (await db.query<{ contact_id: string }>("SELECT contact_id FROM identity_contact_mappings WHERE workspace_id=$1 AND identity_id=$2", [w, identityId])).rows[0];
   const contactId = mapping ? await resolveContact(db, w, mapping.contact_id) : "";
-  const e = (await db.query<{ id: string; message_id: string; version: number }>("SELECT id,message_id,version FROM outbound_entries WHERE workspace_id=$1 AND id=$2 AND contact_id=$3 AND status='sent'", [w, entryId, contactId])).rows[0];
+  const e = (await db.query<{ id: string; message_id: string; version: number; variant: string }>("SELECT id,message_id,version,variant FROM outbound_entries WHERE workspace_id=$1 AND id=$2 AND contact_id=$3 AND status='sent'", [w, entryId, contactId])).rows[0];
   assert(e, "OUTBOUND_NOT_FOUND", "That message isn't yours.", 404);
   if (action === "dismissed") {
-    const def = await versionOf(db, w, e.message_id, e.version);
+    const def = await versionOf(db, w, e.message_id, e.version, e.variant);
     assert(def?.content.dismissible !== false, "OUTBOUND_NOT_DISMISSIBLE", "That banner can't be closed.", 409);
   }
   const column = action === "clicked" ? "clicked_at" : "dismissed_at";
@@ -330,6 +337,7 @@ export async function outboundAction(db: Sql, w: string, identityId: string, ent
 /** Each entry starts pending, or in the control group (entered now, never sent). */
 export async function enter(db: Sql, w: string, m: { id: string }, def: OutboundDefinition, version: number, contactId: string, occurrence: string, dueAt: Date, now: Date) {
   const control = def.holdoutPercent > 0 && (await bucket(contactId, m.id)) < def.holdoutPercent;
+  const variant = control ? "control" : await variantOf(def, contactId, m.id);
   await db.query(
     `INSERT INTO outbound_entries(workspace_id,id,message_id,version,contact_id,entry_key,variant,status,reason,occurrence,due_at,entered_at)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (workspace_id,message_id,entry_key) DO NOTHING`,
@@ -340,7 +348,7 @@ export async function enter(db: Sql, w: string, m: { id: string }, def: Outbound
       version,
       contactId,
       entryKey(def, contactId, occurrence, now.getTime()),
-      control ? "control" : "message",
+      variant,
       control ? "held_out" : "pending",
       control ? "In the control group." : "",
       occurrence,
@@ -468,6 +476,14 @@ export async function managed(db: Sql, w: string, principal: string) {
 }
 /** What's wrong with a definition here (on top of its own checks): its type, sender and segment. */
 async function problemsHere(db: Sql, w: string, def: OutboundDefinition, messageId?: string) {
+  const out = await oneVersionProblems(db, w, def, messageId);
+  // O5: a test only once A/B tests are on; version B gets the same checks here as A, said as B's.
+  if (def?.test && !(await featureOn(db, w, AB_FLAG))) out.unshift("A/B tests are not enabled for this workspace.");
+  if (!out.length && def.test?.content)
+    out.push(...(await oneVersionProblems(db, w, { ...def, content: def.test.content, test: null }, messageId)).map((x) => `Version B: ${x}`));
+  return out;
+}
+async function oneVersionProblems(db: Sql, w: string, def: OutboundDefinition, messageId?: string) {
   const out = outboundProblems(def);
   // O4a: what the brand lacks is said from the start, whatever the email still needs.
   if (out.length && def.type === "email") return [...out, ...(await (await import("./email-campaign")).brandProblems(db, w, def.content.brandId ?? ""))];
@@ -540,11 +556,69 @@ async function stats(db: Sql, w: string, messageId: string, goal: OutboundDefini
         [w, messageId, goal.event, goal.days],
       )
     ).rows;
-    const sent = g.find((x) => x.variant === "message") ?? { n: 0, converted: 0 };
+    // O5: A and B together are "sent it", against the control group.
+    const sent = g.filter((x) => x.variant !== "control").reduce((a, x) => ({ n: a.n + x.n, converted: a.converted + x.converted }), { n: 0, converted: 0 });
     const control = g.find((x) => x.variant === "control") ?? { n: 0, converted: 0 };
     out.goal = { event: goal.event, days: goal.days, sent: { n: sent.n, converted: sent.converted }, control: { n: control.n, converted: control.converted }, ...goalReadout(sent, control) };
   }
-  return out;
+  return { ...out, test: await testReadout(db, w, messageId) };
+}
+
+/** O5: two tests are the same one when their versions and numbers match (the sample size follows). */
+function sameTest(a: OutboundDefinition["test"], b: OutboundDefinition["test"]) {
+  const key = (t: OutboundDefinition["test"]) => (t ? JSON.stringify([t.content, t.expectedPercent, t.minPoints]) : "");
+  return key(a) === key(b);
+}
+
+/**
+ * O5: the message's latest A/B test, read out: its versions' numbers, each against the control
+ * group, and A against B on the first `sampleSize` people of each whose goal window has closed.
+ * `running` is whether the live version still has it.
+ */
+async function testReadout(db: Sql, w: string, messageId: string) {
+  const versions = (
+    await db.query<{ version: number; definition: OutboundDefinition }>("SELECT version,definition FROM outbound_versions WHERE workspace_id=$1 AND message_id=$2 ORDER BY version DESC", [w, messageId])
+  ).rows;
+  const latest = versions.find((v) => v.definition.test);
+  if (!latest) return null;
+  const test = latest.definition.test!;
+  const goal = latest.definition.goal;
+  const same = versions.filter((v) => v.definition.test && sameTest(v.definition.test, test)).map((v) => v.version);
+  const live = (await db.query<{ live_version: number | null }>("SELECT live_version FROM outbound_messages WHERE workspace_id=$1 AND id=$2", [w, messageId])).rows[0]?.live_version;
+  const sample = test.sampleSize ?? sampleSize(test.expectedPercent, test.minPoints);
+  const groups = { a: { n: 0, converted: 0, measured: 0, measuredConverted: 0 }, b: { n: 0, converted: 0, measured: 0, measuredConverted: 0 }, control: { n: 0, converted: 0 } };
+  if (goal) {
+    const rows = (
+      await db.query<{ variant: "a" | "b" | "control"; n: number; converted: number; measured: number; measured_converted: number }>(
+        `WITH e AS (
+           SELECT e.id,e.variant,e.entered_at,EXISTS (
+             SELECT 1 FROM contact_events ev WHERE ev.workspace_id=e.workspace_id AND ev.contact_id=e.contact_id AND ev.name=$4
+             AND ev.occurred_at>=e.entered_at AND ev.occurred_at<e.entered_at+make_interval(days=>$5)) AS converted,
+             e.entered_at+make_interval(days=>$5)<=now() AS closed
+           FROM outbound_entries e WHERE e.workspace_id=$1 AND e.message_id=$2 AND e.version=ANY($3::int[])
+             AND ((e.variant IN ('a','b') AND e.status='sent') OR (e.variant='control' AND e.status='held_out'))),
+         ranked AS (SELECT *,CASE WHEN closed THEN row_number() OVER (PARTITION BY variant,closed ORDER BY entered_at,id) END AS k FROM e)
+         SELECT variant,count(*)::int AS n,count(*) FILTER (WHERE converted)::int AS converted,
+           count(*) FILTER (WHERE k<=$6)::int AS measured,count(*) FILTER (WHERE k<=$6 AND converted)::int AS measured_converted
+         FROM ranked GROUP BY variant`,
+        [w, messageId, same, goal.event, goal.days, sample],
+      )
+    ).rows;
+    for (const r of rows)
+      if (r.variant === "control") groups.control = { n: r.n, converted: r.converted };
+      else groups[r.variant] = { n: r.n, converted: r.converted, measured: r.measured, measuredConverted: r.measured_converted };
+  }
+  const versus = abReadout({ n: groups.a.measured, converted: groups.a.measuredConverted }, { n: groups.b.measured, converted: groups.b.measuredConverted }, sample);
+  return {
+    running: live !== null && live !== undefined && same.includes(live),
+    sampleSize: sample,
+    expectedPercent: test.expectedPercent,
+    minPoints: test.minPoints,
+    goalDays: goal?.days ?? null,
+    a: { n: groups.a.n, converted: groups.a.converted, measured: groups.a.measured, measuredConverted: groups.a.measuredConverted, versusControl: groups.control.n ? goalReadout(groups.a, groups.control).verdict : null },
+    b: { n: groups.b.n, converted: groups.b.converted, measured: groups.b.measured, measuredConverted: groups.b.measuredConverted, versusControl: groups.control.n ? goalReadout(groups.b, groups.control).verdict : null },
+    ...versus,
+  };
 }
 
 export async function readOutbound(db: Sql, w: string, principal: string) {
@@ -577,6 +651,8 @@ export async function readOutbound(db: Sql, w: string, principal: string) {
       posts: await (await import("./outbound-posts")).postsOn(db, w),
       // O4c: whether texts and WhatsApp broadcasts can be made, and what they offer.
       broadcasts: await (await import("./outbound-broadcasts")).broadcastChoices(db, w),
+      // O5: whether A/B tests can be added.
+      abTests: await featureOn(db, w, AB_FLAG),
       // P2a: only segments of people can be an audience.
       segments: [...PREDEFINED.map((x) => ({ id: x.id, name: x.name })), ...(await rows<{ id: string; name: string }>("SELECT id,name FROM segments WHERE workspace_id=$1 AND archived_at IS NULL AND target='contacts' ORDER BY lower(name),id"))],
       events: (await rows<{ name: string }>("SELECT name FROM event_definitions WHERE workspace_id=$1 AND archived_at IS NULL ORDER BY lower(name)")).map((r) => r.name),
@@ -695,10 +771,18 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
       if (JSON.stringify(def).length > 50_000) invalid("That message is too large.");
       // O4a: an email's (O4b: and a post's) links keep to the workspace's link policy, as teammates' replies do.
       if ((def.type === "email" || def.type === "post" || def.type === "sms") && def.content?.doc) await (await import("./link-policy")).assertLinksAllowed(db, w, "", def.content.doc);
+      // O5: version B's links too.
+      if ((def.type === "email" || def.type === "post" || def.type === "sms") && def.test?.content?.doc) await (await import("./link-policy")).assertLinksAllowed(db, w, "", def.test.content.doc);
       await db.query("UPDATE outbound_messages SET draft=$3,title=COALESCE($4,title),updated_by=$5,updated_at=now() WHERE workspace_id=$1 AND id=$2", [w, id, JSON.stringify(def), title ?? null, t.id]);
     } else if (p.action === "publish") {
       const problems = await problemsHere(db, w, m.draft, id);
       if (problems.length) invalid(problems[0]);
+      // O5: while a test runs its content (both versions), the test and the goal stay as they are.
+      const running = m.live_version ? await versionOf(db, w, id, m.live_version) : undefined;
+      if (running?.test && (JSON.stringify(running.content) !== JSON.stringify(m.draft.content) || !sameTest(running.test, m.draft.test) || JSON.stringify(running.goal) !== JSON.stringify(m.draft.goal)))
+        invalid("A running A/B test's versions and goal stay as they are: send only A or only B to change them.");
+      // O5: the sample size is fixed as the test goes live.
+      if (m.draft.test) m.draft = { ...m.draft, test: { ...m.draft.test, sampleSize: sampleSize(m.draft.test.expectedPercent, m.draft.test.minPoints) } };
       const at = p.at ? new Date(String(p.at)) : new Date();
       if (!Number.isFinite(at.getTime()) || at.getTime() < Date.now() - 60_000) invalid("Schedule the change for a time to come.");
       const version = ((await db.query<{ v: number | null }>("SELECT max(version) AS v FROM outbound_versions WHERE workspace_id=$1 AND message_id=$2", [w, id])).rows[0].v ?? 0) + 1;
@@ -711,6 +795,24 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
         t.id,
       ]);
       await db.query("UPDATE outbound_messages SET state='live',live_version=$3,updated_by=$4,updated_at=now() WHERE workspace_id=$1 AND id=$2", [w, id, version, t.id]);
+    } else if (p.action === "choose") {
+      // O5: send only A or only B from now: a new version with that content as the message's own,
+      // and no test. People already in keep theirs; the test's readout stays.
+      const variant = p.variant;
+      if (variant !== "a" && variant !== "b") invalid("Choose A or B.");
+      const running = m.live_version ? await versionOf(db, w, id, m.live_version) : undefined;
+      if (!running?.test) invalid("This message has no A/B test running.");
+      const content = variant === "b" ? running!.test!.content : running!.content;
+      const next: OutboundDefinition = { ...running!, content, test: null };
+      const version = ((await db.query<{ v: number | null }>("SELECT max(version) AS v FROM outbound_versions WHERE workspace_id=$1 AND message_id=$2", [w, id])).rows[0].v ?? 0) + 1;
+      await db.query("INSERT INTO outbound_versions(workspace_id,message_id,version,definition,published_by) VALUES($1,$2,$3,$4,$5)", [w, id, version, JSON.stringify(next), t.id]);
+      await db.query("UPDATE outbound_messages SET live_version=$3,draft=$4,updated_by=$5,updated_at=now() WHERE workspace_id=$1 AND id=$2", [
+        w,
+        id,
+        version,
+        JSON.stringify({ ...m.draft, content, test: null }),
+        t.id,
+      ]);
     } else if (p.action === "pause") {
       if (m.state !== "live") invalid("Only a live message can be paused.");
       await db.query("UPDATE outbound_messages SET state='paused',updated_by=$3,updated_at=now() WHERE workspace_id=$1 AND id=$2", [w, id, t.id]);

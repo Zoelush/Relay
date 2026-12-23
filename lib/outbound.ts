@@ -52,9 +52,17 @@ export type OutboundContent = {
   templateId?: string;
   params?: TemplateParam[];
 };
+/**
+ * O5: an A/B test. A is the message's own content; B is `content`, of the same type. Its sample
+ * size (`sampleSize`, people in each version) is fixed when it goes live, from the goal rate it
+ * expects (`expectedPercent`) and the smallest difference worth finding (`minPoints`, in
+ * percentage points), for 80% power at 5% significance.
+ */
+export type AbTest = { content: OutboundContent; expectedPercent: number; minPoints: number; sampleSize?: number };
 export type OutboundDefinition = {
   type: OutboundType;
   content: OutboundContent;
+  test?: AbTest | null;
   subscriptionTypeId: string;
   /** O4b: `listId`, an uploaded list of people (a CSV): the audience is in it AND the segment AND the rules. */
   audience: { segmentId: string | null; rules: SegmentDefinition; sendTime: SendTimeRule[]; listId?: string | null };
@@ -190,7 +198,74 @@ export function outboundProblems(d: OutboundDefinition): string[] {
   for (const k of ["startAt", "stopAt"] as const)
     if (d[k] !== null && (typeof d[k] !== "string" || !Number.isFinite(Date.parse(d[k]!)))) out.push(`${k === "startAt" ? "Start" : "Stop"} at a date and time.`);
   if (d.startAt && d.stopAt && Date.parse(d.stopAt) <= Date.parse(d.startAt)) out.push("Stop after it starts.");
+  if (d.test !== undefined && d.test !== null) out.push(...testProblems(d, out));
   return out;
+}
+
+/** O5: an A/B test's own checks. B's content is checked as A's is; only what differs is said, as B's. */
+function testProblems(d: OutboundDefinition, own: string[]): string[] {
+  const t = d.test!;
+  if (typeof t !== "object" || !t.content || typeof t.content !== "object") return ["Write version B, or remove the test."];
+  const out: string[] = [];
+  const b = outboundProblems({ ...d, content: t.content, test: null });
+  for (const x of b) if (!own.includes(x)) out.push(`Version B: ${x}`);
+  if (JSON.stringify(t.content) === JSON.stringify(d.content)) out.push("Version B is the same as A: change it, or remove the test.");
+  if (!d.goal) out.push("An A/B test needs a goal to decide it.");
+  if (d.reentry?.mode === "every") out.push("An A/B test needs someone to enter once, or once a period.");
+  const rate = Number(t.expectedPercent);
+  const diff = Number(t.minPoints);
+  if (!Number.isFinite(rate) || rate < 0.1 || rate > 95) out.push("Expect a goal rate of 0.1% to 95%.");
+  else if (!Number.isFinite(diff) || diff < 0.1 || diff > 50 || rate + diff > 99) out.push("Look for a difference of 0.1 to 50 points (the two rates under 99%).");
+  else if (sampleSize(rate, diff) > MAX_SAMPLE)
+    out.push(`A difference that small needs ${sampleSize(rate, diff).toLocaleString("en-GB")} people in each version: look for a larger one.`);
+  return out;
+}
+
+/** O5: the definition a person's entry gets: version B's content for `b`, else the message's own. */
+export function entryDefinition<D extends OutboundDefinition | undefined>(def: D, variant: string | null | undefined): D {
+  if (!def || variant !== "b" || !def.test?.content) return def;
+  return { ...def, content: def.test.content };
+}
+
+/**
+ * O5: people in each version for a two-sided two-proportion test at 5% significance with 80%
+ * power, to find `minPoints` (percentage points) above an expected `expectedPercent`.
+ */
+export const MAX_SAMPLE = 500_000;
+export function sampleSize(expectedPercent: number, minPoints: number) {
+  const p1 = expectedPercent / 100;
+  const p2 = (expectedPercent + minPoints) / 100;
+  const z = 1.959964 + 0.841621;
+  return Math.ceil((z * z * (p1 * (1 - p1) + p2 * (1 - p2))) / ((p2 - p1) * (p2 - p1)));
+}
+
+/**
+ * O5: A against B, said honestly. `a` and `b` are the first `sample` people of each whose goal
+ * window has closed (later ones aren't looked at: the size was fixed up front). Until both have
+ * the sample there's no winner and no rates; then a two-proportion test (5%, two-sided) says which
+ * reached the goal more often, with the difference's 95% interval, or that there's no clear one.
+ */
+export function abReadout(a: { n: number; converted: number }, b: { n: number; converted: number }, sample: number) {
+  if (a.n < sample || b.n < sample)
+    return { ready: false, winner: null, aRate: null, bRate: null, difference: null, low: null, high: null, verdict: `Not enough data yet: ${Math.min(a.n, sample)} of ${sample} in A, ${Math.min(b.n, sample)} of ${sample} in B.` } as const;
+  const ra = a.converted / a.n;
+  const rb = b.converted / b.n;
+  const pooled = (a.converted + b.converted) / (a.n + b.n);
+  const se0 = Math.sqrt(pooled * (1 - pooled) * (1 / a.n + 1 / b.n));
+  const z = se0 > 0 ? (rb - ra) / se0 : 0;
+  const se = Math.sqrt((ra * (1 - ra)) / a.n + (rb * (1 - rb)) / b.n);
+  const difference = rb - ra;
+  const low = difference - 1.96 * se;
+  const high = difference + 1.96 * se;
+  const pts = (x: number) => `${(x * 100).toFixed(1)} points`;
+  const winner = Math.abs(z) >= 1.959964 ? (z > 0 ? "b" : "a") : null;
+  const verdict =
+    winner === "b"
+      ? `B reached the goal more often: ${pts(difference)} more (between ${pts(low)} and ${pts(high)}).`
+      : winner === "a"
+        ? `A reached the goal more often: ${pts(-difference)} more (between ${pts(-high)} and ${pts(-low)}).`
+        : `No clear difference between A and B (B minus A: between ${pts(low)} and ${pts(high)}).`;
+  return { ready: true, winner, aRate: ra, bRate: rb, difference, low, high, verdict } as const;
 }
 
 /** O4a: an email's own checks (its subject, body, sender, brand and template; each placeholder's fallback). */
@@ -346,6 +421,13 @@ export const deviceOf = (userAgent: string): "desktop" | "mobile" => (/Mobi|Andr
 export async function bucket(contactId: string, messageId: string) {
   const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${messageId}:${contactId}`)));
   return ((h[0] << 8) | h[1]) % 100;
+}
+
+/** O5: the version a person gets outside the control group: a second stable hash, split 50/50 (no test: the message). */
+export async function variantOf(def: OutboundDefinition, contactId: string, messageId: string): Promise<"a" | "b" | "message"> {
+  if (!def.test) return "message";
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`ab:${messageId}:${contactId}`)));
+  return h[0] % 2 === 0 ? "a" : "b";
 }
 
 /** Whether `now` is within quiet hours (start to end, crossing midnight if need be) in `timezone`. */

@@ -65,8 +65,8 @@ export async function postsFor(db: Sql, w: string, session: { identityId: string
   if (!mapping) return [];
   const contactId = await resolveContact(db, w, mapping.contact_id);
   const rows = (
-    await db.query<{ id: string; message_id: string; version: number; conversation_id: string | null }>(
-      `SELECT e.id,e.message_id,e.version,e.conversation_id FROM outbound_entries e JOIN outbound_messages m ON m.workspace_id=e.workspace_id AND m.id=e.message_id
+    await db.query<{ id: string; message_id: string; version: number; variant: string; conversation_id: string | null }>(
+      `SELECT e.id,e.message_id,e.version,e.variant,e.conversation_id FROM outbound_entries e JOIN outbound_messages m ON m.workspace_id=e.workspace_id AND m.id=e.message_id
        WHERE e.workspace_id=$1 AND e.contact_id=$2 AND e.status='sent' AND e.dismissed_at IS NULL AND m.type='post' AND m.state='live'
        ORDER BY e.entered_at DESC,e.id LIMIT 5`,
       [w, contactId],
@@ -74,7 +74,7 @@ export async function postsFor(db: Sql, w: string, session: { identityId: string
   ).rows;
   const out: ShownPost[] = [];
   for (const e of rows) {
-    const def = await versionOf(db, w, e.message_id, e.version);
+    const def = await versionOf(db, w, e.message_id, e.version, e.variant);
     const shown = def && (await shownPost(db, w, e.id, contactId, session.brandId, def, e.conversation_id));
     if (shown) out.push(shown);
   }
@@ -91,8 +91,8 @@ export async function postReply(db: Sql, w: string, actor: { type: "contact"; id
   const mapping = (await db.query<{ contact_id: string }>("SELECT contact_id FROM identity_contact_mappings WHERE workspace_id=$1 AND identity_id=$2", [w, actor.identityId])).rows[0];
   const contactId = mapping ? await resolveContact(db, w, mapping.contact_id) : "";
   const e = (
-    await db.query<{ id: string; message_id: string; version: number; conversation_id: string | null }>(
-      `SELECT e.id,e.message_id,e.version,e.conversation_id FROM outbound_entries e JOIN outbound_messages m ON m.workspace_id=e.workspace_id AND m.id=e.message_id
+    await db.query<{ id: string; message_id: string; version: number; variant: string; conversation_id: string | null }>(
+      `SELECT e.id,e.message_id,e.version,e.variant,e.conversation_id FROM outbound_entries e JOIN outbound_messages m ON m.workspace_id=e.workspace_id AND m.id=e.message_id
        WHERE e.workspace_id=$1 AND e.id=$2 AND e.contact_id=$3 AND e.status='sent' AND m.type='post' FOR UPDATE OF e`,
       [w, entryId, contactId],
     )
@@ -100,7 +100,7 @@ export async function postReply(db: Sql, w: string, actor: { type: "contact"; id
   assert(e, "OUTBOUND_NOT_FOUND", "That post isn't yours.", 404);
   let conversationId = e.conversation_id;
   if (!conversationId) {
-    const def = await versionOf(db, w, e.message_id, e.version);
+    const def = await versionOf(db, w, e.message_id, e.version, e.variant);
     const sender = def && (await db.query<{ id: string; name: string }>("SELECT id,name FROM teammates WHERE workspace_id=$1 AND id=$2", [w, def.content.senderId])).rows[0];
     const shown = def && (await shownPost(db, w, e.id, contactId, actor.brandId, def, null));
     if (!def || !sender || !shown) throw new DomainError("OUTBOUND_GONE", "That post can't be answered any more.", 409);

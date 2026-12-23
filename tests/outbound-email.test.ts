@@ -12,7 +12,7 @@ import { deliveryReport, runDelivery } from "../server/channels";
 import { acceptEmail, receiveEmailJob, type EmailEnvironment } from "../server/email-in";
 import { checkDomainJob, type EmailOutEnvironment } from "../server/email-out";
 import { launchJob, outboundSweep } from "../server/outbound";
-import { campaignText, personalise, untracked } from "../server/email-campaign";
+import { campaignText, personalise, prepareCampaign, untracked } from "../server/email-campaign";
 import { composeCampaign } from "../server/email-compose";
 import { effectiveSubscriptions, setSubscription } from "../server/subscriptions";
 import { blankDefinition, emailLinksOf, outboundProblems, type OutboundDefinition } from "../lib/outbound";
@@ -291,6 +291,24 @@ test("email campaigns: refused until the brand can send, a test send, the launch
     const { sent: n, seen, clicked, replied, delivered, bounced, unsubscribed, suppressed } = detail.stats;
     assert.deepEqual({ n, seen, clicked, replied, delivered, bounced, unsubscribed, suppressed }, { n: 1, seen: 1, clicked: 1, replied: 1, delivered: 1, bounced: 1, unsubscribed: 1, suppressed: 3 });
     assert.equal(detail.entries.find((e: any) => e.name === "Hal").reason, "Mailbox does not exist.");
+
+    // O5: an entry in version B of a test gets B's subject, preview text and body. (Versions are
+    // append-only: one with the test is added, not made live, and Ada's entry moved to it.)
+    const adaEntry = (await sql<{ id: string; version: number }>("a", "SELECT id,version FROM outbound_entries WHERE message_id=$1 AND contact_id=$2", [ID, ada.contactId]))[0];
+    const prepared = () => tenant(db.connect, "a", (q) => prepareCampaign(q, "a", { entryId: adaEntry.id, testId: null }, { apiOrigin: API, inboundDomain: DOMAIN }));
+    const asA = await prepared();
+    await sql(
+      "a",
+      "INSERT INTO outbound_versions(workspace_id,message_id,version,definition,published_by) SELECT workspace_id,message_id,version+100,jsonb_set(definition,'{test}',$3::jsonb),'owner' FROM outbound_versions WHERE message_id=$1 AND version=$2",
+      [ID, adaEntry.version, JSON.stringify({ content: { ...def.content, subject: "Spring is here", preheader: "Two new things", doc: doc([text("Version B for "), variable("contact.first_name", "you"), text(".")]) }, expectedPercent: 10, minPoints: 5 })],
+    );
+    await sql("a", "UPDATE outbound_entries SET version=version+100,variant='b' WHERE id=$1", [adaEntry.id]);
+    const asB = await prepared();
+    assert.ok("subject" in asA && "subject" in asB);
+    assert.deepEqual([asA.subject, asB.subject], ["Our spring launch", "Spring is here"]);
+    assert.match(asB.text, /^Version B for Ada\./);
+    assert.match(asB.html, /Two new things/);
+    await sql("a", "UPDATE outbound_entries SET version=$2,variant='message' WHERE id=$1", [adaEntry.id, adaEntry.version]);
 
     // Another workspace can't read or change it.
     assert.equal((await agent(`outbound-message?id=${ID}`, undefined, "owner-b", "b")).status, 404);

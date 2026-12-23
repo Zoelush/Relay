@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: A/B tests
+
+- **Any outbound message can test two versions of its content,** behind `outbound_ab_v1` (off by
+  default): a chat, banner, post, email, text or WhatsApp broadcast. Everything else is shared.
+- **Half the people get A and half get B,** each always the same one. The control group still gets
+  nothing. The message's goal decides the test.
+- **The editor says how many people each version needs** to find the difference you care about, from
+  the goal rate you expect. While the test runs, its versions and goal can't change.
+- **The readout waits for enough people.** Until both versions have them (people whose goal window
+  has closed), it says how far along they are, with no early winner. Then it says which reached the
+  goal more often, by how much, or that there's no clear difference.
+- **You choose the winner** with "Send only A" or "Send only B". People already in keep their version.
+
 ## Unreleased: Broadcasts by text and WhatsApp
 
 - **Outbound can send texts and WhatsApp messages** to the people you choose, behind
