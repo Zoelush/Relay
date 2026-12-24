@@ -273,7 +273,7 @@ function CollectionView({
   );
 }
 
-function ArticleView({
+export function ArticleView({
   id,
   queryId,
   request,

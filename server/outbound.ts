@@ -7,7 +7,7 @@ import { resolveContact } from "./people";
 import { compileSegment, inSegment } from "./segments";
 import { effectiveSubscriptions } from "./subscriptions";
 import { PREDEFINED, type SegmentDefinition } from "../lib/segments";
-import { abReadout, blankDefinition, bucket, entryDefinition, goalReadout, inQuietHours, OUTBOUND_TYPES, outboundProblems, sampleSize, sendTimeMatches, sentBy, variantOf, type OutboundDefinition, type OutboundType, type PageContext } from "../lib/outbound";
+import { abReadout, blankDefinition, bucket, entryDefinition, goalReadout, inQuietHours, isOpened, OUTBOUND_TYPES, outboundProblems, sampleSize, sendTimeMatches, sentBy, variantOf, type OutboundDefinition, type OutboundType, type PageContext } from "../lib/outbound";
 import { featureOn } from "./plans";
 
 /**
@@ -166,8 +166,8 @@ export async function admit(db: Sql, w: string, m: Live, def: OutboundDefinition
     if (existing) await db.query("UPDATE outbound_entries SET reason=$3 WHERE workspace_id=$1 AND id=$2", [w, entryId, reason]);
     return { status: "later", reason };
   };
-  // O7a: a tooltip is there for them to open, not sent: no limit, quiet hours or cap holds it.
-  const sentToThem = def.type !== "tooltip";
+  // O7: a tooltip or a checklist is there for them to open, not sent: no limit, quiet hours or cap holds it.
+  const sentToThem = !isOpened(def.type);
   // Phase 16 C9b: over this period's limit for its type (or the spend cap), it waits.
   // O4a: an email is metered as an email (its delivery is one).
   // O4c: a text as SMS segments, a WhatsApp broadcast as a WhatsApp message.
@@ -180,7 +180,7 @@ export async function admit(db: Sql, w: string, m: Live, def: OutboundDefinition
   const sentSince = async (days: number, messageId: string | null) =>
     (
       await db.query<{ n: number }>(
-        `SELECT count(*)::int AS n FROM outbound_entries e JOIN outbound_messages m ON m.workspace_id=e.workspace_id AND m.id=e.message_id AND m.type<>'tooltip'
+        `SELECT count(*)::int AS n FROM outbound_entries e JOIN outbound_messages m ON m.workspace_id=e.workspace_id AND m.id=e.message_id AND m.type NOT IN ('tooltip','checklist')
          WHERE e.workspace_id=$1 AND e.contact_id=$2 AND e.status='sent' AND e.entered_at>$3 AND ($4::text IS NULL OR e.message_id=$4)`,
         [w, contactId, new Date(now.getTime() - days * DAY).toISOString(), messageId],
       )
@@ -402,9 +402,12 @@ export async function launchJob(connect: Connect, job: Job) {
 export async function outboundOnEvent(db: Sql, w: string, contactId: string, name: string, eventId: string, occurredAt: Date) {
   if (!(await outboundOn(db, w))) return;
   const now = new Date();
-  for (const m of await liveMessages(db, w, now))
+  for (const m of await liveMessages(db, w, now)) {
+    // O7b: a checklist's task done, for someone who has it.
+    if (m.def.type === "checklist" && m.def.content.tasks?.some((t) => t.event === name)) await (await import("./outbound-checklists")).checklistEvent(db, w, m, contactId, now);
     if (m.def.delivery.mode === "event" && m.def.delivery.event?.name === name && (await inAudience(db, w, m.def, contactId, now.getTime())))
       await enter(db, w, m, m.def, m.version, contactId, `event:${eventId}`, new Date(occurredAt.getTime() + m.def.delivery.event.delayMinutes * 60_000), now);
+  }
 }
 
 /** The local offset (minutes east of UTC) of `timezone` at `at`. */
@@ -526,6 +529,8 @@ async function oneVersionProblems(db: Sql, w: string, def: OutboundDefinition, m
   }
   // O7a: tooltips only while they're on.
   if (def.type === "tooltip" && !(await (await import("./outbound-tooltips")).tooltipsOn(db, w))) out.push("Tooltips are not enabled for this workspace.");
+  // O7b: checklists only while they're on; their events are tracked and their articles can be read.
+  if (def.type === "checklist") out.push(...(await (await import("./outbound-checklists")).checklistProblemsHere(db, w, def)));
   // O4c: a broadcast's brand, number, template and length.
   if (def.type === "sms" || def.type === "whatsapp") out.push(...(await (await import("./outbound-broadcasts")).broadcastProblemsHere(db, w, def)));
   // O4b: the list must be one uploaded for this message.
@@ -592,7 +597,9 @@ async function stats(db: Sql, w: string, messageId: string, goal: OutboundDefini
   const survey = type === "survey" ? await (await import("./outbound-surveys")).surveyStats(db, w, messageId) : undefined;
   // O7a: whether a tooltip's element is on people's pages.
   const anchor = type === "tooltip" ? await (await import("./outbound-tooltips")).tooltipStats(db, w, messageId) : undefined;
-  return { ...out, test: await testReadout(db, w, messageId), ...(news ? { news } : {}), ...(survey ? { survey } : {}), ...(anchor ? { anchor } : {}) };
+  // O7b: how far people get in a checklist.
+  const checklist = type === "checklist" ? await (await import("./outbound-checklists")).checklistStats(db, w, messageId) : undefined;
+  return { ...out, test: await testReadout(db, w, messageId), ...(news ? { news } : {}), ...(survey ? { survey } : {}), ...(anchor ? { anchor } : {}), ...(checklist ? { checklist } : {}) };
 }
 
 /** O5: two tests are the same one when their versions and numbers match (the sample size follows). */
@@ -688,6 +695,8 @@ export async function readOutbound(db: Sql, w: string, principal: string) {
       surveyEmail: await (await import("./outbound-surveys")).surveyEmailOn(db, w),
       // O7a: whether tooltips can be made.
       tooltips: await (await import("./outbound-tooltips")).tooltipsOn(db, w),
+      // O7b: whether checklists can be made, and the help articles their tasks can open.
+      ...(await (await import("./outbound-checklists")).checklistChoices(db, w)),
       // O4c: whether texts and WhatsApp broadcasts can be made, and what they offer.
       broadcasts: await (await import("./outbound-broadcasts")).broadcastChoices(db, w),
       // O5: whether A/B tests can be added.
@@ -714,6 +723,8 @@ export async function readOutboundMessage(db: Sql, w: string, principal: string,
   ).rows[0];
   assert(m, "OUTBOUND_NOT_FOUND", "That message isn't available.", 404);
   const live = m.live_version ? await versionOf(db, w, m.id, m.live_version) : null;
+  // O7b: each person's progress through a checklist.
+  const progress = m.type === "checklist" ? await (await import("./outbound-checklists")).checklistProgress(db, w, m.id) : undefined;
   return {
     message: { id: m.id, title: m.title, type: m.type, state: m.state, liveVersion: m.live_version },
     // Phase 01 P4c: its tags (the choices are `readOutbound`'s `choices.tags`).
@@ -727,9 +738,9 @@ export async function readOutboundMessage(db: Sql, w: string, principal: string,
     ).rows.map((v) => ({ version: v.version, effectiveAt: new Date(v.effective_at).toISOString(), publishedBy: v.published_by })),
     stats: await stats(db, w, m.id, (live ?? m.draft).goal, m.type),
     entries: (
-      await db.query<{ id: string; contact_id: string; name: string; email: string | null; version: number; variant: string; status: string; reason: string; entered_at: Date | null; seen_at: Date | null; replied_at: Date | null; clicked_at: Date | null; dismissed_at: Date | null; conversation_id: string | null; delivered_at: Date | null; bounced_at: Date | null; unsubscribed_at: Date | null }>(
+      await db.query<{ id: string; contact_id: string; name: string; email: string | null; version: number; variant: string; status: string; reason: string; entered_at: Date | null; seen_at: Date | null; replied_at: Date | null; clicked_at: Date | null; dismissed_at: Date | null; conversation_id: string | null; delivered_at: Date | null; bounced_at: Date | null; unsubscribed_at: Date | null; finished_at: Date | null }>(
         `SELECT e.id,e.contact_id,c.name,(SELECT min(email) FROM contact_emails x WHERE x.workspace_id=e.workspace_id AND x.contact_id=e.contact_id) AS email,
-                e.version,e.variant,e.status,e.reason,e.entered_at,e.seen_at,e.replied_at,e.clicked_at,e.dismissed_at,e.conversation_id,e.delivered_at,e.bounced_at,e.unsubscribed_at
+                e.version,e.variant,e.status,e.reason,e.entered_at,e.seen_at,e.replied_at,e.clicked_at,e.dismissed_at,e.conversation_id,e.delivered_at,e.bounced_at,e.unsubscribed_at,e.finished_at
          FROM outbound_entries e JOIN contacts c ON c.workspace_id=e.workspace_id AND c.id=e.contact_id
          WHERE e.workspace_id=$1 AND e.message_id=$2 ORDER BY e.created_at DESC,e.id LIMIT 50`,
         [w, m.id],
@@ -752,6 +763,7 @@ export async function readOutboundMessage(db: Sql, w: string, principal: string,
       bouncedAt: e.bounced_at ? new Date(e.bounced_at).toISOString() : null,
       unsubscribedAt: e.unsubscribed_at ? new Date(e.unsubscribed_at).toISOString() : null,
       conversationId: e.conversation_id,
+      ...(progress ? { finishedAt: e.finished_at ? new Date(e.finished_at).toISOString() : null, tasksDone: progress.get(e.id) ?? 0 } : {}),
     })),
   };
 }
@@ -781,7 +793,7 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
     const title = typeof p.title === "string" ? p.title.trim() : undefined;
     if (title !== undefined && (!title || title.length > 120)) invalid("Name the message (120 characters at most).");
     if (p.action === "create") {
-      if (!(OUTBOUND_TYPES as readonly unknown[]).includes(p.type)) invalid("Choose the message type: chat, banner, email, post, text, WhatsApp, news item, survey or tooltip.");
+      if (!(OUTBOUND_TYPES as readonly unknown[]).includes(p.type)) invalid("Choose the message type: chat, banner, email, post, text, WhatsApp, news item, survey, tooltip or checklist.");
       const type = p.type as OutboundType;
       // O4c: texts and WhatsApp broadcasts only once they're on (with the channel).
       if ((type === "sms" || type === "whatsapp") && !(await (await import("./outbound-broadcasts")).broadcastsOn(db, w, type)))
@@ -794,6 +806,8 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
       if (type === "survey" && !(await (await import("./outbound-surveys")).surveysOn(db, w))) invalid("Surveys are not enabled for this workspace.");
       // O7a: tooltips only once they're on.
       if (type === "tooltip" && !(await (await import("./outbound-tooltips")).tooltipsOn(db, w))) invalid("Tooltips are not enabled for this workspace.");
+      // O7b: checklists only once they're on.
+      if (type === "checklist" && !(await (await import("./outbound-checklists")).checklistsOn(db, w))) invalid("Checklists are not enabled for this workspace.");
       // O4a: emails only once they're on (with email itself).
       if (type === "email" && !(await (await import("./email-campaign")).campaignsOn(db, w))) invalid("Email campaigns are not enabled for this workspace.");
       const id = crypto.randomUUID();

@@ -1,17 +1,19 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { PersonTags, type PersonTag } from "./sidebar-tags";
-import { ArrowLeft, ClipboardList, Download, Mail, Info, Megaphone, MessageCircle, MessageSquare, Newspaper, Pause, Play, Plus, Rss, Send, Smartphone, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, ClipboardList, Download, Mail, Info, ListChecks, Megaphone, MessageCircle, MessageSquare, Newspaper, Pause, Play, Plus, Rss, Send, Smartphone, Trash2, Upload } from "lucide-react";
 import { api } from "./api";
 import { EmptyState, LoadFailed, NoMatches } from "./empty";
 import { ShowMenuButton, SideMenu, useSideMenu } from "./shell";
 import { message } from "./settings-ui";
 import { RulesEditor, type Directory } from "./people";
-import { EMAIL_TEMPLATES, MAX_SAMPLE, sampleSize, sentBy, smsBody, STOP_LINE, surveyEmailContent, variableLabel, type OutboundDefinition, type OutboundType, type SendTimeRule, type TemplateParam } from "../lib/outbound";
+import { EMAIL_TEMPLATES, isOpened, MAX_SAMPLE, sampleSize, sentBy, smsBody, STOP_LINE, surveyEmailContent, variableLabel, type OutboundDefinition, type OutboundType, type SendTimeRule, type TemplateParam } from "../lib/outbound";
 import { MAX_SEGMENTS, segmentsOf } from "../lib/sms";
 import { EMAIL_VARIABLES, normalizeDoc } from "../lib/rich-doc";
 import { csvCell } from "../lib/csv";
 import type { ComposerHandle } from "./composer";
 import { SurveyContent, SurveyResultsView } from "./outbound-survey";
+import { ChecklistContent, ChecklistProgress } from "./outbound-checklist";
+import type { ChecklistStats } from "../server/outbound-checklists";
 import { AnchorView, anchorBroken, TooltipContent } from "./outbound-tooltip";
 import { blankQuestion } from "../lib/survey";
 import type { SurveyResults } from "../server/outbound-surveys";
@@ -49,6 +51,8 @@ type Stats = {
   survey?: SurveyResults;
   /** O7a: whether a tooltip's element is on people's pages. */
   anchor?: AnchorHealth;
+  /** O7b: how far people get in a checklist. */
+  checklist?: ChecklistStats;
 };
 /** O5: one version's numbers: everyone in it, then the first `sampleSize` whose goal window has closed. */
 type AbGroup = { n: number; converted: number; measured: number; measuredConverted: number; versusControl: string | null };
@@ -77,6 +81,9 @@ type Choices = {
   surveyEmail?: boolean;
   /** O7a: whether tooltips can be made. */
   tooltips?: boolean;
+  /** O7b: whether checklists can be made, and the help articles their tasks can open. */
+  checklists?: boolean;
+  articles?: { id: string; title: string }[];
   /** O5: whether A/B tests can be added. */
   abTests?: boolean;
   /** O4c: whether texts and WhatsApp broadcasts can be made, their subscription types, the brands that can text, the approved templates. */
@@ -106,7 +113,7 @@ type Detail = {
   problems: string[];
   versions: { version: number; effectiveAt: string; publishedBy: string }[];
   stats: Stats;
-  entries: { id: string; name: string; email: string | null; version: number; variant: string; status: string; reason: string; enteredAt: string | null; seenAt: string | null; repliedAt: string | null; clickedAt: string | null; dismissedAt: string | null; deliveredAt?: string | null; bouncedAt?: string | null; unsubscribedAt?: string | null }[];
+  entries: { id: string; name: string; email: string | null; version: number; variant: string; status: string; reason: string; enteredAt: string | null; seenAt: string | null; repliedAt: string | null; clickedAt: string | null; dismissedAt: string | null; deliveredAt?: string | null; bouncedAt?: string | null; unsubscribedAt?: string | null; finishedAt?: string | null; tasksDone?: number }[];
 };
 const VIEWS = [
   { id: "all", label: "All messages" },
@@ -115,7 +122,7 @@ const VIEWS = [
   { id: "paused", label: "Paused" },
 ] as const;
 const STATE: Record<string, string> = { live: "Live", draft: "Draft", paused: "Paused", archived: "Archived" };
-const TYPES = { chat: "Chat", banner: "Banner", email: "Email", post: "Post", sms: "Text", whatsapp: "WhatsApp", news: "News item", survey: "Survey", tooltip: "Tooltip" } as const;
+const TYPES = { chat: "Chat", banner: "Banner", email: "Email", post: "Post", sms: "Text", whatsapp: "WhatsApp", news: "News item", survey: "Survey", tooltip: "Tooltip", checklist: "Checklist" } as const;
 const TEMPLATE_NAMES = { plain: "Plain", personal: "Personal", company: "Company" } as const;
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : "—");
@@ -200,6 +207,7 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
             {list.choices.news && <option value="news">News items</option>}
             {list.choices.surveys && <option value="survey">Surveys</option>}
             {list.choices.tooltips && <option value="tooltip">Tooltips</option>}
+            {list.choices.checklists && <option value="checklist">Checklists</option>}
             {list.choices.broadcasts?.sms && <option value="sms">Texts</option>}
             {list.choices.broadcasts?.whatsapp && <option value="whatsapp">WhatsApp</option>}
           </select>
@@ -237,6 +245,7 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
                 {list.choices.news && <option value="news">News item</option>}
                 {list.choices.surveys && <option value="survey">Survey</option>}
                 {list.choices.tooltips && <option value="tooltip">Tooltip</option>}
+                {list.choices.checklists && <option value="checklist">Checklist</option>}
                 {list.choices.broadcasts?.sms && <option value="sms">Text (SMS)</option>}
                 {list.choices.broadcasts?.whatsapp && <option value="whatsapp">WhatsApp</option>}
               </select>
@@ -272,7 +281,7 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
                     </button>
                   </th>
                   <td>
-                    {m.type === "chat" ? <MessageSquare size={13} aria-hidden="true" /> : m.type === "email" ? <Mail size={13} aria-hidden="true" /> : m.type === "post" ? <Newspaper size={13} aria-hidden="true" /> : m.type === "sms" ? <Smartphone size={13} aria-hidden="true" /> : m.type === "whatsapp" ? <MessageCircle size={13} aria-hidden="true" /> : m.type === "news" ? <Rss size={13} aria-hidden="true" /> : m.type === "survey" ? <ClipboardList size={13} aria-hidden="true" /> : m.type === "tooltip" ? <Info size={13} aria-hidden="true" /> : <Megaphone size={13} aria-hidden="true" />} {TYPES[m.type]}
+                    {m.type === "chat" ? <MessageSquare size={13} aria-hidden="true" /> : m.type === "email" ? <Mail size={13} aria-hidden="true" /> : m.type === "post" ? <Newspaper size={13} aria-hidden="true" /> : m.type === "sms" ? <Smartphone size={13} aria-hidden="true" /> : m.type === "whatsapp" ? <MessageCircle size={13} aria-hidden="true" /> : m.type === "news" ? <Rss size={13} aria-hidden="true" /> : m.type === "survey" ? <ClipboardList size={13} aria-hidden="true" /> : m.type === "tooltip" ? <Info size={13} aria-hidden="true" /> : m.type === "checklist" ? <ListChecks size={13} aria-hidden="true" /> : <Megaphone size={13} aria-hidden="true" />} {TYPES[m.type]}
                   </td>
                   <td>
                     <span className="pg-email-status" data-status={m.state === "live" ? "verified" : m.state === "paused" ? "failed" : "pending"}>
@@ -281,7 +290,7 @@ function MessageList({ list, view, menu, onOpen }: { list: List; view: string; m
                     {m.state === "live" && anchorBroken(m.stats.anchor) && <span className="pg-attr-error pg-outbound-broken">Element not found</span>}
                   </td>
                   <td>{m.stats.sent}</td>
-                  <td>{m.type === "banner" ? `${pct(m.stats.clicked, m.stats.sent)} clicked` : m.type === "tooltip" ? `${pct(m.stats.seen, m.stats.sent)} opened` : `${pct(m.stats.replied, m.stats.sent)} ${m.type === "survey" ? "answered" : "replied"}`}</td>
+                  <td>{m.type === "banner" ? `${pct(m.stats.clicked, m.stats.sent)} clicked` : m.type === "tooltip" ? `${pct(m.stats.seen, m.stats.sent)} opened` : m.type === "checklist" ? `${pct(m.stats.checklist?.finished ?? 0, m.stats.checklist?.people ?? 0)} finished` : `${pct(m.stats.replied, m.stats.sent)} ${m.type === "survey" ? "answered" : "replied"}`}</td>
                   <td>{m.stats.goal ? pct(m.stats.goal.sent.converted, m.stats.goal.sent.n) : "—"}</td>
                   <td>{when(m.updatedAt)}</td>
                 </tr>
@@ -494,7 +503,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                 <ContentEditor key={version} def={shown} choices={choices} set={setShown} messageId={m.id} />
               </fieldset>
             </Section>
-            {(choices.abTests || def.test) && def.type !== "news" && def.type !== "survey" && def.type !== "tooltip" && (
+            {(choices.abTests || def.test) && def.type !== "news" && def.type !== "survey" && !isOpened(def.type) && (
               <Section title="A/B test" description="Two versions of the content, each to half of the people outside the control group. The goal decides.">
                 <AbTestFields def={def} running={running} set={set} onRemove={() => setEditing("a")} />
               </Section>
@@ -523,13 +532,15 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                 }}
                 onRemove={() => set({ audience: { ...def.audience, listId: null } })}
               />
-              {!sentBy(def) && def.type !== "news" && def.delivery.mode !== "close" && <SendTimeRules rules={def.audience.sendTime} onChange={(sendTime) => set({ audience: { ...def.audience, sendTime } })} />}
+              {!sentBy(def) && def.type !== "news" && def.type !== "checklist" && def.delivery.mode !== "close" && <SendTimeRules rules={def.audience.sendTime} onChange={(sendTime) => set({ audience: { ...def.audience, sendTime } })} />}
             </Section>
             <Section title="Delivery">
               {def.type === "news" ? (
                 <p className="pg-muted">In the News space while it&apos;s live, for everyone in the audience. Pausing or archiving it takes it out.</p>
               ) : def.type === "tooltip" ? (
                 <p className="pg-muted">On your pages while it&apos;s live, for everyone in the audience. People open it as often as they like, so it doesn&apos;t count towards the limits in Settings › Outbound. Pausing or archiving it takes it away.</p>
+              ) : def.type === "checklist" ? (
+                <p className="pg-muted">On the messenger&apos;s Home while it&apos;s live. Someone who matches when they open the messenger gets it, and keeps it until they hide it or finish, even if they no longer match. It never opens by itself, so it doesn&apos;t count towards the limits in Settings › Outbound. Pausing or archiving it takes it away.</p>
               ) : (
                 <Delivery def={def} events={choices.events} set={set} />
               )}
@@ -583,6 +594,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
           <div className="pg-settings-stack">
             <Section title="Numbers">
               <StatsView type={def.type} byEmail={sentBy(def) === "email"} stats={d.stats} onChoose={(v) => act({ action: "choose", variant: v }, `Only version ${v.toUpperCase()} is sent from now. People already in keep theirs.`)} />
+              {d.stats.checklist && <ChecklistProgress stats={d.stats.checklist} />}
               {d.stats.anchor && <AnchorView anchor={d.stats.anchor} live={m.state === "live"} />}
             </Section>
             {d.stats.survey && (
@@ -590,7 +602,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                 <SurveyResultsView id={m.id} results={d.stats.survey} />
               </Section>
             )}
-            <Section title="Publish" description={`A new version takes over now, or at a time you choose. ${def.type === "news" || def.type === "tooltip" ? "Everyone gets it." : "People already in it keep theirs."}`}>
+            <Section title="Publish" description={`A new version takes over now, or at a time you choose. ${def.type === "news" || isOpened(def.type) ? `Everyone gets it.${def.type === "checklist" ? " Tasks they've done stay done." : ""}` : "People already in it keep theirs."}`}>
               <label className="pg-settings-field">
                 <span className="pg-settings-label">Schedule the change (optional)</span>
                 <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
@@ -620,8 +632,10 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                 <th scope="col">Group</th>
                 <th scope="col">Status</th>
                 <th scope="col">Entered</th>
-                <th scope="col">{def.type === "banner" ? "Clicked" : def.type === "news" ? "Read" : def.type === "tooltip" ? "Opened" : def.type === "survey" ? "Answered" : "Replied"}</th>
+                <th scope="col">{def.type === "banner" ? "Clicked" : def.type === "news" ? "Read" : isOpened(def.type) ? "Opened" : def.type === "survey" ? "Answered" : "Replied"}</th>
                 {(def.type === "email" || def.type === "post" || def.type === "tooltip") && <th scope="col">Clicked</th>}
+                {def.type === "checklist" && <th scope="col">Tasks done</th>}
+                {def.type === "checklist" && <th scope="col">Finished</th>}
               </tr>
             </thead>
             <tbody>
@@ -634,8 +648,10 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
                     {e.reason ? ` · ${e.reason}` : ""}
                   </td>
                   <td>{when(e.enteredAt)}</td>
-                  <td>{when(def.type === "banner" ? e.clickedAt : def.type === "news" || def.type === "tooltip" ? e.seenAt : e.repliedAt)}</td>
+                  <td>{when(def.type === "banner" ? e.clickedAt : def.type === "news" || isOpened(def.type) ? e.seenAt : e.repliedAt)}</td>
                   {(def.type === "email" || def.type === "post" || def.type === "tooltip") && <td>{when(e.clickedAt)}</td>}
+                  {def.type === "checklist" && <td>{e.status === "sent" ? (e.tasksDone ?? 0) : "—"}</td>}
+                  {def.type === "checklist" && <td>{when(e.finishedAt ?? null)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -874,6 +890,17 @@ function StatsView({ type, byEmail, stats, onChoose }: { type: OutboundType; byE
     ["Opened it", of(stats.seen)],
     ...(stats.clicked ? ([["Clicked its link", of(stats.clicked)]] as [string, string][]) : []),
     ["Control group", stats.heldOut],
+  ] : type === "checklist" ? [
+    ["People who got it", stats.checklist?.people ?? 0],
+    ...(
+      [
+        ["Opened it", stats.checklist?.opened],
+        ["Did a task or more", stats.checklist?.started],
+        ["Finished", stats.checklist?.finished],
+        ["Hid it unfinished", stats.checklist?.hidden],
+      ] as const
+    ).map(([k, n]): [string, string] => [k, `${n ?? 0} (${pct(n ?? 0, stats.checklist?.people ?? 0)})`]),
+    ["Control group", stats.heldOut],
   ] : type === "survey" && byEmail ? [
     ["Sent", stats.sent],
     ["Delivered", of(stats.delivered)],
@@ -952,7 +979,7 @@ function StatsView({ type, byEmail, stats, onChoose }: { type: OutboundType; byE
       )}
       {stats.goal && type !== "news" && (
         <p aria-label="Goal" className="pg-muted">
-          Goal “{stats.goal.event}” within {stats.goal.days} days: {pct(stats.goal.sent.converted, stats.goal.sent.n)} of those {type === "tooltip" ? "who could open it" : "sent it"}, {pct(stats.goal.control.converted, stats.goal.control.n)} of the control group.{" "}
+          Goal “{stats.goal.event}” within {stats.goal.days} days: {pct(stats.goal.sent.converted, stats.goal.sent.n)} of those {type === "tooltip" ? "who could open it" : type === "checklist" ? "who got it" : "sent it"}, {pct(stats.goal.control.converted, stats.goal.control.n)} of the control group.{" "}
           {stats.goal.verdict}
         </p>
       )}
@@ -1096,6 +1123,8 @@ function ContentEditor({ def, choices, set, messageId }: { def: OutboundDefiniti
         <WhatsAppContent def={def} choices={choices} set={set} />
       ) : def.type === "tooltip" ? (
         <TooltipContent def={def} set={set} />
+      ) : def.type === "checklist" ? (
+        <ChecklistContent def={def} events={choices.events} articles={choices.articles ?? []} set={set} />
       ) : def.type === "chat" ? (
         <>
           <label className="pg-settings-field">

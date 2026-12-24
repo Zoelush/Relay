@@ -135,6 +135,12 @@ export async function messengerCollection(
   };
 }
 
+/** Phase 13 O7b: of these articles, the ones this customer can read here. */
+export async function readableArticles(db: Sql, s: MessengerScope, ids: string[]) {
+  const o = ids.length ? await open(db, s) : null;
+  return new Set(o && !restricted(o, s) ? ids.filter((id) => shown(o, s, id)) : []);
+}
+
 /** One article's published version in the customer's language (or the next one along). */
 export async function messengerArticle(
   db: Sql,

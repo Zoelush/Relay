@@ -450,9 +450,10 @@ Two steps, each behind its own flag, off by default: **O7a**, tooltips, and **O7
 an element of the customer's page. It follows its element, goes when the element does, and says on
 the message when people's pages don't have it. Flag `outbound_tooltip_v1`, migration 0138.
 
-**O7b, checklists** (next): up to 10 tasks in order, each with a link or a help article; progress kept
-between visits and after signing in; who started, who finished, and where people stop.
+**O7b, checklists** (done locally, 24 December 2026: `docs/OUTBOUND_STEP12.md`): up to 10 tasks in
+order, each with a link or a help article; progress kept between visits and after signing in; who
+started, who finished, and where people stop. Flag `outbound_checklist_v1`, migration 0139.
 
 Not in O7: images or video in tooltips, A/B tests of either, tasks that start a product tour (O8).
 
-Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a), `docs/OUTBOUND_STEP9.md` (O6b), `docs/OUTBOUND_STEP10.md` (O6c), `docs/OUTBOUND_STEP11.md` (O7a).
+Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a), `docs/OUTBOUND_STEP9.md` (O6b), `docs/OUTBOUND_STEP10.md` (O6c), `docs/OUTBOUND_STEP11.md` (O7a), `docs/OUTBOUND_STEP12.md` (O7b).
