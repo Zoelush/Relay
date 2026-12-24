@@ -137,6 +137,8 @@ export const ERASURE: Step[] = [
   del("outbound_news_views", "contact_id=ANY($2)"),
   // O7b: the checklist tasks they've done.
   del("outbound_checklist_tasks", "contact_id=ANY($2)"),
+  // O8a: the tour steps they've been shown.
+  del("outbound_tour_steps", "contact_id=ANY($2)"),
   // Files and messages, then the conversations.
   del("attachments", `id IN ${ATTACHMENTS}`),
   del("conversation_parts", "conversation_id=ANY($4) OR id=ANY($7)"),

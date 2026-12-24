@@ -456,4 +456,29 @@ started, who finished, and where people stop. Flag `outbound_checklist_v1`, migr
 
 Not in O7: images or video in tooltips, A/B tests of either, tasks that start a product tour (O8).
 
-Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a), `docs/OUTBOUND_STEP9.md` (O6b), `docs/OUTBOUND_STEP10.md` (O6c), `docs/OUTBOUND_STEP11.md` (O7a), `docs/OUTBOUND_STEP12.md` (O7b).
+## O8: product tours (decided 24 December 2026)
+
+Two steps, each behind its own flag, off by default: **O8a**, tours, and **O8b**, building them by
+pointing and clicking on the customer's own site.
+
+1. **Starting a tour.** By itself, once a person, on chosen pages, within the message limits and quiet
+   hours; from a checklist's task; or from a button on the site, as often as people like. Tours people
+   start themselves don't count towards limits.
+2. **Moving on, chosen for each step.** A button, pressing the highlighted element, or an event from
+   the site.
+3. **Branching.** Up to three buttons on a step, each going to a chosen step or ending the tour.
+4. **Across pages.** It goes on where they left off in the same tab, and ends if they close the tab or
+   leave it for 30 minutes.
+
+From the plan above: when a step's element isn't on the page, the tour ends quietly, says which step it
+was, and never disturbs the site.
+
+**O8a, tours** (done locally, 24 December 2026: `docs/OUTBOUND_STEP13.md`): up to 20 steps written in
+Relay, their elements found as tooltips' are, and results: who started, who finished, and where people
+stop. Flag `outbound_tour_v1`, migration 0140.
+
+**O8b, the builder:** choosing elements and writing steps on the site itself, for tooltips too.
+
+Not in O8: images or video in steps, A/B tests of tours, mobile apps.
+
+Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a), `docs/OUTBOUND_STEP9.md` (O6b), `docs/OUTBOUND_STEP10.md` (O6c), `docs/OUTBOUND_STEP11.md` (O7a), `docs/OUTBOUND_STEP12.md` (O7b), `docs/OUTBOUND_STEP13.md` (O8a).

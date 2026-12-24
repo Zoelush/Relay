@@ -234,6 +234,7 @@ import { changeOutboundMessage, changeOutboundSettings, dueBanner, dueInApp, out
 import { duePost, postReply, postsFor, uploadList } from "./outbound-posts";
 import { dueNews, newsFor, reactToNews, readNews } from "./outbound-news";
 import { checklistAction, checklistsFor } from "./outbound-checklists";
+import { dueTours, resumeTour, startTour, tourAbsent, tourAction } from "./outbound-tours";
 import { dueTooltips, tooltipAction, TOOLTIP_ACTIONS } from "./outbound-tooltips";
 import { answerSurvey, dismissSurvey, dueSurvey, exportSurvey, surveyAfterClose, surveyWords } from "./outbound-surveys";
 import { surveyPage } from "./survey-page";
@@ -4237,7 +4238,9 @@ async function routeApi(
           // O6b: a survey's card (at most one); no new one while a chat, a post or the messenger is open.
           const surveys = await dueSurvey(db, s.workspace, s, ctx, !outbound.length && !posts.length && p.open !== true);
           // O7a: the tooltips for this page's elements (the loader finds them, or says it couldn't).
-          return { outbound, banners: await dueBanner(db, s.workspace, s, ctx), posts, news, surveys, tooltips: await dueTooltips(db, s.workspace, s, ctx) };
+          // O8a: tours that would start here by themselves, unless something else is opening or they're in one.
+          const tours = p.tour === true || p.open === true || outbound.length || posts.length || surveys.length ? [] : await dueTours(db, s.workspace, s, ctx);
+          return { outbound, banners: await dueBanner(db, s.workspace, s, ctx), posts, news, surveys, tooltips: await dueTooltips(db, s.workspace, s, ctx), tours };
         });
         if (result.outbound.length) await env.notify?.(s.workspace, "");
         return json(result);
@@ -4273,6 +4276,23 @@ async function routeApi(
         return json(await tenant(env.connect, s.workspace, (db) => (TOOLTIP_ACTIONS as readonly unknown[]).includes(p.action)
           ? tooltipAction(db, s.workspace, s.identityId, { entryId: String(p.entryId ?? ""), action: String(p.action), version: p.version, page: p.pageUrl ? pageUrl(p.pageUrl) : null })
           : outboundAction(db, s.workspace, s.identityId, String(p.entryId ?? ""), String(p.action ?? ""))));
+      if (url.pathname === "/v1/messenger/tour") {
+        // Phase 13 O8a: a tour started (by itself, or asked for), taken up again on the next page, or
+        // not started because the page hasn't its first element; else what the person did in it.
+        const result = await tenant(env.connect, s.workspace, async (db) => {
+          const page = p.pageUrl ? pageUrl(p.pageUrl) : null;
+          const ctx = async () => ({
+            pageUrl: page ?? "",
+            device: deviceOf(req.headers.get("user-agent") ?? ""),
+            locale: (await db.query<{ locale: string | null }>("SELECT locale FROM messenger_sessions WHERE workspace_id=$1 AND id=$2", [s.workspace, s.sessionId])).rows[0]?.locale ?? "",
+          });
+          if (p.action === "start") return { tour: await startTour(db, s.workspace, s, { id: String(p.id ?? ""), asked: p.asked === true }, await ctx()) };
+          if (p.action === "resume") return { tour: await resumeTour(db, s.workspace, s, String(p.entryId ?? "")) };
+          if (p.action === "absent") return tourAbsent(db, s.workspace, s, { id: String(p.id ?? ""), version: p.version }, await ctx(), page);
+          return tourAction(db, s.workspace, s, { entryId: String(p.entryId ?? ""), action: String(p.action ?? ""), stepId: String(p.stepId ?? ""), version: p.version, choice: p.choice, page });
+        });
+        return json(result);
+      }
       if (url.pathname === "/v1/messenger/checklists")
         // Phase 13 O7b: the checklists on this person's Home; with an action, one opened, hidden, or
         // a task of it marked as done, first.

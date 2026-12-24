@@ -162,7 +162,7 @@ export async function seedFoundation(
     "custom_objects_v1",
     "import_v1",
     "outbound_v1",
-    "outbound_email_v1", "outbound_post_v1", "outbound_broadcast_v1", "outbound_ab_v1", "outbound_news_v1", "outbound_survey_v1", "outbound_survey_email_v1", "outbound_tooltip_v1", "outbound_checklist_v1",
+    "outbound_email_v1", "outbound_post_v1", "outbound_broadcast_v1", "outbound_ab_v1", "outbound_news_v1", "outbound_survey_v1", "outbound_survey_email_v1", "outbound_tooltip_v1", "outbound_checklist_v1", "outbound_tour_v1",
     "reports_v1",
     "developer_api_v1",
     "security_v1",

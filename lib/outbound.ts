@@ -24,7 +24,7 @@ export type SendTimeRule =
   | { field: "device"; op: "is"; value: "desktop" | "mobile" }
   | { field: "locale"; op: "is" | "starts_with"; value: string }
   | { field: "open_conversation"; op: "is"; value: boolean };
-export type OutboundType = "chat" | "banner" | "email" | "post" | "sms" | "whatsapp" | "news" | "survey" | "tooltip" | "checklist";
+export type OutboundType = "chat" | "banner" | "email" | "post" | "sms" | "whatsapp" | "news" | "survey" | "tooltip" | "checklist" | "tour";
 /** O4a: an email's look, built by one fixed renderer (no HTML from teammates); "default" is the brand's. */
 export const EMAIL_TEMPLATES = ["plain", "personal", "company"] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
@@ -46,7 +46,8 @@ export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
  * (`targets`, tried in order), whether it opens as people point at the element or from a marker
  * beside it (`show`), and on which `side`. A checklist (O7b): its title, an optional introduction
  * (`text`), up to 10 tasks in order, what it says once they're all done (`thanks`), and whether it can
- * be hidden before that (`dismissible`).
+ * be hidden before that (`dismissible`). A tour (O8a): up to 20 `steps`, and whether it starts by
+ * itself (`autoStart`), or only when someone asks for it.
  */
 /**
  * O7a: a way to find an element on the customer's page: the `data-relay-target` its developer gave
@@ -63,8 +64,35 @@ export type ChecklistTask = {
   title: string;
   text: string;
   event: string | null;
-  action: { kind: "link"; label: string; url: string } | { kind: "article"; label: string; articleId: string } | null;
+  action: { kind: "link"; label: string; url: string } | { kind: "article"; label: string; articleId: string } | { kind: "tour"; label: string; tourId: string } | null;
 };
+/**
+ * O8a: one step of a tour, beside an element of the page (`targets`, as a tooltip's) or, with none, in
+ * the middle of the window. What moves it on (`advance`): a button of its own, the person pressing
+ * the element, or an `event`. Up to 3 `buttons`, each to a step, the next one ("next") or the "end";
+ * without any there's one "Next", which goes to `then`, as pressing and events do. `page` is the page
+ * of the site it's on: the tour takes them there.
+ */
+export type TourStep = {
+  id: string;
+  title: string;
+  text: string;
+  targets: AnchorTarget[];
+  side: (typeof ANCHOR_SIDES)[number];
+  page: string | null;
+  advance: "button" | "press" | "event";
+  event: string | null;
+  buttons: { label: string; to: string }[];
+  then: string;
+};
+export const MAX_STEPS = 20;
+export const MAX_TOUR_BUTTONS = 3;
+/** Where "next", "end" or a step's id goes from step `i`: a step's index, or -1 for the end. */
+export function tourGoes(steps: Pick<TourStep, "id">[], i: number, to: string) {
+  if (to === "end") return -1;
+  const at = to === "next" ? i + 1 : steps.findIndex((s) => s.id === to);
+  return at < steps.length ? at : -1;
+}
 export const MAX_TASKS = 10;
 export const ANCHOR_SIDES = ["auto", "top", "bottom", "left", "right"] as const;
 export type TemplateParam = { variable: string | null; text: string };
@@ -90,6 +118,8 @@ export type OutboundContent = {
   show?: "hover" | "marker";
   side?: (typeof ANCHOR_SIDES)[number];
   tasks?: ChecklistTask[];
+  steps?: TourStep[];
+  autoStart?: boolean;
 };
 /**
  * O5: an A/B test. A is the message's own content; B is `content`, of the same type. Its sample
@@ -118,7 +148,7 @@ export type OutboundDefinition = {
   startAt: string | null;
   stopAt: string | null;
 };
-export const OUTBOUND_TYPES = ["chat", "banner", "email", "post", "sms", "whatsapp", "news", "survey", "tooltip", "checklist"] as const;
+export const OUTBOUND_TYPES = ["chat", "banner", "email", "post", "sms", "whatsapp", "news", "survey", "tooltip", "checklist", "tour"] as const;
 /** O7: what's there for people to open themselves: no cap, quiet hours or limit applies, and none is used up. */
 export const OPENED_TYPES = ["tooltip", "checklist"] as const;
 export const isOpened = (t: string) => (OPENED_TYPES as readonly string[]).includes(t);
@@ -159,10 +189,12 @@ export function blankDefinition(type: OutboundType, senderId: string): OutboundD
                       ? { text: "", title: "", action: null, targets: [{ by: "tag", value: "" }], show: "hover", side: "auto" }
                       : type === "checklist"
                         ? { text: "", title: "", tasks: [], thanks: "All done. Nice work!", dismissible: true }
-                        : { text: "", position: "top", dismissible: true, action: null },
+                        : type === "tour"
+                          ? { text: "", steps: [], autoStart: true }
+                          : { text: "", position: "top", dismissible: true, action: null },
     subscriptionTypeId: "",
     audience: { segmentId: "all-users", rules: { match: "all", rules: [] }, sendTime: [] },
-    delivery: { mode: type === "news" || isOpened(type) ? "ongoing" : "once" },
+    delivery: { mode: type === "news" || type === "tour" || isOpened(type) ? "ongoing" : "once" },
     reentry: { mode: "once" },
     cap: null,
     // O7: people open a tooltip or a checklist themselves, at any hour.
@@ -211,6 +243,8 @@ export function outboundProblems(d: OutboundDefinition): string[] {
     out.push(...tooltipProblems(d));
   } else if (d.type === "checklist") {
     out.push(...checklistProblems(d));
+  } else if (d.type === "tour") {
+    out.push(...tourProblems(d));
   } else if (d.type === "sms" || d.type === "whatsapp") {
     out.push(...(d.type === "sms" ? smsProblems(d.content ?? ({} as OutboundContent)) : whatsappProblems(d.content ?? ({} as OutboundContent))));
     const name = d.type === "sms" ? "A text" : "A WhatsApp message";
@@ -410,6 +444,22 @@ export function surveyProblems(d: OutboundDefinition): string[] {
 }
 /** O7a: a `data-relay-target` as a developer writes it on an element. */
 const TAG = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,59}$/;
+/** O7a, O8a: whether each way to find an element is one a page can be asked about. */
+function targetProblems(targets: AnchorTarget[]) {
+  const out: string[] = [];
+  targets.forEach((t, i) => {
+    const where = targets.length > 1 ? `Way ${i + 1} to find its element` : "Its element";
+    const value = typeof t?.value === "string" ? t.value.trim() : "";
+    if (t?.by === "tag") {
+      if (!TAG.test(value)) out.push(`${where}: the tag your developer gave it (60 letters, digits and _ . : - at most).`);
+    } else if (t?.by === "selector") {
+      if (!value || value.length > 300 || /[{}<;]/.test(value)) out.push(`${where}: one CSS selector (300 characters at most).`);
+    } else if (t?.by === "text") {
+      if (!value || value.length > 80) out.push(`${where}: the text on its button or link (80 characters at most).`);
+    } else out.push(`${where}: choose a tag, a CSS selector or a button's text.`);
+  });
+  return out;
+}
 /**
  * O7a: a tooltip's own checks. It's there while it's live for whoever its audience matches, and
  * people open it themselves, so it has no other delivery, no cap and no quiet hours.
@@ -424,18 +474,7 @@ export function tooltipProblems(d: OutboundDefinition): string[] {
     if (!isHttps(c.action.url)) out.push("The tooltip's link opens an https address.");
   }
   if (!Array.isArray(c.targets) || !c.targets.length || c.targets.length > 3) out.push("Say which element it's on, in one to three ways.");
-  else
-    c.targets.forEach((t, i) => {
-      const where = c.targets!.length > 1 ? `Way ${i + 1} to find its element` : "Its element";
-      const value = typeof t?.value === "string" ? t.value.trim() : "";
-      if (t?.by === "tag") {
-        if (!TAG.test(value)) out.push(`${where}: the tag your developer gave it (60 letters, digits and _ . : - at most).`);
-      } else if (t?.by === "selector") {
-        if (!value || value.length > 300 || /[{}<;]/.test(value)) out.push(`${where}: one CSS selector (300 characters at most).`);
-      } else if (t?.by === "text") {
-        if (!value || value.length > 80) out.push(`${where}: the text on its button or link (80 characters at most).`);
-      } else out.push(`${where}: choose a tag, a CSS selector or a button's text.`);
-    });
+  else out.push(...targetProblems(c.targets));
   if (c.show !== "hover" && c.show !== "marker") out.push("Choose how the tooltip opens.");
   if (!(ANCHOR_SIDES as readonly unknown[]).includes(c.side)) out.push("Choose the side it opens on.");
   if (d.delivery?.mode !== "ongoing") out.push("A tooltip is there while it's live: it has no other delivery.");
@@ -472,13 +511,61 @@ export function checklistProblems(d: OutboundDefinition): string[] {
         if (!isSitePath(a.url) && !isHttps(a.url)) out.push(`${where}: its button opens a page of your site (/settings) or an https address.`);
       } else if (a?.kind === "article") {
         if (typeof a.articleId !== "string" || !a.articleId) out.push(`${where}: choose the article its button opens.`);
-      } else out.push(`${where}: its button opens a link or a help article.`);
+      } else if (a?.kind === "tour") {
+        if (typeof a.tourId !== "string" || !a.tourId) out.push(`${where}: choose the tour its button starts.`);
+      } else out.push(`${where}: its button opens a link or a help article, or starts a tour.`);
     });
   }
   if (d.delivery?.mode !== "ongoing") out.push("A checklist is there while it's live: it has no other delivery.");
   if (Array.isArray(d.audience?.sendTime) && d.audience.sendTime.length) out.push("A checklist is in the messenger on every page: page rules don't apply.");
   if (d.reentry?.mode !== "once" || d.cap) out.push("Someone gets a checklist once and keeps it: it has no limit.");
   if (d.test) out.push("Checklists can't be A/B tested yet.");
+  return [...new Set(out)];
+}
+/**
+ * O8a: a tour's own checks. One that starts by itself does so once a person, on the pages its rules
+ * allow, within the limits; anyone can ask for it again.
+ */
+export function tourProblems(d: OutboundDefinition): string[] {
+  const c = d.content ?? ({} as OutboundContent);
+  const out: string[] = [];
+  const steps = c.steps;
+  if (!Array.isArray(steps) || !steps.length || steps.length > MAX_STEPS) out.push(`Add its steps: 1 to ${MAX_STEPS}.`);
+  else {
+    if (new Set(steps.map((s) => s?.id)).size !== steps.length || steps.some((s) => !TASK_ID.test(String(s?.id ?? "")) || s.id === "next" || s.id === "end")) out.push("Each step needs its own id.");
+    const goes = (to: unknown) => to === "next" || to === "end" || steps.some((s) => s?.id === to);
+    steps.forEach((s, i) => {
+      const where = `Step ${i + 1}`;
+      if (typeof s?.title !== "string" || s.title.length > 80) out.push(`${where}: keep its title to 80 characters.`);
+      if (typeof s?.text !== "string" || !s.text.trim() || s.text.length > 400) out.push(`${where}: write what it says (400 characters at most).`);
+      if (!Array.isArray(s?.targets) || s.targets.length > 3) out.push(`${where}: say which element it's on, in three ways at most.`);
+      else out.push(...targetProblems(s.targets).map((p) => `${where}: ${p[0].toLowerCase()}${p.slice(1)}`));
+      if (!(ANCHOR_SIDES as readonly unknown[]).includes(s?.side)) out.push(`${where}: choose the side it opens on.`);
+      if (s?.page !== null && !isSitePath(s?.page)) out.push(`${where}: its page is one of your site's (/settings).`);
+      if (s?.advance === "press") {
+        if (!s.targets?.length) out.push(`${where}: choose the element people press to go on.`);
+      } else if (s?.advance === "event") {
+        if (!EVENT.test(String(s.event ?? ""))) out.push(`${where}: choose the event that moves it on.`);
+      } else if (s?.advance !== "button") out.push(`${where}: choose what moves it on.`);
+      if (!Array.isArray(s?.buttons) || s.buttons.length > MAX_TOUR_BUTTONS) out.push(`${where}: ${MAX_TOUR_BUTTONS} buttons at most.`);
+      else if (s.advance === "button")
+        s.buttons.forEach((b, j) => {
+          if (!labelled(b)) out.push(`${where}: label button ${j + 1} (40 characters at most).`);
+          if (!goes(b?.to)) out.push(`${where}: choose where button ${j + 1} goes.`);
+        });
+      if (!goes(s?.then)) out.push(`${where}: choose what comes after it.`);
+    });
+    if (!out.length) {
+      const reached = new Set([0]);
+      for (const i of reached) if (i >= 0) for (const to of steps[i].advance === "button" && steps[i].buttons.length ? steps[i].buttons.map((b) => b.to) : [steps[i].then]) reached.add(tourGoes(steps, i, to));
+      steps.forEach((_, i) => reached.has(i) || out.push(`Step ${i + 1}: nothing leads to it.`));
+    }
+  }
+  if (typeof c.autoStart !== "boolean") out.push("Say whether the tour starts by itself.");
+  if (c.autoStart === false && d.holdoutPercent) out.push("A control group is for a tour that starts by itself.");
+  if (d.delivery?.mode !== "ongoing") out.push("A tour is there while it's live: it has no other delivery.");
+  if (d.reentry?.mode !== "once" || d.cap) out.push("A tour starts by itself once a person: it has no other limit of its own.");
+  if (d.test) out.push("Tours can't be A/B tested yet.");
   return [...new Set(out)];
 }
 /** O4c: a text's own checks (its sender, brand and body; the length is the server's, with the brand's name). */

@@ -34,6 +34,11 @@
       dismiss: "Not now",
       reply: "You have a new support reply.",
       hint: "Hint",
+      next: "Next",
+      done: "Done",
+      endTour: "End the tour",
+      progress: "Step {n} of {max}",
+      goTo: "Go to this part of the page",
     },
     ar: {
       open: "فتح الدعم",
@@ -46,6 +51,11 @@
       dismiss: "ليس الآن",
       reply: "لديك رد جديد من الدعم.",
       hint: "تلميح",
+      next: "التالي",
+      done: "تم",
+      endTour: "إنهاء الجولة",
+      progress: "الخطوة {n} من {max}",
+      goTo: "الانتقال إلى هذا الجزء من الصفحة",
     },
   };
   const text = (key) => {
@@ -170,6 +180,7 @@
     bannerHost = undefined;
     showSurvey();
     showTips([]);
+    tours?.stop();
     boot = undefined;
     root = undefined;
     opened = false;
@@ -271,6 +282,9 @@
       openRequested = undefined;
       open(requested);
     } else due(epoch);
+    // O8a: a tour asked for before Relay was ready, or the one they were in on the last page.
+    if (tourRequested) startTour(tourRequested).catch(fail);
+    else if (touring()) withTours((t) => t.resume()).catch(fail);
   }
   /** One node of the launcher's picture (lib/launcher.ts), built without markup for sites that require Trusted Types. */
   function draw([tag, attributes, ...children]) {
@@ -342,12 +356,13 @@
   function due(epoch) {
     if (!boot) return;
     const reports = newsReports;
-    api("due", { pageUrl: location.href, open: opened }, boot.token)
+    api("due", { pageUrl: location.href, open: opened, tour: touring() }, boot.token)
       .then((r) => {
         if (epoch !== generation) return;
         showBanner(r && r.banners && r.banners[0]);
         showSurvey(r && r.surveys && r.surveys[0]);
         showTips((r && r.tooltips) || []);
+        showTours((r && r.tours) || []);
         // O6a: news items pushed to them and not read yet.
         if (reports === newsReports) newsUnread = Number((r && r.news && r.news.unread) || 0);
         paintBadge();
@@ -362,14 +377,15 @@
       .catch(fail);
   }
   // Phase 13 O3: what they did with a banner, sent even as the page navigates away.
-  function report(entryId, action, more) {
+  const report = (entryId, action, more) => tell("outbound", { entryId, action, ...more });
+  function tell(path, body) {
     if (!boot) return;
-    fetch(config.api + "/v1/messenger/outbound", {
+    fetch(config.api + "/v1/messenger/" + path, {
       method: "POST",
       credentials: "omit",
       keepalive: true,
       headers: { "Content-Type": "application/json", "Idempotency-Key": uid(), Authorization: "Bearer " + boot.token },
-      body: JSON.stringify({ entryId, action, ...more }),
+      body: JSON.stringify(body),
     }).catch(() => {});
   }
   /** Phase 13 O3: a banner at the top or bottom of the page, in its own shadow root; none is null. */
@@ -423,26 +439,87 @@
     shadow.append(bar);
     document.body.append(bannerHost);
   }
-  // Phase 13 O7a: tooltips.js draws them, loaded the first time a page has one.
+  // Phase 13 O7a, O8a: what's drawn on the page's elements comes in parts, each fetched the first
+  // time a page needs it.
+  const parts = {};
+  const part = (name) =>
+    (parts[name] ||= new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = config.api + "/messenger/" + name + ".js";
+      script.onload = resolve;
+      script.onerror = () => {
+        parts[name] = undefined;
+        reject(new Error("Relay's " + name + " could not load."));
+      };
+      document.head.append(script);
+    }));
+  const load = (name) => Promise.all([part("elements"), part(name)]);
   let tips,
-    tipsLoading = false,
     tipsHere = [];
   function showTips(list) {
     tipsHere = list;
     if (tips) return tips.show(list);
-    if (!list.length || tipsLoading) return;
-    tipsLoading = true;
-    const script = document.createElement("script");
-    script.src = config.api + "/messenger/tooltips.js";
-    script.onload = () => {
-      tips = window.Relay.tooltips({ config: () => config, text, report });
-      tips.show(tipsHere);
-    };
-    script.onerror = () => {
-      tipsLoading = false;
-      fail(new Error("Relay's tooltips could not load."));
-    };
-    document.head.append(script);
+    if (list.length)
+      load("tooltips")
+        .then(() => {
+          tips ||= window.Relay.tooltips({ config: () => config, text, report, elements: window.Relay.elements });
+          tips.show(tipsHere);
+        })
+        .catch(fail);
+  }
+  // Phase 13 O8a: tours.js runs one at a time. Where they are in it is kept for this tab, so it goes
+  // on on the next page.
+  let tours, tourRequested;
+  const tourKey = () => "relay:tour:" + config.workspaceId + ":" + config.brandId;
+  const touring = () => {
+    try {
+      return !!sessionStorage.getItem(tourKey());
+    } catch {
+      return !!tours && tours.running();
+    }
+  };
+  function withTours(run) {
+    const epoch = generation;
+    return load("tours").then(() => {
+      if (epoch !== generation || !boot) return false;
+      tours ||= window.Relay.tours({
+        config: () => config,
+        text,
+        key: tourKey,
+        busy: () => opened,
+        ask: (body) => api("tour", { pageUrl: location.href, ...body }, boot && boot.token),
+        tell: (body) => tell("tour", { pageUrl: location.href, ...body }),
+        elements: window.Relay.elements,
+      });
+      return run(tours);
+    });
+  }
+  function showTours(list) {
+    if (tours || list.length) withTours((t) => t.offer(list)).catch(fail);
+  }
+  /** Relay goes, or they do: so does the tour, without a word. */
+  function endTour() {
+    tours?.stop();
+    try {
+      sessionStorage.removeItem(tourKey());
+    } catch {
+      // No storage here: nothing kept.
+    }
+  }
+  /** One they asked for: from the site's own button, or a checklist's task. */
+  async function startTour(id) {
+    if (!boot) {
+      tourRequested = id;
+      return;
+    }
+    tourRequested = undefined;
+    const { tour } = await api("tour", { action: "start", id: String(id), asked: true, pageUrl: location.href }, boot.token);
+    if (!tour) return false;
+    return withTours((t) => {
+      if (opened) close();
+      t.start(tour, true);
+      return true;
+    });
   }
   /**
    * Phase 13 O6b: a survey's card above the launcher; none takes it away. Relay's own page in a
@@ -592,6 +669,8 @@
       const to = new URL(String(data.url), location.href);
       if (to.origin === location.origin) location.assign(to.href);
     }
+    // O8a: a checklist's task starts a tour.
+    if (data.type === "tour") startTour(data.id).catch(fail);
     // O6a: the messenger read a news item (or loaded News): the badge follows.
     if (data.type === "news") {
       ++newsReports;
@@ -658,9 +737,13 @@
       return api("events", { name: value && value.name, metadata: value && value.metadata }, boot.token).then((r) => {
         // O7b: it may have done a task of a checklist.
         if (opened) post("checklists");
+        // O8a: or be what a tour's step is waiting for.
+        tours?.check();
         return r;
       });
     }
+    // Phase 13 O8a: `Relay("startTour", "its id")`, from a button of the site.
+    if (name === "startTour") return startTour(value);
     if (name === "setUser") return initialize({ ...config, user: value });
     if (name === "enableNotifications") {
       if (!("Notification" in window)) return false;
@@ -675,6 +758,7 @@
       try {
         localStorage.removeItem(storageKey());
       } catch {}
+      endTour();
       return initialize({
         ...config,
         user: undefined,
@@ -683,6 +767,7 @@
     }
     if (name === "destroy") {
       ++generation;
+      endTour();
       clearTimeout(reconnect);
       socket?.close();
       frame?.remove();

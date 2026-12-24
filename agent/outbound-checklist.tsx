@@ -10,7 +10,7 @@ import type { ChecklistStats } from "../server/outbound-checklists";
 const newId = () => crypto.randomUUID().slice(0, 8);
 const blankTask = (): ChecklistTask => ({ id: newId(), title: "", text: "", event: null, action: null });
 
-export function ChecklistContent({ def, events, articles, set }: { def: OutboundDefinition; events: string[]; articles: { id: string; title: string }[]; set: (x: Partial<OutboundDefinition>) => void }) {
+export function ChecklistContent({ def, events, articles, tours, set }: { def: OutboundDefinition; events: string[]; articles: { id: string; title: string }[]; tours: { id: string; title: string }[]; set: (x: Partial<OutboundDefinition>) => void }) {
   const c = def.content;
   const tasks = c.tasks ?? [];
   const put = (x: Partial<OutboundContent>) => set({ content: { ...c, ...x } });
@@ -37,6 +37,7 @@ export function ChecklistContent({ def, events, articles, set }: { def: Outbound
           last={i === tasks.length - 1}
           events={events}
           articles={articles}
+          tours={tours}
           onChange={(x) => put({ tasks: tasks.map((y) => (y.id === t.id ? { ...y, ...x } : y)) })}
           onMove={(by) => move(i, by)}
           onRemove={() => put({ tasks: tasks.filter((y) => y.id !== t.id) })}
@@ -67,6 +68,7 @@ function TaskEditor({
   last,
   events,
   articles,
+  tours,
   onChange,
   onMove,
   onRemove,
@@ -76,6 +78,7 @@ function TaskEditor({
   last: boolean;
   events: string[];
   articles: { id: string; title: string }[];
+  tours: { id: string; title: string }[];
   onChange: (x: Partial<ChecklistTask>) => void;
   onMove: (by: number) => void;
   onRemove: () => void;
@@ -119,13 +122,14 @@ function TaskEditor({
             value={a?.kind ?? ""}
             onChange={(e) =>
               onChange({
-                action: e.target.value === "link" ? { kind: "link", label: a?.label ?? "", url: "" } : e.target.value === "article" ? { kind: "article", label: a?.label || "Read how", articleId: "" } : null,
+                action: e.target.value === "link" ? { kind: "link", label: a?.label ?? "", url: "" } : e.target.value === "article" ? { kind: "article", label: a?.label || "Read how", articleId: "" } : e.target.value === "tour" ? { kind: "tour", label: a?.label || "Show me", tourId: "" } : null,
               })
             }
           >
             <option value="">None</option>
             <option value="link">Opens a page</option>
             {(articles.length > 0 || a?.kind === "article") && <option value="article">Opens a help article</option>}
+            {(tours.length > 0 || a?.kind === "tour") && <option value="tour">Starts a product tour</option>}
           </select>
         </label>
       </div>
@@ -139,6 +143,19 @@ function TaskEditor({
             <label className="pg-settings-field">
               <span className="pg-settings-label">Page</span>
               <input aria-label={`${name}: page`} placeholder="/settings, or https://…" maxLength={500} spellCheck={false} autoCapitalize="none" value={a.url} onChange={(e) => onChange({ action: { ...a, url: e.target.value.trim() } })} />
+            </label>
+          ) : a.kind === "tour" ? (
+            <label className="pg-settings-field">
+              <span className="pg-settings-label">Tour</span>
+              <select aria-label={`${name}: tour`} value={a.tourId} onChange={(e) => onChange({ action: { ...a, tourId: e.target.value } })}>
+                <option value="">Choose…</option>
+                {a.tourId && !tours.some((x) => x.id === a.tourId) && <option value={a.tourId}>No longer live</option>}
+                {tours.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.title}
+                  </option>
+                ))}
+              </select>
             </label>
           ) : (
             <label className="pg-settings-field">

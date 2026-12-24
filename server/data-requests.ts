@@ -185,6 +185,19 @@ export async function exportDocument(db: Sql, w: string, s: Subject) {
       [w, s.contacts],
     )
   ).rows;
+  // Tours they took (phase 13 O8a), and the steps they were shown, in the words of the version they were in.
+  const tours = (
+    await db.query<{ title: string; asked: boolean; finished_at: Date | null; tour_at: Date | null; steps: { step: string; shownAt: string }[] | null }>(
+      `SELECT m.title,e.asked,e.finished_at,e.tour_at,
+         (SELECT jsonb_agg(jsonb_build_object('step',COALESCE(NULLIF(x->>'title',''),x->>'text',''),'shownAt',t.shown_at) ORDER BY t.shown_at) FROM outbound_tour_steps t
+           LEFT JOIN outbound_versions v ON v.workspace_id=t.workspace_id AND v.message_id=t.message_id AND v.version=t.version
+           LEFT JOIN LATERAL jsonb_array_elements(v.definition->'content'->'steps') x ON x->>'id'=t.step_id
+           WHERE t.workspace_id=e.workspace_id AND t.message_id=e.message_id AND t.contact_id=e.contact_id AND t.shown_at IS NOT NULL) AS steps
+       FROM outbound_entries e JOIN outbound_messages m ON m.workspace_id=e.workspace_id AND m.id=e.message_id
+       WHERE e.workspace_id=$1 AND e.contact_id=ANY($2) AND e.tour_state IS NOT NULL ORDER BY e.tour_at,e.id`,
+      [w, s.contacts],
+    )
+  ).rows;
   // Surveys they answered (phase 13 O6b), in the questions' and options' own words.
   const surveys = (
     await db.query<{ definition: { content: { title?: string; questions?: SurveyQuestion[] } }; conversation_id: string | null; started_at: Date; completed_at: Date | null; answers: { question: string; number: number | null; options: string[] | null; body: string | null; at: string }[] | null }>(
@@ -248,6 +261,7 @@ export async function exportDocument(db: Sql, w: string, s: Subject) {
       events: events.map((e) => ({ name: e.name, metadata: e.metadata, at: iso(e.occurred_at) })),
       news: news.map((n) => ({ title: n.title, readAt: iso(n.read_at), reaction: n.reaction, reactedAt: iso(n.reacted_at) })),
       checklists: checklists.map((x) => ({ title: x.title, task: x.task, markedByThem: x.how === "marked", doneAt: iso(x.done_at) })),
+      tours: tours.map((x) => ({ title: x.title, startedByThem: x.asked, lastAt: iso(x.tour_at), finishedAt: iso(x.finished_at), steps: (x.steps ?? []).map((y) => ({ step: y.step, shownAt: iso(new Date(y.shownAt)) })) })),
       surveys: surveys.map((r) => ({
         title: r.definition.content.title ?? "",
         conversation: r.conversation_id,

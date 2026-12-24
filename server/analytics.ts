@@ -304,7 +304,7 @@ const SOURCES: Source[] = [
   },
   {
     name: "outbound",
-    select: `SELECT e.id,e.message_id,m.type,e.variant,e.status,e.entered_at,e.seen_at,e.clicked_at,e.dismissed_at,e.replied_at,
+    select: `SELECT e.id,e.message_id,m.type,e.variant,CASE WHEN e.asked THEN 'asked' ELSE e.status END AS status,e.entered_at,e.seen_at,e.clicked_at,e.dismissed_at,e.replied_at,
                GREATEST(e.created_at,e.entered_at,e.seen_at,e.clicked_at,e.dismissed_at,e.replied_at,e.delivered_at,e.bounced_at,e.unsubscribed_at) AS changed
              FROM outbound_entries e JOIN outbound_messages m ON m.workspace_id=e.workspace_id AND m.id=e.message_id
              WHERE e.workspace_id=$1 AND GREATEST(e.created_at,e.entered_at,e.seen_at,e.clicked_at,e.dismissed_at,e.replied_at,e.delivered_at,e.bounced_at,e.unsubscribed_at)>$2::timestamptz ORDER BY 11 LIMIT 5000`,

@@ -1,0 +1,178 @@
+/* Outbound product tours (phase 13 O8a): drawn by the loader in their own shadow root, with the
+   brand's colour (theme.css) and never the host page's styles. */
+:host {
+  all: initial !important;
+  display: contents !important;
+}
+:host([hidden]) {
+  display: none !important;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+/* Around the element. It takes no clicks: the page works as it always does. */
+.ring {
+  position: fixed;
+  z-index: 2147483643;
+  left: 0;
+  top: 0;
+  border: 3px solid var(--relay-accent, #3b3b42);
+  border-radius: 10px;
+  box-shadow: 0 0 0 2px #ffffffcc;
+  pointer-events: none;
+}
+.bubble {
+  --surface: #ffffff;
+  --text: #1c1c1f;
+  --muted: #5f5f69;
+  --border: #d9d9df;
+  position: fixed;
+  z-index: 2147483644;
+  left: 0;
+  top: 0;
+  display: grid;
+  gap: 8px;
+  width: max-content;
+  min-width: min(240px, calc(100vw - 16px));
+  max-width: min(340px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+  text-align: start;
+  box-shadow: 0 12px 40px #00000040;
+}
+/* Focused to be read, not used: its buttons show theirs. */
+.bubble:focus {
+  outline: none;
+}
+.bubble::after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: inherit;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.bubble[data-side="top"]::after {
+  left: var(--at-x);
+  top: 100%;
+  box-shadow: 1px 1px 0 var(--border);
+}
+.bubble[data-side="bottom"]::after {
+  left: var(--at-x);
+  top: 0;
+  box-shadow: -1px -1px 0 var(--border);
+}
+.bubble[data-side="left"]::after {
+  left: 100%;
+  top: var(--at-y);
+  box-shadow: 1px -1px 0 var(--border);
+}
+.bubble[data-side="right"]::after {
+  left: 0;
+  top: var(--at-y);
+  box-shadow: -1px 1px 0 var(--border);
+}
+.bubble[data-side="none"]::after {
+  display: none;
+}
+strong,
+p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+strong {
+  padding-inline-end: 28px;
+  font-size: 16px;
+}
+p {
+  overflow-y: auto;
+  max-height: 50vh;
+  white-space: pre-wrap;
+}
+p:first-child {
+  padding-inline-end: 28px;
+}
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+button {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+button:focus-visible {
+  outline: 3px solid var(--relay-accent, #3b3b42);
+  outline-offset: 2px;
+}
+.main,
+.other,
+.skip:focus-visible {
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.main {
+  border-color: transparent;
+  background: var(--relay-accent, #3b3b42);
+  color: var(--relay-on-accent, #ffffff);
+}
+.skip:not(:focus-visible),
+.say {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.close {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-end: 8px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+}
+.close:hover {
+  background: #8888881f;
+}
+@media (prefers-color-scheme: dark) {
+  .bubble {
+    --surface: #26262b;
+    --text: #f4f4f5;
+    --muted: #b1b1ba;
+    --border: #45454d;
+  }
+}

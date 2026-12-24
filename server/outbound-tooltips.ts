@@ -139,6 +139,8 @@ export type AnchorHealth = {
 /** Pages without it are normal (a menu that's closed), so it's lost only once it hasn't been found for two days and five people missed it since. */
 const LOST_AFTER_MS = 2 * 86_400_000;
 const LOST_PEOPLE = 5;
+export const anchorState = (last: Date | null, missing: number, now: Date): AnchorHealth["state"] =>
+  !last ? (missing ? "never" : "waiting") : now.getTime() - last.getTime() > LOST_AFTER_MS && missing >= LOST_PEOPLE ? "lost" : "ok";
 export async function tooltipStats(db: Sql, w: string, messageId: string, now = new Date()): Promise<AnchorHealth> {
   const r = (
     await db.query<{ found: number; last_found: Date | null; missing: number; page: string | null }>(
@@ -152,6 +154,5 @@ export async function tooltipStats(db: Sql, w: string, messageId: string, now = 
     )
   ).rows[0];
   const last = r.last_found ? new Date(r.last_found) : null;
-  const state = !last ? (r.missing ? "never" : "waiting") : now.getTime() - last.getTime() > LOST_AFTER_MS && r.missing >= LOST_PEOPLE ? "lost" : "ok";
-  return { state, found: r.found, missing: r.missing, lastFoundAt: last?.toISOString() ?? null, missingPage: r.page };
+  return { state: anchorState(last, r.missing, now), found: r.found, missing: r.missing, lastFoundAt: last?.toISOString() ?? null, missingPage: r.page };
 }

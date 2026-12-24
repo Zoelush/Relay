@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: Product tours
+
+- **Show people round your site, step by step,** behind `outbound_tour_v1` (off by default). A tour has
+  up to 20 steps, each beside an element of a page or in the middle of the window.
+- **It moves on as they do:** when they press a button on the step, press the element it points at, or
+  do something your site tracks. A step can offer up to three choices.
+- **It goes on across pages** in the same tab, and takes people to the page a step is on.
+- **Start it your way:** by itself, once a person; from a checklist's task; or from a button on your
+  site, as often as people like. Tours people start themselves don't count towards message limits.
+- **It never gets in the way.** Your page isn't changed or blocked. If a step's element isn't there, the
+  tour ends quietly and Relay tells you which step it was.
+- **See where people stop:** who started, finished, closed or left it, step by step.
+
 ## Unreleased: Choose the launcher's icon
 
 - **The launcher has an icon of its own.** The ✦ gives way to a smiling R in your brand's colour. It

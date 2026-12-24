@@ -1320,6 +1320,7 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
             ask={checklists.ask}
             onBack={closeChecklist}
             onNavigate={(url) => sendParent("navigate", { url })}
+            onTour={(id) => sendParent("tour", { id })}
           />
         )}
         {space === "home" && (
