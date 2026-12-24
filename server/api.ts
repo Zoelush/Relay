@@ -232,6 +232,7 @@ import { changeSubscriptionTypes, preferencePage, readSubscriptionTypes } from "
 import { changeOutboundMessage, changeOutboundSettings, dueBanner, dueInApp, outboundAction, outboundOn, outboundSeen, readOutbound, readOutboundEmail, readOutboundMessage } from "./outbound";
 import { duePost, postReply, postsFor, uploadList } from "./outbound-posts";
 import { dueNews, newsFor, reactToNews, readNews } from "./outbound-news";
+import { dueTooltips, tooltipAction, TOOLTIP_ACTIONS } from "./outbound-tooltips";
 import { answerSurvey, dismissSurvey, dueSurvey, exportSurvey, surveyAfterClose, surveyWords } from "./outbound-surveys";
 import { surveyPage } from "./survey-page";
 import { changeOutboundEmail, trackClick, trackOpen, unsubscribe } from "./email-campaign";
@@ -4233,7 +4234,8 @@ async function routeApi(
           const news = await dueNews(db, s.workspace, s, ctx);
           // O6b: a survey's card (at most one); no new one while a chat, a post or the messenger is open.
           const surveys = await dueSurvey(db, s.workspace, s, ctx, !outbound.length && !posts.length && p.open !== true);
-          return { outbound, banners: await dueBanner(db, s.workspace, s, ctx), posts, news, surveys };
+          // O7a: the tooltips for this page's elements (the loader finds them, or says it couldn't).
+          return { outbound, banners: await dueBanner(db, s.workspace, s, ctx), posts, news, surveys, tooltips: await dueTooltips(db, s.workspace, s, ctx) };
         });
         if (result.outbound.length) await env.notify?.(s.workspace, "");
         return json(result);
@@ -4264,8 +4266,11 @@ async function routeApi(
         // Phase 13 O6b: a survey closed without finishing.
         return json(await tenant(env.connect, s.workspace, (db) => dismissSurvey(db, s.workspace, s, String(p.entryId ?? ""))));
       if (url.pathname === "/v1/messenger/outbound")
-        // Phase 13 O3: an in-app message's action clicked, or the banner closed.
-        return json(await tenant(env.connect, s.workspace, (db) => outboundAction(db, s.workspace, s.identityId, String(p.entryId ?? ""), String(p.action ?? ""))));
+        // Phase 13 O3: an in-app message's action clicked, or the banner closed. O7a: a tooltip
+        // opened, or whether the page has its element.
+        return json(await tenant(env.connect, s.workspace, (db) => (TOOLTIP_ACTIONS as readonly unknown[]).includes(p.action)
+          ? tooltipAction(db, s.workspace, s.identityId, { entryId: String(p.entryId ?? ""), action: String(p.action), version: p.version, page: p.pageUrl ? pageUrl(p.pageUrl) : null })
+          : outboundAction(db, s.workspace, s.identityId, String(p.entryId ?? ""), String(p.action ?? ""))));
       if (url.pathname === "/v1/messenger/events")
         // Phase 13 O1: `Relay("track")`, for a signed-in user.
         return json(await tenant(env.connect, s.workspace, (db) => messengerEvent(db, s.workspace, s, key, p)));

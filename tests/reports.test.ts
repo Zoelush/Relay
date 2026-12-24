@@ -202,6 +202,9 @@ test("every metric answers from the store, as defined, with breakdowns, filters,
       [ada.contactId],
     );
     await sql("UPDATE outbound_entries SET variant='control' WHERE id='e3'");
+    // A tooltip people could open isn't a message sent.
+    await sql("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('a','m3','tooltip','Hint','live','{}','owner','owner')");
+    await sql("INSERT INTO outbound_entries(workspace_id,id,message_id,version,contact_id,entry_key,status,entered_at,seen_at) SELECT workspace_id,'e4','m3',1,contact_id,'k4',status,entered_at,NULL FROM outbound_entries WHERE id='e1'");
     await sql(
       `INSERT INTO voice_calls(workspace_id,id,call_sid,conversation_id,number_id,from_phone,to_phone,status,accepted_by,voicemail,zoe_turns,duration_seconds,started_at,ended_at) VALUES
        ('a','call1','CA1',$1,'n','+1','+2','completed','owner',false,2,60,'2026-10-09T10:00:00Z','2026-10-09T10:01:00Z'),
@@ -252,7 +255,8 @@ test("every metric answers from the store, as defined, with breakdowns, filters,
     assert.equal(count((await m("new_tickets")).total), 1);
     assert.equal(count((await m("tickets_resolved")).total), 1);
     assert.equal(median((await m("ticket_time_to_resolve")).total), 2 * 86_400_000);
-    assert.equal(count((await m("outbound_sent")).total), 2, "the control group isn't sent");
+    assert.equal(count((await m("outbound_sent")).total), 2, "the control group isn't sent, nor a tooltip");
+    assert.equal(pct((await m("outbound_seen_rate")).total), 100);
     assert.equal(pct((await m("outbound_reply_rate")).total), 100);
     assert.equal(pct((await m("outbound_click_rate")).total), 100);
     assert.equal(pct((await m("searches_without_results")).total), 50);

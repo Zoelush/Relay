@@ -166,24 +166,27 @@ export async function admit(db: Sql, w: string, m: Live, def: OutboundDefinition
     if (existing) await db.query("UPDATE outbound_entries SET reason=$3 WHERE workspace_id=$1 AND id=$2", [w, entryId, reason]);
     return { status: "later", reason };
   };
+  // O7a: a tooltip is there for them to open, not sent: no limit, quiet hours or cap holds it.
+  const sentToThem = def.type !== "tooltip";
   // Phase 16 C9b: over this period's limit for its type (or the spend cap), it waits.
   // O4a: an email is metered as an email (its delivery is one).
   // O4c: a text as SMS segments, a WhatsApp broadcast as a WhatsApp message.
-  const limited = await pausedFor(db, w, def.type === "banner" ? "outbound_banners" : sentBy(def) === "email" ? "emails" : def.type === "sms" ? "sms_segments" : def.type === "whatsapp" ? "whatsapp" : "outbound_chats", now);
+  const limited = sentToThem && await pausedFor(db, w, def.type === "banner" ? "outbound_banners" : sentBy(def) === "email" ? "emails" : def.type === "sms" ? "sms_segments" : def.type === "whatsapp" ? "whatsapp" : "outbound_chats", now);
   if (limited) return later(limited);
-  if (def.quietHours) {
+  if (sentToThem && def.quietHours) {
     const tz = (await db.query<{ origin_timezone: string | null }>("SELECT origin_timezone FROM contacts WHERE workspace_id=$1 AND id=$2", [w, contactId])).rows[0]?.origin_timezone || s.timezone;
     if (inQuietHours(now, tz, s.quiet_start, s.quiet_end)) return later("Quiet hours where they are.");
   }
   const sentSince = async (days: number, messageId: string | null) =>
     (
       await db.query<{ n: number }>(
-        "SELECT count(*)::int AS n FROM outbound_entries WHERE workspace_id=$1 AND contact_id=$2 AND status='sent' AND entered_at>$3 AND ($4::text IS NULL OR message_id=$4)",
+        `SELECT count(*)::int AS n FROM outbound_entries e JOIN outbound_messages m ON m.workspace_id=e.workspace_id AND m.id=e.message_id AND m.type<>'tooltip'
+         WHERE e.workspace_id=$1 AND e.contact_id=$2 AND e.status='sent' AND e.entered_at>$3 AND ($4::text IS NULL OR e.message_id=$4)`,
         [w, contactId, new Date(now.getTime() - days * DAY).toISOString(), messageId],
       )
     ).rows[0].n;
-  if ((await sentSince(s.cap_days, null)) >= s.cap_count) return later(`Over the workspace's cap (${s.cap_count} in ${s.cap_days} days).`);
-  if (def.cap && (await sentSince(def.cap.days, m.id)) >= def.cap.count) return later(`Over this message's cap (${def.cap.count} in ${def.cap.days} days).`);
+  if (sentToThem && (await sentSince(s.cap_days, null)) >= s.cap_count) return later(`Over the workspace's cap (${s.cap_count} in ${s.cap_days} days).`);
+  if (sentToThem && def.cap && (await sentSince(def.cap.days, m.id)) >= def.cap.count) return later(`Over this message's cap (${def.cap.count} in ${def.cap.days} days).`);
   // The entry exists before delivery, so what's delivered can point back to it.
   if (!existing) await write("pending", "");
   const d = await deliver(db, entryId, entryDefinition(def, variant));
@@ -322,8 +325,9 @@ export async function dueBanner(db: Sql, w: string, session: { identityId: strin
 export async function outboundAction(db: Sql, w: string, identityId: string, entryId: string, action: string) {
   assert(action === "clicked" || action === "dismissed", "INVALID_OUTBOUND", "Say clicked or dismissed.", 400);
   const mapping = (await db.query<{ contact_id: string }>("SELECT contact_id FROM identity_contact_mappings WHERE workspace_id=$1 AND identity_id=$2", [w, identityId])).rows[0];
-  const contactId = mapping ? await resolveContact(db, w, mapping.contact_id) : "";
-  const e = (await db.query<{ id: string; message_id: string; version: number; variant: string }>("SELECT id,message_id,version,variant FROM outbound_entries WHERE workspace_id=$1 AND id=$2 AND contact_id=$3 AND status='sent'", [w, entryId, contactId])).rows[0];
+  // O7a: what they were shown as a visitor is still theirs once they've signed in.
+  const family = mapping ? (await (await import("./outbound-news")).withFamily(db, w, await resolveContact(db, w, mapping.contact_id))).family : [];
+  const e = (await db.query<{ id: string; message_id: string; version: number; variant: string }>("SELECT id,message_id,version,variant FROM outbound_entries WHERE workspace_id=$1 AND id=$2 AND contact_id=ANY($3::text[]) AND status='sent'", [w, entryId, family])).rows[0];
   assert(e, "OUTBOUND_NOT_FOUND", "That message isn't yours.", 404);
   if (action === "dismissed") {
     const def = await versionOf(db, w, e.message_id, e.version, e.variant);
@@ -520,6 +524,8 @@ async function oneVersionProblems(db: Sql, w: string, def: OutboundDefinition, m
       else out.push(...(await brandProblems(db, w, def.content.brandId ?? "")), ...(await placeholderProblems(db, w, def.content.doc, "introduction")));
     }
   }
+  // O7a: tooltips only while they're on.
+  if (def.type === "tooltip" && !(await (await import("./outbound-tooltips")).tooltipsOn(db, w))) out.push("Tooltips are not enabled for this workspace.");
   // O4c: a broadcast's brand, number, template and length.
   if (def.type === "sms" || def.type === "whatsapp") out.push(...(await (await import("./outbound-broadcasts")).broadcastProblemsHere(db, w, def)));
   // O4b: the list must be one uploaded for this message.
@@ -584,7 +590,9 @@ async function stats(db: Sql, w: string, messageId: string, goal: OutboundDefini
   const news = type === "news" ? await (await import("./outbound-news")).newsStats(db, w, messageId) : undefined;
   // O6b: a survey's results.
   const survey = type === "survey" ? await (await import("./outbound-surveys")).surveyStats(db, w, messageId) : undefined;
-  return { ...out, test: await testReadout(db, w, messageId), ...(news ? { news } : {}), ...(survey ? { survey } : {}) };
+  // O7a: whether a tooltip's element is on people's pages.
+  const anchor = type === "tooltip" ? await (await import("./outbound-tooltips")).tooltipStats(db, w, messageId) : undefined;
+  return { ...out, test: await testReadout(db, w, messageId), ...(news ? { news } : {}), ...(survey ? { survey } : {}), ...(anchor ? { anchor } : {}) };
 }
 
 /** O5: two tests are the same one when their versions and numbers match (the sample size follows). */
@@ -678,6 +686,8 @@ export async function readOutbound(db: Sql, w: string, principal: string) {
       surveys: await (await import("./outbound-surveys")).surveysOn(db, w),
       // O6c: whether they can be asked by email.
       surveyEmail: await (await import("./outbound-surveys")).surveyEmailOn(db, w),
+      // O7a: whether tooltips can be made.
+      tooltips: await (await import("./outbound-tooltips")).tooltipsOn(db, w),
       // O4c: whether texts and WhatsApp broadcasts can be made, and what they offer.
       broadcasts: await (await import("./outbound-broadcasts")).broadcastChoices(db, w),
       // O5: whether A/B tests can be added.
@@ -771,7 +781,7 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
     const title = typeof p.title === "string" ? p.title.trim() : undefined;
     if (title !== undefined && (!title || title.length > 120)) invalid("Name the message (120 characters at most).");
     if (p.action === "create") {
-      if (!(OUTBOUND_TYPES as readonly unknown[]).includes(p.type)) invalid("Choose the message type: chat, banner, email, post, text, WhatsApp, news item or survey.");
+      if (!(OUTBOUND_TYPES as readonly unknown[]).includes(p.type)) invalid("Choose the message type: chat, banner, email, post, text, WhatsApp, news item, survey or tooltip.");
       const type = p.type as OutboundType;
       // O4c: texts and WhatsApp broadcasts only once they're on (with the channel).
       if ((type === "sms" || type === "whatsapp") && !(await (await import("./outbound-broadcasts")).broadcastsOn(db, w, type)))
@@ -782,6 +792,8 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
       if (type === "news" && !(await (await import("./outbound-news")).newsOn(db, w))) invalid("News items are not enabled for this workspace.");
       // O6b: surveys only once they're on.
       if (type === "survey" && !(await (await import("./outbound-surveys")).surveysOn(db, w))) invalid("Surveys are not enabled for this workspace.");
+      // O7a: tooltips only once they're on.
+      if (type === "tooltip" && !(await (await import("./outbound-tooltips")).tooltipsOn(db, w))) invalid("Tooltips are not enabled for this workspace.");
       // O4a: emails only once they're on (with email itself).
       if (type === "email" && !(await (await import("./email-campaign")).campaignsOn(db, w))) invalid("Email campaigns are not enabled for this workspace.");
       const id = crypto.randomUUID();

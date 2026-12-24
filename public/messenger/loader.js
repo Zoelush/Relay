@@ -33,6 +33,7 @@
       enable: "Enable browser alerts",
       dismiss: "Not now",
       reply: "You have a new support reply.",
+      hint: "Hint",
     },
     ar: {
       open: "فتح الدعم",
@@ -44,6 +45,7 @@
       enable: "تفعيل تنبيهات المتصفح",
       dismiss: "ليس الآن",
       reply: "لديك رد جديد من الدعم.",
+      hint: "تلميح",
     },
   };
   const text = (key) => {
@@ -165,6 +167,7 @@
     bannerHost?.remove();
     bannerHost = undefined;
     showSurvey();
+    showTips([]);
     boot = undefined;
     root = undefined;
     opened = false;
@@ -295,6 +298,7 @@
         if (epoch !== generation) return;
         showBanner(r && r.banners && r.banners[0]);
         showSurvey(r && r.surveys && r.surveys[0]);
+        showTips((r && r.tooltips) || []);
         // O6a: news items pushed to them and not read yet.
         if (reports === newsReports) newsUnread = Number((r && r.news && r.news.unread) || 0);
         paintBadge();
@@ -309,14 +313,14 @@
       .catch(fail);
   }
   // Phase 13 O3: what they did with a banner, sent even as the page navigates away.
-  function report(entryId, action) {
+  function report(entryId, action, more) {
     if (!boot) return;
     fetch(config.api + "/v1/messenger/outbound", {
       method: "POST",
       credentials: "omit",
       keepalive: true,
       headers: { "Content-Type": "application/json", "Idempotency-Key": uid(), Authorization: "Bearer " + boot.token },
-      body: JSON.stringify({ entryId, action }),
+      body: JSON.stringify({ entryId, action, ...more }),
     }).catch(() => {});
   }
   /** Phase 13 O3: a banner at the top or bottom of the page, in its own shadow root; none is null. */
@@ -369,6 +373,27 @@
     }
     shadow.append(bar);
     document.body.append(bannerHost);
+  }
+  // Phase 13 O7a: tooltips.js draws them, loaded the first time a page has one.
+  let tips,
+    tipsLoading = false,
+    tipsHere = [];
+  function showTips(list) {
+    tipsHere = list;
+    if (tips) return tips.show(list);
+    if (!list.length || tipsLoading) return;
+    tipsLoading = true;
+    const script = document.createElement("script");
+    script.src = config.api + "/messenger/tooltips.js";
+    script.onload = () => {
+      tips = window.Relay.tooltips({ config: () => config, text, report });
+      tips.show(tipsHere);
+    };
+    script.onerror = () => {
+      tipsLoading = false;
+      fail(new Error("Relay's tooltips could not load."));
+    };
+    document.head.append(script);
   }
   /**
    * Phase 13 O6b: a survey's card above the launcher; none takes it away. Relay's own page in a
@@ -606,6 +631,7 @@
       host?.remove();
       bannerHost?.remove();
       showSurvey();
+      showTips([]);
       custom?.removeEventListener("click", open);
       boot = undefined;
       return;

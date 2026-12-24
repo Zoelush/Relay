@@ -433,4 +433,26 @@ rating; a reply to that email goes back to its conversation, and any other start
 needs no JavaScript and is in the brand's colour. Flag `outbound_survey_email_v1`, migration 0137.
 Not in O6c: surveys by text or WhatsApp, A/B tests, and emailing people who ignored a messenger survey.
 
-Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a), `docs/OUTBOUND_STEP9.md` (O6b), `docs/OUTBOUND_STEP10.md` (O6c).
+## O7: tooltips and checklists (decided 24 December 2026)
+
+Two steps, each behind its own flag, off by default: **O7a**, tooltips, and **O7b**, checklists.
+
+1. **An element is found by** a tag its developer adds (`data-relay-target`), a CSS selector, or the
+   text on a button or link. Pointing and clicking on the site itself comes with product tours (O8).
+2. **Tooltips don't count towards the limits:** people open them themselves. Someone who has opted
+   out doesn't get them.
+3. **A checklist is on the messenger's Home,** with its progress, and opens to the whole list. It
+   never opens by itself.
+4. **A task is done by an event,** including one that has already happened. One with no event has
+   "Mark as done". Once done, it stays done.
+
+**O7a, tooltips** (done locally, 24 December 2026: `docs/OUTBOUND_STEP11.md`): a title, text and link on
+an element of the customer's page. It follows its element, goes when the element does, and says on
+the message when people's pages don't have it. Flag `outbound_tooltip_v1`, migration 0138.
+
+**O7b, checklists** (next): up to 10 tasks in order, each with a link or a help article; progress kept
+between visits and after signing in; who started, who finished, and where people stop.
+
+Not in O7: images or video in tooltips, A/B tests of either, tasks that start a product tour (O8).
+
+Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a), `docs/OUTBOUND_STEP9.md` (O6b), `docs/OUTBOUND_STEP10.md` (O6c), `docs/OUTBOUND_STEP11.md` (O7a).
