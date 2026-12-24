@@ -340,11 +340,16 @@ h2 {
 }
 .nav-mark {
   display: block;
-  width: 1.1em;
-  height: 1.1em;
+  width: 23px;
+  height: 23px;
 }
 .nav-mark path {
   stroke-width: 2.4;
+}
+/* The open space's tab: its shape is tinted, as well as coloured and bold. */
+nav button[aria-current] .nav-mark path:first-child {
+  fill: currentColor;
+  fill-opacity: 0.16;
 }
 .ai-avatar {
   width: 18px;

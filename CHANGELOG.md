@@ -12,8 +12,8 @@
 - **A logo you already had stays exactly as it was** until you choose otherwise.
 - **There is always an icon.** If a site can't load your logo, the smiling R stands in.
 - **The messenger's window matches its launcher.** Without a Home logo, the header shows your launcher's
-  icon or logo. Zoe has a smiling face of her own when you haven't given her a picture, and News has a
-  megaphone.
+  icon or logo. Zoe has a smiling face of her own when you haven't given her a picture.
+- **The messenger's tabs have a matching set of icons:** Home, Messages, Tickets, News and Help.
 - **The preview is the launcher itself,** at rest, with a new message and open.
 - People who ask their device for less motion get still icons.
 

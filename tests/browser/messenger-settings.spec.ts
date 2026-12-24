@@ -140,9 +140,9 @@ test("a draft of the Home screen, welcome, notice and audiences is saved, publis
   ).toBeVisible();
   const nav = visitor.frame.getByRole("navigation");
   await expect(nav.getByRole("button")).toHaveText([
-    "⌂Home",
-    "▤Messages",
-    "⌕Help",
+    "Home",
+    "Messages",
+    "Help",
   ]);
   await expect(visitor.page.locator("[data-launcher]")).toHaveAttribute(
     "data-launcher",
@@ -161,7 +161,7 @@ test("a draft of the Home screen, welcome, notice and audiences is saved, publis
   const user = await messenger(browser, "/", "ada");
   await expect(
     user.frame.getByRole("navigation").getByRole("button"),
-  ).toHaveText(["⌂Home", "▤Messages", "⌕Help", "▣Tickets"]);
+  ).toHaveText(["Home", "Messages", "Help", "Tickets"]);
   await expect(
     user.frame.getByRole("button", { name: /^Contact support/ }),
   ).toBeVisible();

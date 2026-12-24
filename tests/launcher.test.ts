@@ -75,7 +75,7 @@ test("launcher icon: what a draft can't say is refused with the reason", () => {
   assert.throws(() => save({ launcherLogo: LOGO, launcherLogoStyle: "neon" }), /how the launcher shows your logo/);
 });
 
-test("messenger marks: the header draws every icon the launcher can, and the old ✦ is nowhere customers look", () => {
+test("messenger marks: the header draws every icon the launcher can, and no symbol from a font stands in for an icon", () => {
   const css = readFileSync("messenger/frame.css", "utf8");
   for (const icon of LAUNCHER_ICONS) {
     assert.deepEqual(iconArt(icon)[2], iconMark(icon));
@@ -89,5 +89,5 @@ test("messenger marks: the header draws every icon the launcher can, and the old
   assert.deepEqual(iconMark("hologram"), iconMark("smiling-r"));
   for (const folder of ["messenger", "portal"])
     for (const file of readdirSync(folder))
-      if (/\.(tsx?|css)$/.test(file)) assert.ok(!readFileSync(`${folder}/${file}`, "utf8").includes("✦"), file);
+      if (/\.(tsx?|css)$/.test(file)) assert.doesNotMatch(readFileSync(`${folder}/${file}`, "utf8"), /[✦⌂▤▣⌕]/, file);
 });

@@ -27,7 +27,7 @@ Under Widget › Appearance › Launcher icon, a brand chooses what its launcher
 **Inside the window** (added the same day, on request):
 - **The header,** when the brand has no Home logo, shows what the launcher shows: its icon, or its launcher logo, in the launcher's shape. A brand with a launcher logo and no Home logo now sees its logo there.
 - **Zoe,** when the brand hasn't given her a picture, has a smiling face of her own, never the brand's icon.
-- **The News tab** has a megaphone.
+- **The tabs** (Home, Messages, Tickets, News and Help) have icons drawn as one set. The open tab's is tinted.
 
 **In Settings:** uploading a logo chooses it, smiling. Choosing one of Relay's icons keeps the logo for later. Removing the logo in use goes back to the smiling R. The preview is the launcher itself, shown resting, with a new message, or open.
 
@@ -49,7 +49,6 @@ To roll back, deploy the previous version. It ignores the new choices, and shows
 
 ## Not included
 
-- **The other tab icons** (Home, Messages, Tickets, Help) are still text symbols.
 - **Zoe's mark in the agent app** is still her sparkle.
 - **The legacy widget** (`public/widget.js`, the D1 inbox) keeps its text button.
 - **Different icons** for visitors and signed-in users, and a brand's own animation.
@@ -58,9 +57,9 @@ To roll back, deploy the previous version. It ignores the new choices, and shows
 
 ## Tests
 
-- **`tests/launcher.test.ts` (new):** the default and the fallbacks, an older logo unchanged, every part styled and without a colour of its own, no markup in the loader, and each refusal with its reason. The header draws every icon, and no ✦ is left in the messenger or the portal.
+- **`tests/launcher.test.ts` (new):** the default and the fallbacks, an older logo unchanged, every part styled and without a colour of its own, no markup in the loader, and each refusal with its reason. The header draws every icon, and no text symbol stands in for a mark or a tab's icon in the messenger or the portal.
 - **`tests/browser/messenger-launcher.spec.ts` (new; ports 9390/9391):**
   - **Happy path:** the smiling R on a hostile, strict site; the arrow while open; Peek chosen, previewed and set live, following the pointer, and still with reduced motion.
   - **A logo:** uploaded, previewed, set live; a reply makes it laugh, and reading it brings the smile back. It counts the pixels a person sees, because a loaded image can still be hidden.
   - **Failure path:** a site that can't load the logo gets the smiling R, in the launcher and the header.
-- **Updated:** `messenger-assets.spec.ts` and `messenger-layout.spec.ts` for the new section and header, `ai-agent.spec.ts` for Zoe's face, `messenger-colours.test.ts` for the new colour, and `messenger-look.test.ts` for the new choices.
+- **Updated:** `messenger-assets.spec.ts` and `messenger-layout.spec.ts` for the new section and header, `ai-agent.spec.ts` for Zoe's face, `messenger-settings.spec.ts` for the tabs, `messenger-colours.test.ts` for the new colour, and `messenger-look.test.ts` for the new choices.

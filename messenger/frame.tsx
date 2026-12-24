@@ -4,7 +4,7 @@ import { language } from "./strings";
 import { HelpSpace } from "./help";
 import { Empty, Failed } from "./empty";
 import { SurveyForm } from "./survey";
-import { BrandMark, NewsMark, ZoeMark } from "./marks";
+import { BrandMark, TabMark, ZoeMark } from "./marks";
 import type { LauncherLook } from "../lib/launcher";
 import type { ShownSurvey } from "../server/outbound-surveys";
 import { RichText } from "../lib/rich-view";
@@ -1961,15 +1961,7 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
             aria-label={s === "news" && news.unread ? `${t.news}, ${t.newsUnread.replace("{n}", String(news.unread))}` : undefined}
           >
             <span aria-hidden="true">
-              {s === "home"
-                ? "⌂"
-                : s === "messages"
-                  ? "▤"
-                  : s === "tickets"
-                    ? "▣"
-                    : s === "news"
-                      ? <NewsMark />
-                      : "⌕"}
+              <TabMark space={s} />
             </span>
             {t[s]}
             {s === "news" && news.unread > 0 && (
