@@ -1,7 +1,7 @@
 import { test, expect } from "./test";
 import { startLocalRelay } from "../../scripts/local-relay";
 import { BASELINE } from "../../lib/security-headers";
-import { BROWSER_ROOTS, localSecrets, scanBundles } from "../../scripts/bundle-secrets";
+import { BROWSER_ROOTS, SUITE_SCRIPTS, localSecrets, scanBundles } from "../../scripts/bundle-secrets";
 
 /**
  * Phase 17 L4a (docs/LAUNCH_STEP8.md; decision 6), end to end. Happy path: every kind of response the
@@ -61,7 +61,8 @@ test("every kind of response carries the security headers, every page says who m
   expect(page.headers.get("x-frame-options")).toBeNull();
 
   const { scanned, findings } = await scanBundles(BROWSER_ROOTS, await localSecrets());
-  expect(scanned, "the bundles this suite built").toBeGreaterThan(20);
+  // By name, not by count: how many files there are depends on whether the app was built here (dist/client).
+  expect(SUITE_SCRIPTS.filter((file) => !scanned.includes(file)), "scripts this suite builds or serves that weren't scanned").toEqual([]);
   expect(findings).toEqual([]);
 });
 
