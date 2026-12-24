@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased: Surveys by email
+
+- **Ask a survey by email,** behind `outbound_survey_email_v1` (off by default). A survey has a new
+  choice, "Ask in": the messenger or an email. By email it also has a subject, a brand, a template
+  and an introduction, and "Send a test".
+- **The first question is in the email.** Pressing an answer opens a page with it chosen, and the
+  rest follow one at a time. An answer is kept when they press Next, because mail scanners open
+  every link in an email. The page works without JavaScript, in light and dark and in eight languages.
+- **After a conversation by email closes,** its customer can be asked how it went, an hour later and
+  only if it's still closed. The first answer becomes the conversation's rating, as in the messenger.
+  Mailing lists aren't asked.
+- **A reply to that email goes back to the conversation** and opens it again. A reply to any other
+  survey starts a new one.
+- **Links work for 30 days,** for that person's survey only. Subscription types, unsubscribing, caps
+  and quiet hours apply as for any email.
+
 ## Unreleased: Surveys
 
 - **Ask customers questions in the messenger,** behind `outbound_survey_v1` (off by default): up to
@@ -13,7 +29,7 @@
 - **Results on the survey's page:** how many were shown it, started and finished, each question's
   answers, and the NPS score. Export every response as a CSV; the audit log records each export.
 - **Each answer is kept as it's given,** so unfinished surveys count too. Subscription types, caps
-  and quiet hours apply. Surveys by email come next; they can't be A/B tested yet.
+  and quiet hours apply. Surveys can't be A/B tested yet.
 
 ## Unreleased: News items
 

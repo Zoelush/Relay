@@ -39,7 +39,9 @@ export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
  * brand's approved templates (`templateId`) and its values (`params`), each fixed text or a
  * placeholder with its fallback. A news item (O6a): its title and body (the posts' document), from a
  * teammate, browsed in the messenger's News space; `push` also notifies its audience. A survey (O6b):
- * its title, its questions (`lib/survey.ts`) and what it says at the end (`thanks`), from a teammate.
+ * its title, its questions (`lib/survey.ts`) and what it says at the end (`thanks`), from a teammate;
+ * asked in the messenger, or (O6c, `channel` "email") by an email with the first question in it,
+ * which has an email's subject, preheader, brand and template, and `doc` as an optional introduction.
  */
 export type TemplateParam = { variable: string | null; text: string };
 export type OutboundContent = {
@@ -59,6 +61,7 @@ export type OutboundContent = {
   push?: boolean;
   questions?: SurveyQuestion[];
   thanks?: string;
+  channel?: "messenger" | "email";
 };
 /**
  * O5: an A/B test. A is the message's own content; B is `content`, of the same type. Its sample
@@ -93,6 +96,11 @@ export const NEWS_REACTIONS = ["👍", "❤️", "🎉", "😄", "😮"] as cons
 /** O4c: the types sent to a person's address (an entry is a delivery), not shown in the messenger. */
 export const SENT_TYPES = ["email", "sms", "whatsapp"] as const;
 export const isSent = (t: string) => (SENT_TYPES as readonly string[]).includes(t);
+/** O6c: the channel a message is sent by (a survey by email is an email), or null: shown in the messenger. */
+export const sentBy = (d: Pick<OutboundDefinition, "type" | "content">): (typeof SENT_TYPES)[number] | null =>
+  d.type === "survey" ? (d.content?.channel === "email" ? "email" : null) : isSent(d.type) ? (d.type as (typeof SENT_TYPES)[number]) : null;
+/** O6c: what a survey needs to be asked by email, beside what it has. */
+export const surveyEmailContent = (c: OutboundContent): OutboundContent => ({ ...c, channel: "email", subject: c.subject ?? "", preheader: c.preheader ?? "", doc: c.doc ?? null, brandId: c.brandId ?? "default", template: c.template ?? "default" });
 const LIST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const EVENT = /^[A-Za-z0-9][A-Za-z0-9 _.:-]{0,99}$/;
@@ -288,14 +296,17 @@ export function abReadout(a: { n: number; converted: number }, b: { n: number; c
 
 /** O4a: an email's own checks (its subject, body, sender, brand and template; each placeholder's fallback). */
 export function emailProblems(c: OutboundContent): string[] {
+  return [...new Set([...envelopeProblems(c), ...bodyProblems(c.doc, "email")])];
+}
+/** What an email has around its body (O6c: a survey's email too). */
+function envelopeProblems(c: OutboundContent): string[] {
   const out: string[] = [];
   if (typeof c.subject !== "string" || !c.subject.trim() || c.subject.length > 200) out.push("Write the subject (200 characters at most).");
   if (c.preheader !== undefined && (typeof c.preheader !== "string" || c.preheader.length > 200)) out.push("Keep the preview text to 200 characters.");
   if (typeof c.senderId !== "string" || !c.senderId) out.push("Choose who it's from.");
   if (typeof c.brandId !== "string" || !c.brandId) out.push("Choose the brand it's sent for.");
   if (c.template !== "default" && !(EMAIL_TEMPLATES as readonly string[]).includes(String(c.template))) out.push("Choose its template.");
-  out.push(...bodyProblems(c.doc, "email"));
-  return [...new Set(out)];
+  return out;
 }
 /** O4b: a post's own checks (its title, sender and body, as an email's body). */
 export function postProblems(c: OutboundContent): string[] {
@@ -324,7 +335,11 @@ export function newsProblems(d: OutboundDefinition): string[] {
   if (d.test) out.push("A news item can't be A/B tested: anyone in its audience can open News.");
   return [...new Set(out)];
 }
-/** O6b: a survey's own checks. One that follows a close starts with the 1 to 5 rating, which becomes the conversation's. */
+/**
+ * O6b: a survey's own checks. One that follows a close starts with the 1 to 5 rating, which becomes
+ * the conversation's. O6c: one asked by email has an email's envelope and, if they write one, an
+ * introduction above the first question.
+ */
 export function surveyProblems(d: OutboundDefinition): string[] {
   const c = d.content ?? ({} as OutboundContent);
   const out: string[] = [];
@@ -333,10 +348,19 @@ export function surveyProblems(d: OutboundDefinition): string[] {
   if (c.thanks !== undefined && (typeof c.thanks !== "string" || c.thanks.length > 300)) out.push("Keep the thank-you to 300 characters.");
   const questions = questionProblems(c.questions);
   out.push(...questions);
+  const email = c.channel === "email";
+  if (c.channel !== undefined && !email && c.channel !== "messenger") out.push("Choose where it's asked: the messenger or email.");
+  if (email) {
+    out.push(...envelopeProblems(c));
+    // The introduction can be left out.
+    out.push(...bodyProblems(c.doc, "introduction").filter((x) => x !== "Write the introduction."));
+    if (Array.isArray(d.audience?.sendTime) && d.audience.sendTime.length) out.push("Page rules are for in-app messages: an email has none.");
+    if (d.delivery?.mode === "ongoing" && d.reentry?.mode === "every") out.push("An ongoing survey by email goes once, or once a period.");
+  }
   if (d.delivery?.mode === "close") {
     const first = c.questions?.[0];
     if (!questions.length && (first?.kind !== "rating" || !first.required)) out.push(`A survey after a conversation closes starts with a rating (${SCALE.rating.join(" to ")}) that can't be skipped: it becomes the conversation's rating.`);
-    if (Array.isArray(d.audience?.sendTime) && d.audience.sendTime.length) out.push("A survey after a conversation closes is shown in that conversation: page rules don't apply.");
+    if (!email && Array.isArray(d.audience?.sendTime) && d.audience.sendTime.length) out.push("A survey after a conversation closes is shown in that conversation: page rules don't apply.");
   }
   if (d.test) out.push("Surveys can't be A/B tested yet.");
   return [...new Set(out)];
@@ -401,7 +425,7 @@ export function templateValues(params: TemplateParam[], values: Record<string, s
   });
 }
 /** An email's, a post's or a text's body: the composer's document with placeholders, no images, each placeholder with its fallback. */
-function bodyProblems(raw: RichDoc | null | undefined, kind: "email" | "post" | "text" | "news item"): string[] {
+function bodyProblems(raw: RichDoc | null | undefined, kind: "email" | "post" | "text" | "news item" | "introduction"): string[] {
   const out: string[] = [];
   const name = kind;
   let doc: RichDoc | null = null;
@@ -412,7 +436,7 @@ function bodyProblems(raw: RichDoc | null | undefined, kind: "email" | "post" | 
   }
   if (!doc || !plainText(doc).trim()) out.push(`Write the ${name}.`);
   else {
-    if (blocksOf(doc).some((b) => b.type === "image")) out.push(`${kind === "text" ? "Texts can't hold images" : `${kind === "email" ? "Emails" : kind === "news item" ? "News items" : "Posts"} can't hold images yet`}: link to them instead.`);
+    if (blocksOf(doc).some((b) => b.type === "image")) out.push(`${kind === "text" ? "Texts can't hold images" : `${kind === "email" ? "Emails" : kind === "news item" ? "News items" : kind === "introduction" ? "Introductions" : "Posts"} can't hold images yet`}: link to them instead.`);
     for (const v of emailVariablesOf(doc))
       if (!PERSONAL.has(v.name) && !v.fallback.trim()) out.push(`Give “${variableLabel(v.name)}” a fallback, for people it isn't known for.`);
   }

@@ -6,7 +6,7 @@ import { can } from "./policy";
 import { admit, enter, inAudience, liveMessages, managed, outboundOn, prepare, tries, versionOf } from "./outbound";
 import { personOf, withFamily } from "./outbound-news";
 import { checkAnswer, npsScore, progress, type SurveyAnswer, type SurveyQuestion } from "../lib/survey";
-import { sendTimeMatches, type OutboundDefinition, type PageContext } from "../lib/outbound";
+import { sendTimeMatches, sentBy, type OutboundDefinition, type PageContext } from "../lib/outbound";
 import { csvCell, csvText } from "../lib/csv";
 
 /**
@@ -20,15 +20,30 @@ import { csvCell, csvText } from "../lib/csv";
  * - **Answering** (`answerSurvey`): one question at a time, each kept as it's given. The server
  *   works out where they are from the answers it has, on the version they entered, so a repeated or
  *   late answer changes nothing.
+ * - **By email** (O6c, `surveyEmailOn`; docs/OUTBOUND_STEP10.md): sent like a campaign
+ *   (`server/email-campaign.ts`), answered on the page its links open (`server/survey-page.ts`) with
+ *   the same rules (`record`). After a close it's for conversations that are by email, an hour later
+ *   if the conversation is still closed (`closeReady`).
  * - A person is their contact and everyone merged into it, as for news.
  */
 export const SURVEY_FLAG = "outbound_survey_v1";
+/** O6c. */
+export const SURVEY_EMAIL_FLAG = "outbound_survey_email_v1";
 export const CLOSE_DAYS = 7;
+/** O6c: how long after a close its email goes, so a conversation reopened at once isn't asked about. */
+export const CLOSE_EMAIL_DELAY_MS = 3_600_000;
 const DAY = 86_400_000;
 const closeKey = (conversationId: string) => `close:${conversationId}`;
 export async function surveysOn(db: Sql, w: string) {
   return (await outboundOn(db, w)) && (await featureOn(db, w, SURVEY_FLAG));
 }
+
+/** O6c: whether a survey can be asked by email: surveys, email campaigns and its own flag. */
+export async function surveyEmailOn(db: Sql, w: string) {
+  return (await surveysOn(db, w)) && (await featureOn(db, w, SURVEY_EMAIL_FLAG)) && (await (await import("./email-campaign")).campaignsOn(db, w));
+}
+/** The conversation an after-close entry is about, or null. */
+export const aboutConversation = (occurrence: string) => (occurrence.startsWith("close:") ? occurrence.slice("close:".length) : null);
 
 type Session = { identityId: string; brandId: string; verified?: boolean };
 /** A question as the customer sees it: without its rules. */
@@ -43,7 +58,7 @@ export type ShownSurvey = {
   answered: number;
   question: ShownQuestion | null;
 };
-type Entry = { id: string; message_id: string; version: number; contact_id: string; occurrence: string; dismissed_at: Date | null };
+export type Entry = { id: string; message_id: string; version: number; contact_id: string; occurrence: string; dismissed_at: Date | null };
 
 async function answersOf(db: Sql, w: string, entryId: string) {
   const rows = (
@@ -57,7 +72,7 @@ async function answersOf(db: Sql, w: string, entryId: string) {
 }
 
 /** An entry as the customer sees it now. */
-async function shown(db: Sql, w: string, e: Pick<Entry, "id" | "occurrence">, def: OutboundDefinition): Promise<ShownSurvey> {
+export async function shown(db: Sql, w: string, e: Pick<Entry, "id" | "occurrence">, def: OutboundDefinition): Promise<ShownSurvey> {
   const { path, at } = progress(def.content.questions ?? [], await answersOf(db, w, e.id));
   let question: ShownQuestion | null = null;
   if (at) {
@@ -69,7 +84,7 @@ async function shown(db: Sql, w: string, e: Pick<Entry, "id" | "occurrence">, de
     title: def.content.title ?? "",
     sender: (await db.query<{ name: string }>("SELECT name FROM teammates WHERE workspace_id=$1 AND id=$2", [w, def.content.senderId ?? ""])).rows[0]?.name ?? "",
     thanks: def.content.thanks ?? "",
-    conversationId: e.occurrence.startsWith("close:") ? e.occurrence.slice("close:".length) : null,
+    conversationId: aboutConversation(e.occurrence),
     answered: path.length,
     question,
   };
@@ -91,7 +106,7 @@ export async function dueSurvey(db: Sql, w: string, session: Session, ctx: Omit<
   if (!(await featureOn(db, w, SURVEY_FLAG))) return [];
   const p = await prepare(db, w, session.identityId, "survey", ctx, now);
   if (!p) return [];
-  const live = p.live.filter((m) => m.def.delivery.mode !== "close");
+  const live = p.live.filter((m) => m.def.delivery.mode !== "close" && !sentBy(m.def));
   if (!live.length) return [];
   const { family } = await withFamily(db, w, p.contactId);
   const entries = (
@@ -123,14 +138,20 @@ export async function dueSurvey(db: Sql, w: string, session: Session, ctx: Omit<
 
 /**
  * A conversation closed: whoever wrote in enters each live after-close survey whose audience they
- * match. Only the messenger's own conversations with something from the customer in them; not
- * internal tickets, nor one an outbound message started and they never answered.
+ * match. Only conversations with something from the customer in them; not internal tickets, nor one
+ * an outbound message started and they never answered. A messenger conversation gets the surveys
+ * asked in the messenger; O6c: one that's by email gets its brand's asked by email, an hour from now.
  */
-export async function enterOnClose(db: Sql, w: string, c: { id: string; primary_identity_id: string; visibility?: string; merged_into_id?: string | null; current_channel?: string | null }, now = new Date()) {
-  if (c.visibility !== "customer" || c.merged_into_id || (c.current_channel ?? "messenger") !== "messenger" || !(await surveysOn(db, w))) return;
-  const live = (await liveMessages(db, w, now)).filter((m) => m.def.type === "survey" && m.def.delivery.mode === "close");
+export async function enterOnClose(db: Sql, w: string, c: { id: string; brand_id?: string; primary_identity_id: string; visibility?: string; merged_into_id?: string | null; current_channel?: string | null }, now = new Date()) {
+  const channel = c.current_channel ?? "messenger";
+  const email = channel === "email";
+  if (c.visibility !== "customer" || c.merged_into_id || (channel !== "messenger" && !email) || !(await (email ? surveyEmailOn : surveysOn)(db, w))) return;
+  const live = (await liveMessages(db, w, now)).filter(
+    (m) => m.def.type === "survey" && m.def.delivery.mode === "close" && (email ? sentBy(m.def) === "email" && m.def.content.brandId === c.brand_id : !sentBy(m.def)),
+  );
   if (!live.length) return;
-  if (!(await db.query("SELECT 1 FROM conversation_parts WHERE workspace_id=$1 AND conversation_id=$2 AND kind='customer_message' LIMIT 1", [w, c.id])).rows.length) return;
+  // List mail (a newsletter, a mailing list) isn't someone writing in.
+  if (!(await db.query("SELECT 1 FROM conversation_parts WHERE workspace_id=$1 AND conversation_id=$2 AND kind='customer_message' AND COALESCE(data->'email'->>'bulk','')<>'true' LIMIT 1", [w, c.id])).rows.length) return;
   const mapping = (await db.query<{ contact_id: string }>("SELECT contact_id FROM identity_contact_mappings WHERE workspace_id=$1 AND identity_id=$2", [w, c.primary_identity_id])).rows[0];
   if (!mapping) return;
   const contactId = await resolveContact(db, w, mapping.contact_id);
@@ -144,15 +165,22 @@ export async function enterOnClose(db: Sql, w: string, c: { id: string; primary_
     )
       continue;
     if (!(await inAudience(db, w, m.def, contactId, now.getTime()))) continue;
-    await enter(db, w, m, m.def, m.version, contactId, closeKey(c.id), now, now);
-    // Still waiting to be shown: it's about the latest conversation to close, from now.
+    const due = email ? new Date(now.getTime() + CLOSE_EMAIL_DELAY_MS) : now;
+    await enter(db, w, m, m.def, m.version, contactId, closeKey(c.id), due, now);
+    // Still waiting to be shown (or sent): it's about the latest conversation to close, from now.
     await db.query(
       `UPDATE outbound_entries SET occurrence=$4,due_at=$5 WHERE workspace_id=$1 AND message_id=$2 AND contact_id=$3 AND status='pending'
          AND ($6 OR occurrence=$4) AND NOT EXISTS (SELECT 1 FROM outbound_entries o WHERE o.workspace_id=$1 AND o.message_id=$2 AND o.occurrence=$4 AND o.id<>outbound_entries.id)`,
-      [w, m.id, contactId, closeKey(c.id), now.toISOString(), m.def.reentry.mode !== "every"],
+      [w, m.id, contactId, closeKey(c.id), due.toISOString(), m.def.reentry.mode !== "every"],
     );
   }
 }
+/**
+ * O6c: as SQL over `outbound_entries e`: not about a close, or about a conversation that's closed
+ * now, within `CLOSE_DAYS` of when it was due. One reopened waits, and closing it again sets when.
+ */
+export const closeReady = (now: string) =>
+  `(e.occurrence NOT LIKE 'close:%' OR (e.due_at>${now}::timestamptz-make_interval(days=>${CLOSE_DAYS}) AND EXISTS (SELECT 1 FROM conversations k WHERE k.workspace_id=e.workspace_id AND k.id=substr(e.occurrence,7) AND k.status='closed' AND k.merged_into_id IS NULL)))`;
 
 /** The survey about this closed conversation, if there's one for whoever is asking (who can already read it). */
 export async function surveyAfterClose(db: Sql, w: string, session: Session, c: { id: string; status: string }, now = new Date()): Promise<ShownSurvey | null> {
@@ -171,7 +199,8 @@ export async function surveyAfterClose(db: Sql, w: string, session: Session, c: 
   for (const e of entries) {
     const m = live.find((x) => x.id === e.message_id);
     const def = m && (await versionOf(db, w, m.id, e.version));
-    if (!m || !def) continue;
+    // O6c: one asked by email is answered from its email.
+    if (!m || !def || sentBy(def)) continue;
     if (e.status === "pending") {
       const r = await admit(db, w, m, def, e.version, e.contact_id, e.entry_key, inApp, now, e.occurrence);
       if (r.status !== "sent") continue;
@@ -196,7 +225,7 @@ async function theirs(db: Sql, w: string, session: Session, entryId: string) {
       ).rows[0]
     : undefined;
   const def = e ? await versionOf(db, w, e.message_id, e.version) : undefined;
-  assert(e && def, "SURVEY_NOT_FOUND", "That survey isn't available.", 404);
+  assert(e && def && !sentBy(def), "SURVEY_NOT_FOUND", "That survey isn't available.", 404);
   return { e: e!, def: def! };
 }
 
@@ -207,12 +236,28 @@ async function theirs(db: Sql, w: string, session: Session, entryId: string) {
  */
 export async function answerSurvey(db: Sql, w: string, session: Session, p: { entryId: string; questionId: string; answer: unknown }, now = new Date()): Promise<{ survey: ShownSurvey; rated: string | null }> {
   const { e, def } = await theirs(db, w, session, p.entryId);
+  return record(db, w, e, def, p, async () => session, now);
+}
+
+/**
+ * The same, for an entry already found, locked and known to be the asker's: the messenger's, or
+ * (O6c) the one an email's link names. `as` is who rates the conversation an after-close survey is about.
+ */
+export async function record(
+  db: Sql,
+  w: string,
+  e: Pick<Entry, "id" | "message_id" | "version" | "contact_id" | "occurrence" | "dismissed_at">,
+  def: OutboundDefinition,
+  p: { questionId: string; answer: unknown },
+  as: (conversationId: string) => Promise<Session | null>,
+  now = new Date(),
+): Promise<{ survey: ShownSurvey; rated: string | null }> {
   const questions = def.content.questions ?? [];
   const { at } = progress(questions, await answersOf(db, w, e.id));
   if (!at || at.id !== p.questionId || e.dismissed_at) return { survey: await shown(db, w, e, def), rated: null };
   const r = checkAnswer(at, p.answer);
   if (!r.ok) throw new DomainError("INVALID_ANSWER", r.problem, 400);
-  const conversationId = e.occurrence.startsWith("close:") ? e.occurrence.slice("close:".length) : null;
+  const conversationId = aboutConversation(e.occurrence);
   await db.query(
     "INSERT INTO survey_responses(workspace_id,id,entry_id,message_id,version,contact_id,conversation_id,started_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (workspace_id,entry_id) DO NOTHING",
     [w, crypto.randomUUID(), e.id, e.message_id, e.version, e.contact_id, conversationId, now.toISOString()],
@@ -235,9 +280,10 @@ export async function answerSurvey(db: Sql, w: string, session: Session, p: { en
   await db.query("UPDATE outbound_entries SET replied_at=COALESCE(replied_at,$3),seen_at=COALESCE(seen_at,$3) WHERE workspace_id=$1 AND id=$2", [w, e.id, now.toISOString()]);
   // The first answer after a close is the conversation's rating, as the customer's own command.
   let rated: string | null = null;
-  if (conversationId && at.id === questions[0].id && at.kind === "rating") {
+  const session = conversationId && at.id === questions[0].id && at.kind === "rating" ? await as(conversationId) : null;
+  if (session) {
     const { command } = await import("./conversations");
-    await command(db, w, { type: "contact", identityId: session.identityId, brandId: session.brandId, verified: session.verified }, `survey:${e.id}`, { action: "rating", conversationId, value: a } as never);
+    await command(db, w, { type: "contact", identityId: session.identityId, brandId: session.brandId, verified: session.verified }, `survey:${e.id}`, { action: "rating", conversationId: conversationId!, value: a } as never);
     rated = conversationId;
   }
   const survey = await shown(db, w, e, def);
@@ -279,6 +325,12 @@ async function questionsOf(db: Sql, w: string, messageId: string) {
 export async function changedKinds(db: Sql, w: string, messageId: string, questions: SurveyQuestion[]) {
   const before = await questionsOf(db, w, messageId);
   return questions.flatMap((q, i) => (before.some((b) => b.id === q.id && b.kind !== q.kind) ? [`Question ${i + 1}: its type can't change once it's been live. Remove it and add a new one.`] : []));
+}
+
+/** O6c: a survey is asked in one place for good: its waiting entries and its numbers are that place's. */
+export async function changedChannel(db: Sql, w: string, messageId: string, channel: string) {
+  const other = await db.query("SELECT 1 FROM outbound_versions WHERE workspace_id=$1 AND message_id=$2 AND COALESCE(definition->'content'->>'channel','messenger')<>$3 LIMIT 1", [w, messageId, channel]);
+  return other.rows.length ? ["Where it's asked can't change once it's been live. Make a new survey for the other."] : [];
 }
 
 export type QuestionResult = {

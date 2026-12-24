@@ -90,6 +90,60 @@ export function composeAway(m: { brand: string; replies: Said[]; content: boolea
 }
 
 /**
+ * O6c: the question's choices, as a table (mail apps have no other dependable layout). A scale's
+ * numbers share the width, so eleven of them fit a phone; options are one to a row. The words are
+ * dark on white with the brand's colour as their border, so any brand colour can be read.
+ */
+function Asked({ q, colour }: { q: AskedQuestion; colour: string }) {
+  const link = { display: "block", padding: "10px 2px", border: `1px solid ${colour}`, borderRadius: "6px", color: INK, background: PAPER, textDecoration: "none", fontWeight: 600 } as const;
+  return (
+    <div>
+      <p style={{ fontSize: "17px", fontWeight: 600, margin: "16px 0 12px" }}>{q.text}</p>
+      {q.kind === "scale" && (
+        <table role="presentation" style={{ width: "100%", maxWidth: q.choices.length > 5 ? "560px" : "320px", tableLayout: "fixed", borderCollapse: "separate", borderSpacing: "3px 0" }}>
+          <tbody>
+            <tr>
+              {q.choices.map((c) => (
+                <td key={c.label} style={{ textAlign: "center", padding: 0 }}>
+                  <a href={c.url} style={link}>
+                    {c.label}
+                  </a>
+                </td>
+              ))}
+            </tr>
+            {(q.low || q.high) && (
+              <tr>
+                <td colSpan={Math.floor(q.choices.length / 2)} style={{ color: MUTED, fontSize: "13px", paddingTop: "6px", verticalAlign: "top" }}>
+                  {q.low}
+                </td>
+                <td colSpan={Math.ceil(q.choices.length / 2)} style={{ color: MUTED, fontSize: "13px", paddingTop: "6px", verticalAlign: "top", textAlign: "right" }}>
+                  {q.high}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      )}
+      {q.kind !== "scale" && (
+        <table role="presentation" style={{ width: "100%", maxWidth: "400px", borderCollapse: "separate", borderSpacing: "0 6px" }}>
+          <tbody>
+            {(q.kind === "page" ? [{ label: "Answer", url: q.answerUrl }] : q.choices).map((c) => (
+              <tr key={c.url}>
+                <td style={{ padding: 0, textAlign: q.kind === "page" ? "center" : "left" }}>
+                  <a href={c.url} style={{ ...link, padding: "10px 12px" }}>
+                    {c.label}
+                  </a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+/**
  * Phase 13 O4a: an outbound email, in one of the fixed templates (no HTML from teammates). Plain
  * reads as a person's email; Personal puts the sender's name above; Company puts the brand's logo
  * (or name) on a band of its colour. The body is the composer's document with its placeholders
@@ -98,7 +152,9 @@ export function composeAway(m: { brand: string; replies: Said[]; content: boolea
  */
 export type CampaignLook = { template: "plain" | "personal" | "company"; brand: string; sender: string; color: string; logo: string | null };
 export type CampaignFooter = { postal: string; reason: string; unsubscribe: string };
-export function composeCampaign(m: { look: CampaignLook; preheader: string; doc: unknown; text: string; footer: CampaignFooter; openUrl: string | null }) {
+/** O6c: a survey's first question, under the introduction: its choices as links, or one link to the page. */
+export type AskedQuestion = { text: string; kind: "scale" | "options" | "page"; low: string; high: string; choices: { label: string; url: string }[]; answerUrl: string };
+export function composeCampaign(m: { look: CampaignLook; preheader: string; doc: unknown; text: string; question?: AskedQuestion | null; footer: CampaignFooter; openUrl: string | null }) {
   const { look } = m;
   const colour = /^#[0-9a-fA-F]{6}$/.test(look.color) ? look.color : INK;
   const html =
@@ -142,7 +198,8 @@ export function composeCampaign(m: { look: CampaignLook; preheader: string; doc:
                 </tbody>
               </table>
             )}
-            <RichText doc={m.doc} fallback={m.text} />
+            {(m.text || !m.question) && <RichText doc={m.doc} fallback={m.text} />}
+            {m.question && <Asked q={m.question} colour={colour} />}
           </div>
           <p style={{ color: MUTED, fontSize: "12px", borderTop: `1px solid ${RULE}`, paddingTop: "8px", marginTop: "24px" }}>
             {m.footer.reason}{" "}
@@ -158,6 +215,15 @@ export function composeCampaign(m: { look: CampaignLook; preheader: string; doc:
         </body>
       </html>,
     );
-  const text = [m.text, "", "--", `${m.footer.reason} Unsubscribe or choose what you get: ${m.footer.unsubscribe}`, `${look.brand}, ${m.footer.postal}`].join("\n");
+  const q = m.question;
+  const asked = !q
+    ? []
+    : [
+        ...(m.text ? [""] : []),
+        q.text,
+        "",
+        ...(q.kind === "page" ? [`Answer: ${q.answerUrl}`] : q.choices.map((c, i) => `${c.label}${i === 0 && q.low ? ` (${q.low})` : i === q.choices.length - 1 && q.high ? ` (${q.high})` : ""}: ${c.url}`)),
+      ];
+  const text = [...(m.text || !q ? [m.text] : []), ...asked, "", "--", `${m.footer.reason} Unsubscribe or choose what you get: ${m.footer.unsubscribe}`, `${look.brand}, ${m.footer.postal}`].join("\n");
   return { html, text };
 }
