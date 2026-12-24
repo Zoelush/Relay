@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import { createRoot } from "react-dom/client";
 import { language } from "./strings";
+import { ChecklistCards, ChecklistPage, useChecklists } from "./checklists";
 import { HelpSpace } from "./help";
 import { Empty, Failed } from "./empty";
 import { SurveyForm } from "./survey";
@@ -640,6 +641,22 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
   useEffect(() => {
     if (newsShown) newsHeading.current?.focus();
   }, [newsShown]);
+  // Phase 13 O7b: checklists, on Home with their progress; one opens to its whole list.
+  const checklists = useChecklists(request, visible, !!preview);
+  const [checklistId, setChecklistId] = useState("");
+  const checklist = checklists.lists.find((c) => c.entryId === checklistId);
+  // Hidden, or taken down while it was open: Home shows.
+  if (space === "checklist" && !checklist) setSpace("home");
+  const closeChecklist = () => {
+    setSpace("home");
+    setTimeout(() => (document.querySelector<HTMLElement>(`[data-checklist="${CSS.escape(checklistId)}"]`) ?? document.querySelector<HTMLElement>('nav [aria-current="page"]'))?.focus(), 0);
+  };
+  const checklistsChanged = useRef(() => {});
+  useEffect(() => {
+    checklistsChanged.current = () => {
+      if (visible) checklists.reload();
+    };
+  });
   const newsDate = (at: string) => new Date(at).toLocaleDateString(boot.locale || undefined, { day: "numeric", month: "short", year: "numeric" });
   // Home: the pushed items not read yet (three at most), else the newest item.
   const homeNews = news.items.some((x) => x.unread) ? news.items.filter((x) => x.unread).slice(0, 3) : news.items.slice(0, 1);
@@ -685,6 +702,8 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
         setNotificationState(data.permission);
       if (data.type === "close") setVisible(false);
       if (data.type === "news") newsArrived.current();
+      // Phase 13 O7b: the site tracked an event, which may have done a task.
+      if (data.type === "checklists") checklistsChanged.current();
       if (data.type === "open") {
         setVisible(true);
         if (["home", "messages", "help", "tickets"].includes(data.space))
@@ -1290,9 +1309,30 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
             )}
           </article>
         )}
+        {space === "checklist" && checklist && (
+          <ChecklistPage
+            key={checklist.entryId}
+            list={checklist}
+            t={t}
+            request={request}
+            api={api}
+            site={parentOrigin}
+            ask={checklists.ask}
+            onBack={closeChecklist}
+            onNavigate={(url) => sendParent("navigate", { url })}
+          />
+        )}
         {space === "home" && (
           <div className="home">
             {noticeBanner}
+            <ChecklistCards
+              lists={checklists.lists}
+              t={t}
+              onOpen={(id) => {
+                setChecklistId(id);
+                setSpace("checklist");
+              }}
+            />
             {(posts.length > 0 || homeNews.length > 0) && (
               <section className="post-cards" aria-label={t.posts}>
                 {homeNews.map((x) => (
@@ -1957,7 +1997,7 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
                 setParts([]);
               }
             }}
-            aria-current={space === s || (s === "news" && space === "news-item") ? "page" : undefined}
+            aria-current={space === s || (s === "news" && space === "news-item") || (s === "home" && space === "checklist") ? "page" : undefined}
             aria-label={s === "news" && news.unread ? `${t.news}, ${t.newsUnread.replace("{n}", String(news.unread))}` : undefined}
           >
             <span aria-hidden="true">

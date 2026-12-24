@@ -17,6 +17,25 @@
 - **The preview is the launcher itself,** at rest, with a new message and open.
 - People who ask their device for less motion get still icons.
 
+## Unreleased: Checklists
+
+- **Show people what to do first,** behind `outbound_checklist_v1` (off by default). A checklist has up
+  to 10 tasks in order, each with an explanation and a button to a page of your site, another
+  address, or a help article that opens inside the messenger.
+- **It's on the messenger's Home,** with its progress. It never opens by itself.
+- **Tasks are ticked off by what people do on your site,** including what they did before. A task
+  with no event has "Mark as done". Once done, a task stays done.
+- **Progress is kept** between visits, and after a visitor signs in.
+- **See how far people get:** who got it, opened it, started and finished, and for each task how many
+  have done it and how many stopped there.
+- **Checklists don't count towards message limits.** Anyone who has opted out of the subscription type
+  doesn't get them.
+
+## Unreleased: The inbox's status count stays
+
+- **Pressing the view you're already in** no longer turns the count beside its status, such as "3 Open",
+  into "…".
+
 ## Unreleased: A/B-tested messages in Reports
 
 - **Reports' outbound numbers now count messages with an A/B test.** Everyone sent version A or B was

@@ -24,7 +24,7 @@ export type SendTimeRule =
   | { field: "device"; op: "is"; value: "desktop" | "mobile" }
   | { field: "locale"; op: "is" | "starts_with"; value: string }
   | { field: "open_conversation"; op: "is"; value: boolean };
-export type OutboundType = "chat" | "banner" | "email" | "post" | "sms" | "whatsapp" | "news" | "survey" | "tooltip";
+export type OutboundType = "chat" | "banner" | "email" | "post" | "sms" | "whatsapp" | "news" | "survey" | "tooltip" | "checklist";
 /** O4a: an email's look, built by one fixed renderer (no HTML from teammates); "default" is the brand's. */
 export const EMAIL_TEMPLATES = ["plain", "personal", "company"] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
@@ -44,13 +44,28 @@ export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
  * which has an email's subject, preheader, brand and template, and `doc` as an optional introduction.
  * A tooltip (O7a): its text (300 characters), an optional title and link, the element it's on
  * (`targets`, tried in order), whether it opens as people point at the element or from a marker
- * beside it (`show`), and on which `side`.
+ * beside it (`show`), and on which `side`. A checklist (O7b): its title, an optional introduction
+ * (`text`), up to 10 tasks in order, what it says once they're all done (`thanks`), and whether it can
+ * be hidden before that (`dismissible`).
  */
 /**
  * O7a: a way to find an element on the customer's page: the `data-relay-target` its developer gave
  * it (`tag`), a CSS selector, or the text on a button or link.
  */
 export type AnchorTarget = { by: "tag" | "selector" | "text"; value: string };
+/**
+ * O7b: a checklist's task. It's done once its `event` has happened, at any time; without one, the
+ * person marks it themselves. `action` is where to do it: a page of the site ("/settings") or an
+ * https address, or an article of the brand's help center, opened in the messenger.
+ */
+export type ChecklistTask = {
+  id: string;
+  title: string;
+  text: string;
+  event: string | null;
+  action: { kind: "link"; label: string; url: string } | { kind: "article"; label: string; articleId: string } | null;
+};
+export const MAX_TASKS = 10;
 export const ANCHOR_SIDES = ["auto", "top", "bottom", "left", "right"] as const;
 export type TemplateParam = { variable: string | null; text: string };
 export type OutboundContent = {
@@ -74,6 +89,7 @@ export type OutboundContent = {
   targets?: AnchorTarget[];
   show?: "hover" | "marker";
   side?: (typeof ANCHOR_SIDES)[number];
+  tasks?: ChecklistTask[];
 };
 /**
  * O5: an A/B test. A is the message's own content; B is `content`, of the same type. Its sample
@@ -102,7 +118,10 @@ export type OutboundDefinition = {
   startAt: string | null;
   stopAt: string | null;
 };
-export const OUTBOUND_TYPES = ["chat", "banner", "email", "post", "sms", "whatsapp", "news", "survey", "tooltip"] as const;
+export const OUTBOUND_TYPES = ["chat", "banner", "email", "post", "sms", "whatsapp", "news", "survey", "tooltip", "checklist"] as const;
+/** O7: what's there for people to open themselves: no cap, quiet hours or limit applies, and none is used up. */
+export const OPENED_TYPES = ["tooltip", "checklist"] as const;
+export const isOpened = (t: string) => (OPENED_TYPES as readonly string[]).includes(t);
 /** O6a: news reactions, one per person and item. */
 export const NEWS_REACTIONS = ["👍", "❤️", "🎉", "😄", "😮"] as const;
 /** O4c: the types sent to a person's address (an entry is a delivery), not shown in the messenger. */
@@ -138,14 +157,16 @@ export function blankDefinition(type: OutboundType, senderId: string): OutboundD
                     ? { text: "", senderId, templateId: "", params: [] }
                     : type === "tooltip"
                       ? { text: "", title: "", action: null, targets: [{ by: "tag", value: "" }], show: "hover", side: "auto" }
-                      : { text: "", position: "top", dismissible: true, action: null },
+                      : type === "checklist"
+                        ? { text: "", title: "", tasks: [], thanks: "All done. Nice work!", dismissible: true }
+                        : { text: "", position: "top", dismissible: true, action: null },
     subscriptionTypeId: "",
     audience: { segmentId: "all-users", rules: { match: "all", rules: [] }, sendTime: [] },
-    delivery: { mode: type === "news" || type === "tooltip" ? "ongoing" : "once" },
+    delivery: { mode: type === "news" || isOpened(type) ? "ongoing" : "once" },
     reentry: { mode: "once" },
     cap: null,
-    // O7a: people open a tooltip themselves, at any hour.
-    quietHours: type !== "tooltip",
+    // O7: people open a tooltip or a checklist themselves, at any hour.
+    quietHours: !isOpened(type),
     goal: null,
     holdoutPercent: 0,
     startAt: null,
@@ -188,6 +209,8 @@ export function outboundProblems(d: OutboundDefinition): string[] {
     out.push(...surveyProblems(d));
   } else if (d.type === "tooltip") {
     out.push(...tooltipProblems(d));
+  } else if (d.type === "checklist") {
+    out.push(...checklistProblems(d));
   } else if (d.type === "sms" || d.type === "whatsapp") {
     out.push(...(d.type === "sms" ? smsProblems(d.content ?? ({} as OutboundContent)) : whatsappProblems(d.content ?? ({} as OutboundContent))));
     const name = d.type === "sms" ? "A text" : "A WhatsApp message";
@@ -418,6 +441,44 @@ export function tooltipProblems(d: OutboundDefinition): string[] {
   if (d.delivery?.mode !== "ongoing") out.push("A tooltip is there while it's live: it has no other delivery.");
   if (d.reentry?.mode !== "once" || d.cap) out.push("People open a tooltip as often as they like: it has no limit.");
   if (d.test) out.push("Tooltips can't be A/B tested yet.");
+  return [...new Set(out)];
+}
+const TASK_ID = /^[A-Za-z0-9_-]{1,40}$/;
+/** O7b: a page of the site the messenger is on ("/settings"): never another site ("//other.example"). */
+export const isSitePath = (url: unknown): url is string => typeof url === "string" && url.length <= 500 && /^\/(?![\/\\])[^\s\\]*$/.test(url);
+/**
+ * O7b: a checklist's own checks. It's on the messenger's Home while it's live, for whoever its
+ * audience matches; it never opens by itself, so it has no other delivery, no cap and no page rules.
+ */
+export function checklistProblems(d: OutboundDefinition): string[] {
+  const c = d.content ?? ({} as OutboundContent);
+  const out: string[] = [];
+  if (typeof c.title !== "string" || !c.title.trim() || c.title.length > 80) out.push("Write the checklist's title (80 characters at most).");
+  if (typeof c.text !== "string" || c.text.length > 300) out.push("Keep the introduction to 300 characters.");
+  if (c.thanks !== undefined && (typeof c.thanks !== "string" || c.thanks.length > 300)) out.push("Keep what it says at the end to 300 characters.");
+  if (typeof c.dismissible !== "boolean") out.push("Say whether the checklist can be hidden.");
+  if (!Array.isArray(c.tasks) || !c.tasks.length || c.tasks.length > MAX_TASKS) out.push(`Add its tasks: 1 to ${MAX_TASKS}.`);
+  else {
+    if (new Set(c.tasks.map((t) => t?.id)).size !== c.tasks.length || c.tasks.some((t) => !TASK_ID.test(String(t?.id ?? "")))) out.push("Each task needs its own id.");
+    c.tasks.forEach((t, i) => {
+      const where = `Task ${i + 1}`;
+      if (typeof t?.title !== "string" || !t.title.trim() || t.title.length > 100) out.push(`${where}: say what to do (100 characters at most).`);
+      if (typeof t?.text !== "string" || t.text.length > 300) out.push(`${where}: keep its explanation to 300 characters.`);
+      if (t?.event !== null && !EVENT.test(String(t?.event ?? ""))) out.push(`${where}: choose the event that completes it, or let people mark it.`);
+      const a = t?.action;
+      if (a === null) return;
+      if (!a || !labelled(a)) out.push(`${where}: label its button (40 characters at most).`);
+      if (a?.kind === "link") {
+        if (!isSitePath(a.url) && !isHttps(a.url)) out.push(`${where}: its button opens a page of your site (/settings) or an https address.`);
+      } else if (a?.kind === "article") {
+        if (typeof a.articleId !== "string" || !a.articleId) out.push(`${where}: choose the article its button opens.`);
+      } else out.push(`${where}: its button opens a link or a help article.`);
+    });
+  }
+  if (d.delivery?.mode !== "ongoing") out.push("A checklist is there while it's live: it has no other delivery.");
+  if (Array.isArray(d.audience?.sendTime) && d.audience.sendTime.length) out.push("A checklist is in the messenger on every page: page rules don't apply.");
+  if (d.reentry?.mode !== "once" || d.cap) out.push("Someone gets a checklist once and keeps it: it has no limit.");
+  if (d.test) out.push("Checklists can't be A/B tested yet.");
   return [...new Set(out)];
 }
 /** O4c: a text's own checks (its sender, brand and body; the length is the server's, with the brand's name). */

@@ -167,7 +167,7 @@ const DEFS: Record<string, Def> = {
       {
         kind,
         rows: `SELECT o.entered_at AS at,NULL::text AS conversation_id,NULL::text AS brand_id,NULL::text AS channel,NULL::text AS team_id,NULL::text AS teammate_id,o.message_id AS item,${ok} AS ok,NULL::bigint AS ms,NULL::bigint AS business_ms
-               FROM a_outbound o WHERE o.workspace_id=$1 AND o.status='sent' AND o.variant<>'control' AND o.type<>'tooltip'${where}`,
+               FROM a_outbound o WHERE o.workspace_id=$1 AND o.status='sent' AND o.variant<>'control' AND o.type NOT IN ('tooltip','checklist')${where}`,
       },
     ]),
   ),

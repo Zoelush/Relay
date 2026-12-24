@@ -322,6 +322,10 @@ export async function startLocalRelay(
     outboundTooltipFlag?: boolean;
     /** Phase 13 O7a: seed a live tooltip for signed-in users on pages with "tooltips" in the address, and a draft (the dev server, and the O7a spec). */
     exampleTooltips?: boolean;
+    /** Phase 13 O7b: checklists (on unless false). */
+    outboundChecklistFlag?: boolean;
+    /** Phase 13 O7b: seed a live checklist for signed-in users, and a draft (the dev server, and the O7b spec). */
+    exampleChecklists?: boolean;
     /** Reporting (phase 14 R1), on unless turned off. */
     reportsFlag?: boolean;
     developerFlag?: boolean;
@@ -977,6 +981,11 @@ export async function startLocalRelay(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_survey_email_v1'",
         [w, options.outboundSurveyEmailFlag !== false],
       );
+      // Checklists (phase 13, O7b).
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_checklist_v1'",
+        [w, options.outboundChecklistFlag !== false],
+      );
       // Tooltips (phase 13, O7a).
       await sql.query(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_tooltip_v1'",
@@ -1525,6 +1534,37 @@ export async function startLocalRelay(
         await q.query("INSERT INTO outbound_versions(workspace_id,message_id,version,definition,published_by) VALUES('demo','tooltip-alerts',1,$1,'owner')", [JSON.stringify(live)]);
         const draft = tooltip({ text: "Ask us anything: we usually answer within a few minutes.", targets: [{ by: "selector", value: "#open-support" }], show: "marker" });
         await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','tooltip-support','tooltip','Tooltip: asking for help','draft',$1,'owner','owner')", [JSON.stringify(draft)]);
+      }
+      // O7b: a checklist for signed-in users: a task done by its event, one with an article, one with a page.
+      if (options.exampleChecklists && options.outboundChecklistFlag !== false) {
+        const checklist = (content: Record<string, unknown>, segmentId: string) => ({
+          ...def,
+          type: "checklist",
+          content: { text: "", title: "", tasks: [], thanks: "All done. Nice work!", dismissible: true, ...content },
+          audience: { segmentId, rules: { match: "all", rules: [] }, sendTime: [] },
+          delivery: { mode: "ongoing" },
+          reentry: { mode: "once" },
+          cap: null,
+          quietHours: false,
+          goal: null,
+          holdoutPercent: 0,
+        });
+        const live = checklist(
+          {
+            title: "Get started with Acme",
+            text: "Three quick steps to get the most out of your account.",
+            tasks: [
+              { id: "export", title: "Export your first report", text: "Open Reports and choose Export.", event: "exported report", action: { kind: "link", label: "Open Reports", url: "/reports" } },
+              { id: "read", title: "Learn how to reach us", text: "", event: null, action: { kind: "article", label: "Read the guide", articleId: "00000000-0000-4000-8000-00000000a001" } },
+              { id: "alerts", title: "Turn on reply notifications", text: "So you never miss an answer, even on another tab.", event: null, action: { kind: "link", label: "How alerts work", url: "https://acme.example/alerts" } },
+            ],
+          },
+          "all-users",
+        );
+        await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,live_version,created_by,updated_by) VALUES('demo','checklist-start','checklist','Checklist: get started','live',$1,1,'owner','owner')", [JSON.stringify(live)]);
+        await q.query("INSERT INTO outbound_versions(workspace_id,message_id,version,definition,published_by) VALUES('demo','checklist-start',1,$1,'owner')", [JSON.stringify(live)]);
+        const draft = checklist({ title: "Make the most of Pro", tasks: [{ id: "invite", title: "Invite your team", text: "", event: null, action: { kind: "link", label: "Invite people", url: "/team" } }] }, "pro-users");
+        await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','checklist-pro','checklist','Checklist: Pro features','draft',$1,'owner','owner')", [JSON.stringify(draft)]);
       }
       // O6b: an NPS survey for signed-in users, with a branch, and one after a conversation closes.
       if (options.exampleSurveys && options.outboundSurveyFlag !== false) {
@@ -2586,6 +2626,7 @@ if (
     exampleNews: true,
     exampleSurveys: true,
     exampleTooltips: true,
+    exampleChecklists: true,
     exampleWorkflow: true,
     apiPort: Number(process.env.RELAY_LOCAL_API_PORT ?? 8788),
     hostPort: Number(process.env.RELAY_LOCAL_HOST_PORT ?? 8789),

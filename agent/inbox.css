@@ -1913,6 +1913,22 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-tooltip-element { display:flex; flex:none; align-items:center; gap:6px; font-size:13px; }
 .pg-tooltip-element > span { padding:7px 14px; border:1px dashed var(--pg-input-border); border-radius:8px; background:var(--pg-surface); }
 .pg-tooltip-element > b { display:grid; place-items:center; width:18px; height:18px; border-radius:50%; background:var(--pg-text); color:var(--pg-surface); font-size:12px; }
+/* Phase 13 O7b: a checklist's picture, and how far people get. */
+.pg-checklist-picture { margin:0; padding:18px 14px 12px; border:1px solid var(--pg-border); border-radius:10px; background:var(--pg-sunken); display:grid; justify-items:center; gap:12px; }
+.pg-checklist-picture > div { display:grid; gap:10px; width:min(320px, 100%); padding:14px 16px; border:1px solid var(--pg-border); border-radius:14px; background:var(--pg-surface); font-size:14px; overflow-wrap:anywhere; }
+.pg-checklist-picture figcaption, .pg-checklist-tasks + p { font-size:12px; }
+.pg-checklist-progress { display:flex; align-items:center; gap:10px; }
+.pg-checklist-progress > span { flex:1; height:6px; border-radius:999px; background:var(--pg-border); overflow:hidden; }
+.pg-checklist-progress > span > span { display:block; height:100%; border-radius:999px; background:var(--pg-accent-fill); }
+.pg-checklist-progress small { color:var(--pg-muted); font-size:12px; }
+.pg-checklist-picture ol { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
+.pg-checklist-picture li { display:flex; gap:8px; min-width:0; }
+.pg-checklist-picture li > span:first-child { display:grid; flex:none; place-items:center; width:18px; height:18px; border:1.5px solid var(--pg-input-border); border-radius:50%; font-size:11px; font-weight:700; }
+.pg-checklist-picture li[data-done] { color:var(--pg-muted); }
+.pg-checklist-picture li[data-done] > span:first-child { border-color:var(--pg-accent-fill); background:var(--pg-accent-fill); color:var(--pg-on-accent); }
+.pg-checklist-tasks { margin-top:12px; }
+.pg-checklist-tasks td { white-space:nowrap; }
+.pg-checklist-tasks .pg-survey-bar { display:block; width:100%; margin-top:5px; }
 /* Phase 13 O6b: a survey's questions, "Try it" (the messenger's form in the app's colours) and results. */
 .pg-survey-question { margin:0; padding:12px; border:1px solid var(--pg-border); border-radius:10px; min-width:0; display:flex; flex-direction:column; gap:10px; }
 .pg-survey-question-head { display:flex; align-items:center; gap:8px; }

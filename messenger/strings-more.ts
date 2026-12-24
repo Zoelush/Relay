@@ -144,6 +144,16 @@ const fr: Dictionary = {
   newsReactions: "Réactions",
   newsNew: "Nouveau",
   failedNews: "Impossible de charger cette actualité",
+  // Phase 13 O7b: checklists.
+  checklists: "Listes de tâches",
+  checklistProgress: "{n} sur {max} terminées",
+  checklistNext: "À suivre : {task}",
+  checklistAllDone: "Tout est fait",
+  checklistMark: "Marquer comme fait",
+  checklistDone: "Fait",
+  checklistToDo: "À faire",
+  checklistAuto: "Cette tâche se coche une fois faite.",
+  checklistHide: "Masquer cette liste",
 };
 
 const es: Dictionary = {
@@ -283,6 +293,16 @@ const es: Dictionary = {
   newsReactions: "Reacciones",
   newsNew: "Nuevo",
   failedNews: "No se pudo cargar esta novedad",
+  // Phase 13 O7b: checklists.
+  checklists: "Listas de tareas",
+  checklistProgress: "{n} de {max} completadas",
+  checklistNext: "Siguiente: {task}",
+  checklistAllDone: "Todo listo",
+  checklistMark: "Marcar como hecha",
+  checklistDone: "Hecha",
+  checklistToDo: "Pendiente",
+  checklistAuto: "Se marcará sola cuando la completes.",
+  checklistHide: "Ocultar esta lista",
 };
 
 const de: Dictionary = {
@@ -423,6 +443,16 @@ const de: Dictionary = {
   newsReactions: "Reaktionen",
   newsNew: "Neu",
   failedNews: "Diese Neuigkeit konnte nicht geladen werden",
+  // Phase 13 O7b: checklists.
+  checklists: "Checklisten",
+  checklistProgress: "{n} von {max} erledigt",
+  checklistNext: "Als Nächstes: {task}",
+  checklistAllDone: "Alles erledigt",
+  checklistMark: "Als erledigt markieren",
+  checklistDone: "Erledigt",
+  checklistToDo: "Offen",
+  checklistAuto: "Wird abgehakt, sobald Sie es erledigt haben.",
+  checklistHide: "Diese Checkliste ausblenden",
 };
 
 const pt: Dictionary = {
@@ -562,6 +592,16 @@ const pt: Dictionary = {
   newsReactions: "Reações",
   newsNew: "Novo",
   failedNews: "Não foi possível carregar esta novidade",
+  // Phase 13 O7b: checklists.
+  checklists: "Listas de tarefas",
+  checklistProgress: "{n} de {max} concluídas",
+  checklistNext: "A seguir: {task}",
+  checklistAllDone: "Tudo feito",
+  checklistMark: "Marcar como feita",
+  checklistDone: "Feita",
+  checklistToDo: "Por fazer",
+  checklistAuto: "É assinalada assim que a concluir.",
+  checklistHide: "Ocultar esta lista",
 };
 
 /** Brazilian Portuguese: European Portuguese with Brazil's usage where it differs. */
@@ -753,6 +793,16 @@ const it: Dictionary = {
   newsReactions: "Reazioni",
   newsNew: "Nuovo",
   failedNews: "Impossibile caricare questa novità",
+  // Phase 13 O7b: checklists.
+  checklists: "Liste di attività",
+  checklistProgress: "{n} di {max} completate",
+  checklistNext: "Prossima: {task}",
+  checklistAllDone: "Tutto fatto",
+  checklistMark: "Segna come fatta",
+  checklistDone: "Fatta",
+  checklistToDo: "Da fare",
+  checklistAuto: "Viene spuntata quando l'hai completata.",
+  checklistHide: "Nascondi questa lista",
 };
 
 const nl: Dictionary = {
@@ -890,6 +940,16 @@ const nl: Dictionary = {
   newsReactions: "Reacties",
   newsNew: "Nieuw",
   failedNews: "Dit nieuwsbericht kon niet worden geladen",
+  // Phase 13 O7b: checklists.
+  checklists: "Checklists",
+  checklistProgress: "{n} van {max} klaar",
+  checklistNext: "Volgende: {task}",
+  checklistAllDone: "Alles klaar",
+  checklistMark: "Markeren als klaar",
+  checklistDone: "Klaar",
+  checklistToDo: "Te doen",
+  checklistAuto: "Wordt afgevinkt zodra je het hebt gedaan.",
+  checklistHide: "Deze checklist verbergen",
 };
 
 export const more: Record<string, Dictionary> = {
