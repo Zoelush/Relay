@@ -24,7 +24,7 @@ export type SendTimeRule =
   | { field: "device"; op: "is"; value: "desktop" | "mobile" }
   | { field: "locale"; op: "is" | "starts_with"; value: string }
   | { field: "open_conversation"; op: "is"; value: boolean };
-export type OutboundType = "chat" | "banner" | "email" | "post" | "sms" | "whatsapp" | "news" | "survey";
+export type OutboundType = "chat" | "banner" | "email" | "post" | "sms" | "whatsapp" | "news" | "survey" | "tooltip";
 /** O4a: an email's look, built by one fixed renderer (no HTML from teammates); "default" is the brand's. */
 export const EMAIL_TEMPLATES = ["plain", "personal", "company"] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
@@ -42,7 +42,16 @@ export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
  * its title, its questions (`lib/survey.ts`) and what it says at the end (`thanks`), from a teammate;
  * asked in the messenger, or (O6c, `channel` "email") by an email with the first question in it,
  * which has an email's subject, preheader, brand and template, and `doc` as an optional introduction.
+ * A tooltip (O7a): its text (300 characters), an optional title and link, the element it's on
+ * (`targets`, tried in order), whether it opens as people point at the element or from a marker
+ * beside it (`show`), and on which `side`.
  */
+/**
+ * O7a: a way to find an element on the customer's page: the `data-relay-target` its developer gave
+ * it (`tag`), a CSS selector, or the text on a button or link.
+ */
+export type AnchorTarget = { by: "tag" | "selector" | "text"; value: string };
+export const ANCHOR_SIDES = ["auto", "top", "bottom", "left", "right"] as const;
 export type TemplateParam = { variable: string | null; text: string };
 export type OutboundContent = {
   text: string;
@@ -62,6 +71,9 @@ export type OutboundContent = {
   questions?: SurveyQuestion[];
   thanks?: string;
   channel?: "messenger" | "email";
+  targets?: AnchorTarget[];
+  show?: "hover" | "marker";
+  side?: (typeof ANCHOR_SIDES)[number];
 };
 /**
  * O5: an A/B test. A is the message's own content; B is `content`, of the same type. Its sample
@@ -90,7 +102,7 @@ export type OutboundDefinition = {
   startAt: string | null;
   stopAt: string | null;
 };
-export const OUTBOUND_TYPES = ["chat", "banner", "email", "post", "sms", "whatsapp", "news", "survey"] as const;
+export const OUTBOUND_TYPES = ["chat", "banner", "email", "post", "sms", "whatsapp", "news", "survey", "tooltip"] as const;
 /** O6a: news reactions, one per person and item. */
 export const NEWS_REACTIONS = ["👍", "❤️", "🎉", "😄", "😮"] as const;
 /** O4c: the types sent to a person's address (an entry is a delivery), not shown in the messenger. */
@@ -124,19 +136,31 @@ export function blankDefinition(type: OutboundType, senderId: string): OutboundD
                   ? { text: "", senderId, doc: null, brandId: "default" }
                   : type === "whatsapp"
                     ? { text: "", senderId, templateId: "", params: [] }
-                    : { text: "", position: "top", dismissible: true, action: null },
+                    : type === "tooltip"
+                      ? { text: "", title: "", action: null, targets: [{ by: "tag", value: "" }], show: "hover", side: "auto" }
+                      : { text: "", position: "top", dismissible: true, action: null },
     subscriptionTypeId: "",
     audience: { segmentId: "all-users", rules: { match: "all", rules: [] }, sendTime: [] },
-    delivery: { mode: type === "news" ? "ongoing" : "once" },
+    delivery: { mode: type === "news" || type === "tooltip" ? "ongoing" : "once" },
     reentry: { mode: "once" },
     cap: null,
-    quietHours: true,
+    // O7a: people open a tooltip themselves, at any hour.
+    quietHours: type !== "tooltip",
     goal: null,
     holdoutPercent: 0,
     startAt: null,
     stopAt: null,
   };
 }
+
+const labelled = (a: { label: string }) => typeof a.label === "string" && !!a.label.trim() && a.label.length <= 40;
+const isHttps = (url: unknown) => {
+  try {
+    return new URL(String(url)).protocol === "https:";
+  } catch {
+    return false;
+  }
+};
 
 /** What stops a definition going live, in words (empty: nothing). */
 export function outboundProblems(d: OutboundDefinition): string[] {
@@ -149,14 +173,8 @@ export function outboundProblems(d: OutboundDefinition): string[] {
     if (c.position !== "top" && c.position !== "bottom") out.push("Put the banner at the top or the bottom.");
     if (typeof c.dismissible !== "boolean") out.push("Say whether the banner can be closed.");
     if (c.action !== null && c.action !== undefined) {
-      if (typeof c.action.label !== "string" || !c.action.label.trim() || c.action.label.length > 40) out.push("Label the banner's button (40 characters at most).");
-      let ok = false;
-      try {
-        ok = new URL(String(c.action.url)).protocol === "https:";
-      } catch {
-        ok = false;
-      }
-      if (!ok) out.push("The banner's button opens an https address.");
+      if (!labelled(c.action)) out.push("Label the banner's button (40 characters at most).");
+      if (!isHttps(c.action.url)) out.push("The banner's button opens an https address.");
     }
   } else if (d.type === "email") {
     out.push(...emailProblems(d.content ?? ({} as OutboundContent)));
@@ -168,6 +186,8 @@ export function outboundProblems(d: OutboundDefinition): string[] {
     out.push(...newsProblems(d));
   } else if (d.type === "survey") {
     out.push(...surveyProblems(d));
+  } else if (d.type === "tooltip") {
+    out.push(...tooltipProblems(d));
   } else if (d.type === "sms" || d.type === "whatsapp") {
     out.push(...(d.type === "sms" ? smsProblems(d.content ?? ({} as OutboundContent)) : whatsappProblems(d.content ?? ({} as OutboundContent))));
     const name = d.type === "sms" ? "A text" : "A WhatsApp message";
@@ -363,6 +383,41 @@ export function surveyProblems(d: OutboundDefinition): string[] {
     if (!email && Array.isArray(d.audience?.sendTime) && d.audience.sendTime.length) out.push("A survey after a conversation closes is shown in that conversation: page rules don't apply.");
   }
   if (d.test) out.push("Surveys can't be A/B tested yet.");
+  return [...new Set(out)];
+}
+/** O7a: a `data-relay-target` as a developer writes it on an element. */
+const TAG = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,59}$/;
+/**
+ * O7a: a tooltip's own checks. It's there while it's live for whoever its audience matches, and
+ * people open it themselves, so it has no other delivery, no cap and no quiet hours.
+ */
+export function tooltipProblems(d: OutboundDefinition): string[] {
+  const c = d.content ?? ({} as OutboundContent);
+  const out: string[] = [];
+  if (typeof c.text !== "string" || !c.text.trim() || c.text.length > 300) out.push("Write the tooltip (300 characters at most).");
+  if (c.title !== undefined && (typeof c.title !== "string" || c.title.length > 80)) out.push("Keep the tooltip's title to 80 characters.");
+  if (c.action !== null && c.action !== undefined) {
+    if (!labelled(c.action)) out.push("Label the tooltip's link (40 characters at most).");
+    if (!isHttps(c.action.url)) out.push("The tooltip's link opens an https address.");
+  }
+  if (!Array.isArray(c.targets) || !c.targets.length || c.targets.length > 3) out.push("Say which element it's on, in one to three ways.");
+  else
+    c.targets.forEach((t, i) => {
+      const where = c.targets!.length > 1 ? `Way ${i + 1} to find its element` : "Its element";
+      const value = typeof t?.value === "string" ? t.value.trim() : "";
+      if (t?.by === "tag") {
+        if (!TAG.test(value)) out.push(`${where}: the tag your developer gave it (60 letters, digits and _ . : - at most).`);
+      } else if (t?.by === "selector") {
+        if (!value || value.length > 300 || /[{}<;]/.test(value)) out.push(`${where}: one CSS selector (300 characters at most).`);
+      } else if (t?.by === "text") {
+        if (!value || value.length > 80) out.push(`${where}: the text on its button or link (80 characters at most).`);
+      } else out.push(`${where}: choose a tag, a CSS selector or a button's text.`);
+    });
+  if (c.show !== "hover" && c.show !== "marker") out.push("Choose how the tooltip opens.");
+  if (!(ANCHOR_SIDES as readonly unknown[]).includes(c.side)) out.push("Choose the side it opens on.");
+  if (d.delivery?.mode !== "ongoing") out.push("A tooltip is there while it's live: it has no other delivery.");
+  if (d.reentry?.mode !== "once" || d.cap) out.push("People open a tooltip as often as they like: it has no limit.");
+  if (d.test) out.push("Tooltips can't be A/B tested yet.");
   return [...new Set(out)];
 }
 /** O4c: a text's own checks (its sender, brand and body; the length is the server's, with the brand's name). */

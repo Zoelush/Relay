@@ -1888,6 +1888,29 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-outbound-ab { margin-top:14px; display:flex; flex-direction:column; gap:8px; }
 .pg-outbound-ab h4 { margin:0; font-size:13px; }
 .pg-outbound-versus { margin:0; padding-left:18px; font-size:13px; }
+/* Phase 13 O7a: a tooltip's element, its picture, and whether pages have it. */
+.pg-tooltip-head { margin:6px 0 0; font-size:13px; }
+.pg-tooltip-way { display:flex; flex-direction:column; gap:6px; }
+.pg-tooltip-way p { margin:0; font-size:12px; }
+.pg-tooltip-way code { padding:1px 4px; border-radius:4px; background:var(--pg-sunken); font-size:12px; overflow-wrap:anywhere; }
+.pg-tooltip-way .pg-settings-row { align-items:start; }
+.pg-tooltip-note { margin:0; font-size:12px; }
+.pg-tooltip-remove { align-self:end; padding-bottom:9px; }
+.pg-tooltip-add { align-self:flex-start; }
+.pg-tooltip-anchor { margin:10px 0 0; font-size:13px; overflow-wrap:anywhere; }
+.pg-settings-card .pg-tooltip-anchor.pg-attr-error { color:var(--pg-danger-text); }
+.pg-outbound-broken { display:block; margin-top:3px; }
+.pg-tooltip-picture { margin:0; padding:20px 14px 12px; border:1px solid var(--pg-border); border-radius:10px; background:var(--pg-sunken); display:grid; justify-items:center; gap:14px; }
+.pg-tooltip-picture > div { display:flex; flex-direction:column; align-items:center; gap:10px; max-width:100%; }
+.pg-tooltip-picture > div[data-side="bottom"] { flex-direction:column-reverse; }
+.pg-tooltip-picture > div[data-side="left"] { flex-direction:row; }
+.pg-tooltip-picture > div[data-side="right"] { flex-direction:row-reverse; }
+.pg-tooltip-picture figcaption { font-size:12px; }
+.pg-tooltip-bubble { display:grid; gap:4px; max-width:300px; min-width:0; padding:10px 12px; border-radius:10px; background:var(--pg-text); color:var(--pg-surface); font-size:14px; line-height:1.45; overflow-wrap:anywhere; }
+.pg-tooltip-bubble u { font-weight:600; text-underline-offset:3px; }
+.pg-tooltip-element { display:flex; flex:none; align-items:center; gap:6px; font-size:13px; }
+.pg-tooltip-element > span { padding:7px 14px; border:1px dashed var(--pg-input-border); border-radius:8px; background:var(--pg-surface); }
+.pg-tooltip-element > b { display:grid; place-items:center; width:18px; height:18px; border-radius:50%; background:var(--pg-text); color:var(--pg-surface); font-size:12px; }
 /* Phase 13 O6b: a survey's questions, "Try it" (the messenger's form in the app's colours) and results. */
 .pg-survey-question { margin:0; padding:12px; border:1px solid var(--pg-border); border-radius:10px; min-width:0; display:flex; flex-direction:column; gap:10px; }
 .pg-survey-question-head { display:flex; align-items:center; gap:8px; }

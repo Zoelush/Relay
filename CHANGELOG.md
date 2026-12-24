@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased: Tooltips
+
+- **Put a hint on any button or part of your site,** behind `outbound_tooltip_v1` (off by default). A
+  tooltip has text, and an optional title and link, in your brand's colour.
+- **It opens as people point at the element** or reach it by keyboard, or from a small "?" beside it.
+  On phones people always get the "?".
+- **Say which element in up to three ways:** a tag your developer adds (`data-relay-target`), a CSS
+  selector, or the text on a button or link. The first that's there is used.
+- **A tooltip never floats over nothing.** If its element is gone, covered or scrolled away, so is the
+  tooltip. If people's pages don't have the element, the message says so, and since when.
+- **Tooltips don't count towards message limits** or wait for quiet hours, because people open them
+  themselves. Anyone who has opted out of the subscription type doesn't get them.
+- **Pages without a tooltip load nothing more:** the code for them is fetched only when there is one.
+
 ## Unreleased: Surveys by email
 
 - **Ask a survey by email,** behind `outbound_survey_email_v1` (off by default). A survey has a new

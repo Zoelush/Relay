@@ -318,6 +318,10 @@ export async function startLocalRelay(
     exampleSurveys?: boolean;
     /** Surveys by email (phase 13 O6c), on unless turned off; the example is a draft of one after a conversation by email closes. */
     outboundSurveyEmailFlag?: boolean;
+    /** Phase 13 O7a: tooltips (on unless false). */
+    outboundTooltipFlag?: boolean;
+    /** Phase 13 O7a: seed a live tooltip for signed-in users on pages with "tooltips" in the address, and a draft (the dev server, and the O7a spec). */
+    exampleTooltips?: boolean;
     /** Reporting (phase 14 R1), on unless turned off. */
     reportsFlag?: boolean;
     developerFlag?: boolean;
@@ -973,6 +977,11 @@ export async function startLocalRelay(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_survey_email_v1'",
         [w, options.outboundSurveyEmailFlag !== false],
       );
+      // Tooltips (phase 13, O7a).
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_tooltip_v1'",
+        [w, options.outboundTooltipFlag !== false],
+      );
       // Events, subscriptions and segments (phase 13, O1).
       await sql.query(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='segments_v1'",
@@ -1491,6 +1500,31 @@ export async function startLocalRelay(
         await q.query("INSERT INTO outbound_versions(workspace_id,message_id,version,definition,published_by) VALUES('demo','news-shared-reports',1,$1,'owner')", [JSON.stringify(live)]);
         const draft = item("A faster inbox", paragraph({ type: "text", text: "The inbox now loads twice as fast, even with thousands of conversations." }));
         await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','news-faster-inbox','news','News: a faster inbox','draft',$1,'owner','owner')", [JSON.stringify(draft)]);
+      }
+      // O7a: a tooltip on the demo page's "Enable reply notifications", and a draft on "Open support".
+      if (options.exampleTooltips && options.outboundTooltipFlag !== false) {
+        const tooltip = (content: Record<string, unknown>) => ({
+          ...def,
+          type: "tooltip",
+          content: { text: "", title: "", action: null, show: "hover", side: "auto", ...content },
+          audience: { segmentId: "all-users", rules: { match: "all", rules: [] }, sendTime: [{ field: "page_url", op: "contains", value: "tooltips" }] },
+          delivery: { mode: "ongoing" },
+          reentry: { mode: "once" },
+          cap: null,
+          quietHours: false,
+          goal: null,
+          holdoutPercent: 0,
+        });
+        const live = tooltip({
+          title: "Never miss a reply",
+          text: "Your browser tells you when we answer, even on another tab.",
+          action: { label: "How alerts work", url: "https://acme.example/alerts" },
+          targets: [{ by: "tag", value: "reply-alerts" }, { by: "text", value: "Enable reply notifications" }],
+        });
+        await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,live_version,created_by,updated_by) VALUES('demo','tooltip-alerts','tooltip','Tooltip: reply alerts','live',$1,1,'owner','owner')", [JSON.stringify(live)]);
+        await q.query("INSERT INTO outbound_versions(workspace_id,message_id,version,definition,published_by) VALUES('demo','tooltip-alerts',1,$1,'owner')", [JSON.stringify(live)]);
+        const draft = tooltip({ text: "Ask us anything: we usually answer within a few minutes.", targets: [{ by: "selector", value: "#open-support" }], show: "marker" });
+        await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','tooltip-support','tooltip','Tooltip: asking for help','draft',$1,'owner','owner')", [JSON.stringify(draft)]);
       }
       // O6b: an NPS survey for signed-in users, with a branch, and one after a conversation closes.
       if (options.exampleSurveys && options.outboundSurveyFlag !== false) {
@@ -2409,7 +2443,7 @@ export async function startLocalRelay(
     const baseline = url.searchParams.has("baseline");
     // The test site allows images from Relay, as the install guide asks for an uploaded launcher
     // logo (messenger M5).
-    const body = `<article><p>Relay / integration test</p><h1>A deliberately unfriendly host page</h1><p>This page applies aggressive styles to every element, button and iframe. Relay's controls stay inside their own document and shadow root.</p><button id="open-support">Open support</button><button id="notifications">Enable reply notifications</button><p><a href="/agent">Open the local agent inbox</a></p><p id="anchor">This paragraph must not move when the messenger boots or opens.</p></article>${baseline ? "" : `<script src="/demo/boot.js${(() => { const q = new URLSearchParams(); for (const k of ["user", "workspace", "brand"]) if (url.searchParams.get(k)) q.set(k, url.searchParams.get(k)!); return q.size ? "?" + q : ""; })()}" defer></script><script src="${apiOrigin}/messenger/loader.js" async></script>`}`;
+    const body = `<article><p>Relay / integration test</p><h1>A deliberately unfriendly host page</h1><p>This page applies aggressive styles to every element, button and iframe. Relay's controls stay inside their own document and shadow root.</p><button id="open-support">Open support</button><button id="notifications" data-relay-target="reply-alerts">Enable reply notifications</button><p><a href="/agent">Open the local agent inbox</a></p><p id="anchor">This paragraph must not move when the messenger boots or opens.</p></article>${baseline ? "" : `<script src="/demo/boot.js${(() => { const q = new URLSearchParams(); for (const k of ["user", "workspace", "brand"]) if (url.searchParams.get(k)) q.set(k, url.searchParams.get(k)!); return q.size ? "?" + q : ""; })()}" defer></script><script src="${apiOrigin}/messenger/loader.js" async></script>`}`;
     return new Response(
       `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relay hostile host</title><link rel="stylesheet" href="/demo/hostile.css"></head><body>${body}</body></html>`,
       {
@@ -2551,6 +2585,7 @@ if (
     exampleAbTest: true,
     exampleNews: true,
     exampleSurveys: true,
+    exampleTooltips: true,
     exampleWorkflow: true,
     apiPort: Number(process.env.RELAY_LOCAL_API_PORT ?? 8788),
     hostPort: Number(process.env.RELAY_LOCAL_HOST_PORT ?? 8789),

@@ -400,8 +400,8 @@ export const METRICS: Metric[] = [
     unit: "count",
     formula: "Outbound messages delivered to people in the period (a banner counts when first shown).",
     anchor: "When it was sent (entered).",
-    includes: "Every type; every version.",
-    excludes: "The control group (held out) and people not subscribed (suppressed).",
+    includes: "Every type but tooltips; every version.",
+    excludes: "The control group (held out), people not subscribed (suppressed), and tooltips (people open them; they aren't sent).",
     automation: "Outbound is itself automated; this counts what reached people.",
   },
   {
