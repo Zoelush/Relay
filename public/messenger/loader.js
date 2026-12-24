@@ -538,6 +538,11 @@
     if (data.type === "newReply" && !opened && sound)
       emit("soundRequested", {});
     if (data.type === "identityRequired") emit("identityRequired", {});
+    // O7b: a checklist's task is done on another page of this site, and of this site only.
+    if (data.type === "navigate") {
+      const to = new URL(String(data.url), location.href);
+      if (to.origin === location.origin) location.assign(to.href);
+    }
     // O6a: the messenger read a news item (or loaded News): the badge follows.
     if (data.type === "news") {
       ++newsReports;
@@ -601,7 +606,11 @@
     // Phase 13 O1: what a signed-in user did (`Relay("track", {name, metadata})`), kept once.
     if (name === "track") {
       if (!boot) throw new Error("Relay isn't started yet: boot it first.");
-      return api("events", { name: value && value.name, metadata: value && value.metadata }, boot.token);
+      return api("events", { name: value && value.name, metadata: value && value.metadata }, boot.token).then((r) => {
+        // O7b: it may have done a task of a checklist.
+        if (opened) post("checklists");
+        return r;
+      });
     }
     if (name === "setUser") return initialize({ ...config, user: value });
     if (name === "enableNotifications") {

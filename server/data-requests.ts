@@ -174,6 +174,17 @@ export async function exportDocument(db: Sql, w: string, s: Subject) {
       [w, s.contacts],
     )
   ).rows;
+  // Checklist tasks they've done (phase 13 O7b), in the latest words of a version that has the task.
+  const checklists = (
+    await db.query<{ title: string; task: string; how: string; done_at: Date }>(
+      `SELECT COALESCE(v.definition->'content'->>'title',m.title) AS title,COALESCE(x->>'title','') AS task,t.how,t.done_at FROM outbound_checklist_tasks t
+       JOIN outbound_messages m ON m.workspace_id=t.workspace_id AND m.id=t.message_id
+       LEFT JOIN LATERAL (SELECT n.definition,x FROM outbound_versions n,jsonb_array_elements(n.definition->'content'->'tasks') x
+         WHERE n.workspace_id=t.workspace_id AND n.message_id=t.message_id AND x->>'id'=t.task_id ORDER BY n.version DESC LIMIT 1) v ON true
+       WHERE t.workspace_id=$1 AND t.contact_id=ANY($2) ORDER BY t.done_at,t.message_id,t.task_id`,
+      [w, s.contacts],
+    )
+  ).rows;
   // Surveys they answered (phase 13 O6b), in the questions' and options' own words.
   const surveys = (
     await db.query<{ definition: { content: { title?: string; questions?: SurveyQuestion[] } }; conversation_id: string | null; started_at: Date; completed_at: Date | null; answers: { question: string; number: number | null; options: string[] | null; body: string | null; at: string }[] | null }>(
@@ -236,6 +247,7 @@ export async function exportDocument(db: Sql, w: string, s: Subject) {
       subscriptions: subscriptions.map((x) => ({ type: x.name, state: x.state, since: iso(x.updated_at) })),
       events: events.map((e) => ({ name: e.name, metadata: e.metadata, at: iso(e.occurred_at) })),
       news: news.map((n) => ({ title: n.title, readAt: iso(n.read_at), reaction: n.reaction, reactedAt: iso(n.reacted_at) })),
+      checklists: checklists.map((x) => ({ title: x.title, task: x.task, markedByThem: x.how === "marked", doneAt: iso(x.done_at) })),
       surveys: surveys.map((r) => ({
         title: r.definition.content.title ?? "",
         conversation: r.conversation_id,

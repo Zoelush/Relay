@@ -917,3 +917,156 @@ nav button .nav-badge {
   color: var(--on-accent);
   background: var(--accent);
 }
+/* Phase 13 O7b: checklists: Home's cards with their progress, and one opened. */
+.checklist-cards {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+.checklist-card {
+  display: grid;
+  gap: 8px;
+  text-align: start;
+}
+.checklist-next {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.checklist-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.checklist-progress small {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.checklist-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.checklist-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  color: var(--on-accent);
+  background: var(--accent);
+  transition: inline-size 0.3s ease;
+}
+.checklist {
+  padding: 18px 22px 24px;
+}
+.checklist h1 {
+  margin: 14px 0 6px;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.checklist h1:focus {
+  outline: none;
+}
+.checklist-intro {
+  margin: 0 0 12px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.checklist-thanks {
+  margin: 12px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.checklist-tasks {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.checklist-tasks li {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 12px;
+}
+.checklist-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.checklist-tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+}
+[data-done] .checklist-tick {
+  border-color: var(--accent);
+  color: var(--on-accent);
+  background: var(--accent);
+}
+[data-done] .checklist-task {
+  color: var(--muted);
+  font-weight: 400;
+}
+.checklist-body {
+  padding: 0 14px 14px 44px;
+}
+[dir="rtl"] .checklist-body {
+  padding: 0 44px 14px 14px;
+}
+.checklist-body p {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.checklist-body small {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+}
+.checklist-act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.checklist-act > * {
+  width: auto;
+  border-radius: 10px;
+  padding: 9px 14px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.checklist-mark {
+  border: 1px solid var(--border);
+  color: var(--text);
+  background: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .checklist-bar span {
+    transition: none;
+  }
+}

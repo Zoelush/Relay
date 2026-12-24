@@ -324,8 +324,8 @@ Shared terms:
 
 - **Formula:** Outbound messages delivered to people in the period (a banner counts when first shown).
 - **Anchored to:** When it was sent (entered).
-- **Includes:** Every type but tooltips; every version.
-- **Excludes:** The control group (held out), people not subscribed (suppressed), and tooltips (people open them; they aren't sent).
+- **Includes:** Every type but tooltips and checklists; every version.
+- **Excludes:** The control group (held out), people not subscribed (suppressed), and tooltips and checklists (people open them; they aren't sent).
 - **Automation:** Outbound is itself automated; this counts what reached people.
 - **Unit:** count
 

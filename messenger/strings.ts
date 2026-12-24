@@ -142,6 +142,16 @@ const en = {
   newsReactions: "Reactions",
   newsNew: "New",
   failedNews: "Couldn't load this news item",
+  // Phase 13 O7b: checklists.
+  checklists: "Checklists",
+  checklistProgress: "{n} of {max} done",
+  checklistNext: "Next: {task}",
+  checklistAllDone: "All done",
+  checklistMark: "Mark as done",
+  checklistDone: "Done",
+  checklistToDo: "To do",
+  checklistAuto: "This is ticked off once you've done it.",
+  checklistHide: "Hide this checklist",
 };
 export type Dictionary = typeof en;
 const ar: typeof en = {
@@ -280,6 +290,16 @@ const ar: typeof en = {
   newsReactions: "التفاعلات",
   newsNew: "جديد",
   failedNews: "تعذّر تحميل هذا الخبر",
+  // Phase 13 O7b: checklists.
+  checklists: "قوائم المهام",
+  checklistProgress: "تم {n} من {max}",
+  checklistNext: "التالي: {task}",
+  checklistAllDone: "اكتمل كل شيء",
+  checklistMark: "وضع علامة مكتملة",
+  checklistDone: "مكتملة",
+  checklistToDo: "لم تكتمل بعد",
+  checklistAuto: "تُعلَّم هذه المهمة تلقائيًا عند إنجازها.",
+  checklistHide: "إخفاء هذه القائمة",
 };
 export function language(locale: string, brandLocale = "en") {
   const dictionaries: Record<string, typeof en> = { en, ar, ...more };

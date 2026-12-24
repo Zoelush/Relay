@@ -232,6 +232,7 @@ import { changeSubscriptionTypes, preferencePage, readSubscriptionTypes } from "
 import { changeOutboundMessage, changeOutboundSettings, dueBanner, dueInApp, outboundAction, outboundOn, outboundSeen, readOutbound, readOutboundEmail, readOutboundMessage } from "./outbound";
 import { duePost, postReply, postsFor, uploadList } from "./outbound-posts";
 import { dueNews, newsFor, reactToNews, readNews } from "./outbound-news";
+import { checklistAction, checklistsFor } from "./outbound-checklists";
 import { dueTooltips, tooltipAction, TOOLTIP_ACTIONS } from "./outbound-tooltips";
 import { answerSurvey, dismissSurvey, dueSurvey, exportSurvey, surveyAfterClose, surveyWords } from "./outbound-surveys";
 import { surveyPage } from "./survey-page";
@@ -4271,6 +4272,15 @@ async function routeApi(
         return json(await tenant(env.connect, s.workspace, (db) => (TOOLTIP_ACTIONS as readonly unknown[]).includes(p.action)
           ? tooltipAction(db, s.workspace, s.identityId, { entryId: String(p.entryId ?? ""), action: String(p.action), version: p.version, page: p.pageUrl ? pageUrl(p.pageUrl) : null })
           : outboundAction(db, s.workspace, s.identityId, String(p.entryId ?? ""), String(p.action ?? ""))));
+      if (url.pathname === "/v1/messenger/checklists")
+        // Phase 13 O7b: the checklists on this person's Home; with an action, one opened, hidden, or
+        // a task of it marked as done, first.
+        return json({
+          checklists: await tenant(env.connect, s.workspace, async (db) => {
+            if (p.action !== undefined) await checklistAction(db, s.workspace, s.identityId, { entryId: String(p.entryId ?? ""), action: String(p.action), taskId: String(p.taskId ?? "") });
+            return checklistsFor(db, helpScope(s));
+          }),
+        });
       if (url.pathname === "/v1/messenger/events")
         // Phase 13 O1: `Relay("track")`, for a signed-in user.
         return json(await tenant(env.connect, s.workspace, (db) => messengerEvent(db, s.workspace, s, key, p)));
