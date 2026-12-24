@@ -811,7 +811,8 @@ export function InboxViews({
             chosen.current = true;
             setViewId(v.id);
             applySaved(v.sort);
-            setStatusCounts(null);
+            // The view that's already open isn't loaded again, so its counts stay.
+            if (viewId !== v.id) setStatusCounts(null);
           }}
         >
           <span className="pg-menu-entry-icon" aria-hidden="true">

@@ -73,6 +73,9 @@ test("pick a status, including a ticket state, and sort the list: searchable, re
   await expect(statusButton(page)).toContainText(`${openCount} Open`, {
     timeout: 15000,
   });
+  // Pressing the view that's already open keeps its count.
+  await page.getByRole("navigation", { name: "Inbox views" }).getByRole("button", { name: /^All/ }).click();
+  await expect(statusButton(page)).toContainText(`${openCount} Open`);
   await statusButton(page).click();
   const menu = page.getByRole("menu", { name: "Status" });
   await expect(menu.getByRole("menuitemradio")).toHaveCount(7);
