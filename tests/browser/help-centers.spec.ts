@@ -161,9 +161,11 @@ test("the collections manager: collections, sections, articles, order, addresses
   await expect(address).toContainText("for example cannot-sign-in");
   await address.getByLabel("Address").fill("cannot-sign-in");
   await address.getByRole("button", { name: "Save address" }).click();
+  // The field shows the new address as soon as it's typed: only this says it was saved.
   await expect(
-    page.getByRole("region", { name: "Public address" }).getByLabel("Address"),
-  ).toHaveValue("cannot-sign-in");
+    page.getByRole("alert").filter({ hasText: "Address saved." }),
+  ).toBeVisible();
+  await expect(address.getByLabel("Address")).toHaveValue("cannot-sign-in");
   expect(await resolve("relay-help/en/articles/can-t-sign-in")).toEqual({
     type: "redirect",
     path: "relay-help/en/articles/cannot-sign-in",
