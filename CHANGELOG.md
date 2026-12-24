@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased: The inbox's status count stays
+
+- **Pressing the view you're already in** no longer turns the count beside its status, such as "3 Open",
+  into "…".
+
 ## Unreleased: A/B-tested messages in Reports
 
 - **Reports' outbound numbers now count messages with an A/B test.** Everyone sent version A or B was
