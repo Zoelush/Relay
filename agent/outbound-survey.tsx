@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Download, Plus, Trash2 } from "lucide-react";
 import { api } from "./api";
 import { message } from "./settings-ui";
@@ -12,15 +12,32 @@ import type { QuestionResult, SurveyResults } from "../server/outbound-surveys";
  * Surveys in the outbound editor (phase 13 O6b; docs/OUTBOUND_STEP9.md): writing the questions and
  * where each answer goes, trying them, then the results on the survey's own page. "Try it" is the
  * messenger's own form with the server's own rules (`lib/survey.ts`), so it goes where a customer
- * would; nothing is kept.
+ * would; nothing is kept. O6c (docs/OUTBOUND_STEP10.md): where it's asked, the messenger or email,
+ * and then the email's own fields (`email`).
  */
 const KINDS: Record<QuestionKind, string> = { rating: "Rating, 1 to 5", nps: "NPS, 0 to 10", choice: "Multiple choice", dropdown: "Dropdown", text: "Free text" };
 const TESTS: Record<RuleTest, string> = { at_most: "is at most", at_least: "is at least", is: "is", answered: "is written", skipped: "is skipped" };
 const newId = () => crypto.randomUUID().slice(0, 8);
 const said = (q: SurveyQuestion, i: number) => `${i + 1}. ${q.text.trim() || "Untitled question"}`;
 
-export function SurveyContent({ def, teammates, set }: { def: OutboundDefinition; teammates: { id: string; name: string }[]; set: (x: Partial<OutboundDefinition>) => void }) {
+export function SurveyContent({
+  def,
+  teammates,
+  byEmail,
+  set,
+  onChannel,
+  email,
+}: {
+  def: OutboundDefinition;
+  teammates: { id: string; name: string }[];
+  /** Whether it can be asked by email here. */
+  byEmail: boolean;
+  set: (x: Partial<OutboundDefinition>) => void;
+  onChannel: (channel: "messenger" | "email") => void;
+  email: ReactNode;
+}) {
   const c = def.content;
+  const asEmail = c.channel === "email";
   const questions = c.questions ?? [];
   const content = (x: Partial<OutboundDefinition["content"]>) => set({ content: { ...c, ...x } });
   const put = (next: SurveyQuestion[]) => content({ questions: next });
@@ -32,6 +49,15 @@ export function SurveyContent({ def, teammates, set }: { def: OutboundDefinition
   };
   return (
     <>
+      {(byEmail || asEmail) && (
+        <label className="pg-settings-field">
+          <span className="pg-settings-label">Ask in</span>
+          <select value={asEmail ? "email" : "messenger"} onChange={(e) => onChannel(e.target.value as "messenger" | "email")}>
+            <option value="messenger">The messenger</option>
+            <option value="email">An email</option>
+          </select>
+        </label>
+      )}
       <label className="pg-settings-field">
         <span className="pg-settings-label">Survey title</span>
         <input maxLength={120} value={c.title ?? ""} onChange={(e) => content({ title: e.target.value })} />
@@ -46,6 +72,7 @@ export function SurveyContent({ def, teammates, set }: { def: OutboundDefinition
           ))}
         </select>
       </label>
+      {asEmail && email}
       {questions.map((q, i) => (
         <QuestionEditor key={q.id} q={q} i={i} questions={questions} onChange={(x) => change(i, x)} onMove={(by) => move(i, by)} onRemove={() => put(questions.filter((_, j) => j !== i))} />
       ))}
@@ -66,7 +93,11 @@ export function SurveyContent({ def, teammates, set }: { def: OutboundDefinition
       </label>
       <TryIt def={def} sender={teammates.find((t) => t.id === c.senderId)?.name ?? ""} />
       <p className="pg-muted">
-        {def.delivery.mode === "close"
+        {asEmail
+          ? def.delivery.mode === "close"
+            ? "Sent an hour after a conversation by email with this brand closes, if it's still closed. The first answer becomes the conversation's rating, which the CSAT report counts. A reply goes back to that conversation and opens it again."
+            : "Replies come to the inbox as a conversation."
+          : def.delivery.mode === "close"
           ? "Shown in the messenger inside the conversation once it closes, for 7 days. The first answer becomes the conversation's rating, which the CSAT report counts."
           : "A small card above the launcher, one question at a time. It stays from page to page until they finish it or close it."}{" "}
         Each answer is kept as it&apos;s given, so unfinished surveys count too. Surveys can&apos;t be A/B tested yet.

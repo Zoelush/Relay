@@ -316,6 +316,8 @@ export async function startLocalRelay(
     outboundSurveyFlag?: boolean;
     /** Phase 13 O6b: seed a live NPS survey for signed-in users on the pricing page, and a live one after a conversation closes (the dev server, and the O6b spec). */
     exampleSurveys?: boolean;
+    /** Surveys by email (phase 13 O6c), on unless turned off; the example is a draft of one after a conversation by email closes. */
+    outboundSurveyEmailFlag?: boolean;
     /** Reporting (phase 14 R1), on unless turned off. */
     reportsFlag?: boolean;
     developerFlag?: boolean;
@@ -966,6 +968,11 @@ export async function startLocalRelay(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_survey_v1'",
         [w, options.outboundSurveyFlag !== false],
       );
+      // Surveys by email (phase 13, O6c).
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_survey_email_v1'",
+        [w, options.outboundSurveyEmailFlag !== false],
+      );
       // Events, subscriptions and segments (phase 13, O1).
       await sql.query(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='segments_v1'",
@@ -1551,6 +1558,24 @@ export async function startLocalRelay(
         for (const s of surveys) {
           await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,live_version,created_by,updated_by) VALUES('demo',$1,'survey',$2,'live',$3,1,'owner','owner')", [s.id, s.title, JSON.stringify(s.definition)]);
           await q.query("INSERT INTO outbound_versions(workspace_id,message_id,version,definition,published_by) VALUES('demo',$1,1,$2,'owner')", [s.id, JSON.stringify(s.definition)]);
+        }
+        // O6c: a draft of the same by email, for conversations that are by email. It can go live once
+        // the brand's domain is proven, as the email campaign below.
+        if (options.outboundEmailFlag !== false && options.outboundSurveyEmailFlag !== false) {
+          const byEmail = {
+            ...surveys[1].definition,
+            content: {
+              ...surveys[1].definition.content,
+              channel: "email",
+              subject: "How did we do?",
+              preheader: "One quick question about the help you got",
+              brandId: "default",
+              template: "default",
+              doc: { type: "doc", content: [paragraph({ type: "text", text: "Hi " }, { type: "variable", attrs: { name: "contact.first_name", fallback: "there" } }, { type: "text", text: ", thanks for getting in touch." })] },
+            },
+            subscriptionTypeId: "product-updates",
+          };
+          await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','survey-csat-email','survey','Survey by email: after a conversation closes','draft',$1,'owner','owner')", [JSON.stringify(byEmail)]);
         }
       }
       // O4a: an email campaign draft to pro users, and the demo brand's postal address for its

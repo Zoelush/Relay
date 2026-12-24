@@ -5,8 +5,9 @@ import { featureOn, flagsOn } from "./plans";
 import { enqueueJob } from "./jobs";
 import { preferenceToken, setSubscription } from "./subscriptions";
 import { admit, audienceWhere, enter, liveMessages, outboundOn, settingsOf, versionOf, type Deliver, type Live } from "./outbound";
-import { composeCampaign, type CampaignLook } from "./email-compose";
-import { emailLinksOf, emailVariablesOf, type EmailTemplate, type OutboundDefinition } from "../lib/outbound";
+import { composeCampaign, type AskedQuestion, type CampaignLook } from "./email-compose";
+import { SCALE } from "../lib/survey";
+import { emailLinksOf, emailVariablesOf, sentBy, type EmailTemplate, type OutboundDefinition } from "../lib/outbound";
 import { normalizeDoc, safeHref, type RichBlock, type RichDoc, type RichInline, type RichMark } from "../lib/rich-doc";
 import { resolveAssets } from "./brand-assets";
 
@@ -22,6 +23,9 @@ import { resolveAssets } from "./brand-assets";
  * - **Each entry has a random token** (`email_token`): its reply address (`<w>+c-<token>@…`), its
  *   links, its open image and its unsubscribe link name it, so a link reveals nothing else.
  * - **A reply** makes the conversation (`campaignThread`), starting with the email as its sender's.
+ * - **A survey by email** (O6c, docs/OUTBOUND_STEP10.md) is sent the same way, with its first
+ *   question in it: each choice is a link to the page that takes the answers (`server/survey-page.ts`).
+ *   One about a closed conversation goes to that conversation's address, and a reply joins it.
  * - **Unsubscribing:** the footer's link opens the preference page; mail apps' one-click
  *   (`List-Unsubscribe-Post`, RFC 8058) opts them out of the message's subscription type.
  */
@@ -77,7 +81,7 @@ export async function emailProblemsHere(db: Sql, w: string, def: OutboundDefinit
   return [...new Set(out)];
 }
 /** An email's or a post's (O4b) attribute placeholders must name attributes that exist. */
-export async function placeholderProblems(db: Sql, w: string, raw: RichDoc | null | undefined, kind: "email" | "post" | "text" | "news item") {
+export async function placeholderProblems(db: Sql, w: string, raw: RichDoc | null | undefined, kind: "email" | "post" | "text" | "news item" | "introduction") {
   let doc: RichDoc;
   try {
     doc = normalizeDoc(raw, { variables: "email" });
@@ -105,12 +109,23 @@ async function contactAddress(db: Sql, w: string, contactId: string) {
 const emailIdentity = async (db: Sql, w: string, contactId: string, address: string, verified: boolean) =>
   (await import("./outbound-broadcasts")).campaignIdentity(db, w, "email", contactId, address, verified);
 
-/** An email entry's delivery: its token, then a delivery row and the job (through `mayDeliver`). */
-export function emailDelivery(w: string, contactId: string, def: OutboundDefinition): Deliver {
+/** O6c: the address a conversation is by email with, and whose it is. */
+const conversationAddress = async (db: Sql, w: string, conversationId: string) =>
+  (
+    await db.query<{ email: string; verified: boolean; identity_id: string }>(
+      `SELECT lower(a.address) AS email,a.verified,a.identity_id FROM conversations c JOIN identity_addresses a ON a.workspace_id=c.workspace_id AND a.identity_id=c.primary_identity_id AND a.channel='email'
+       WHERE c.workspace_id=$1 AND c.id=$2`,
+      [w, conversationId],
+    )
+  ).rows[0];
+
+/** An email entry's delivery: its token, then a delivery row and the job (through `mayDeliver`). O6c: `about` is the conversation an after-close survey asks about. */
+export function emailDelivery(w: string, contactId: string, def: OutboundDefinition, about: string | null = null): Deliver {
   return async (db, entryId) => {
-    const to = await contactAddress(db, w, contactId);
+    const own = about ? await conversationAddress(db, w, about) : undefined;
+    const to = own ?? (await contactAddress(db, w, contactId));
     if (!to) return { refused: "They have no email address." };
-    const identityId = await emailIdentity(db, w, contactId, to.email, to.verified);
+    const identityId = own?.identity_id ?? (await emailIdentity(db, w, contactId, to.email, to.verified));
     if (!identityId) return { refused: "Their email address belongs to another person in Relay." };
     await db.query("UPDATE outbound_entries SET email_token=COALESCE(email_token,$3) WHERE workspace_id=$1 AND id=$2", [w, entryId, newToken()]);
     const id = crypto.randomUUID();
@@ -147,14 +162,17 @@ export async function campaignDeliveryChanged(db: Sql, w: string, deliveryId: st
 /**
  * Called by `outboundSweep`: up to the workspace's pace a minute, pending email entries that are
  * due are admitted (one transaction each), and ongoing emails enter whoever newly matches. O4c:
- * texts and WhatsApp broadcasts too, each while its kind is on.
+ * texts and WhatsApp broadcasts too, each while its kind is on. O6c: and surveys asked by email; one
+ * about a closed conversation waits until it's been closed an hour (`closeReady`).
  */
 export async function emailSweep(connect: Connect, w: string, now = new Date()) {
   const plan = await tenant(connect, w, async (db) => {
     const { broadcastsOn } = await import("./outbound-broadcasts");
     const on = new Set([...((await campaignsOn(db, w)) ? ["email"] : []), ...((await broadcastsOn(db, w, "sms")) ? ["sms"] : []), ...((await broadcastsOn(db, w, "whatsapp")) ? ["whatsapp"] : [])]);
     if (!on.size) return null;
-    const live = (await liveMessages(db, w, now)).filter((m) => on.has(m.def.type));
+    const { closeReady, surveyEmailOn } = await import("./outbound-surveys");
+    const surveys = await surveyEmailOn(db, w);
+    const live = (await liveMessages(db, w, now)).filter((m) => (m.def.type === "survey" ? surveys && sentBy(m.def) === "email" : on.has(m.def.type)));
     if (!live.length) return null;
     const pace = Math.min(500, (await settingsOf(db, w)).max_per_minute);
     // Ongoing: whoever matches now and hasn't entered (for this period), entered as pending.
@@ -174,7 +192,7 @@ export async function emailSweep(connect: Connect, w: string, now = new Date()) 
     }
     const due = (
       await db.query<{ id: string; message_id: string; version: number; contact_id: string; entry_key: string; occurrence: string }>(
-        "SELECT id,message_id,version,contact_id,entry_key,occurrence FROM outbound_entries WHERE workspace_id=$1 AND status='pending' AND due_at<=$2 AND message_id=ANY($3::text[]) ORDER BY due_at,id LIMIT $4",
+        `SELECT e.id,e.message_id,e.version,e.contact_id,e.entry_key,e.occurrence FROM outbound_entries e WHERE e.workspace_id=$1 AND e.status='pending' AND e.due_at<=$2 AND e.message_id=ANY($3::text[]) AND ${closeReady("$2")} ORDER BY e.due_at,e.id LIMIT $4`,
         [w, now.toISOString(), live.map((m) => m.id), pace],
       )
     ).rows;
@@ -187,7 +205,11 @@ export async function emailSweep(connect: Connect, w: string, now = new Date()) 
       const m = plan.live.find((x) => x.id === e.message_id)!;
       const def = e.version === m.version ? m.def : await versionOf(db, w, m.id, e.version);
       if (!def) return null;
-      const deliver = def.type === "email" ? emailDelivery(w, e.contact_id, def) : (await import("./outbound-broadcasts")).broadcastDelivery(w, e.contact_id, def);
+      const { aboutConversation, closeReady } = await import("./outbound-surveys");
+      const about = aboutConversation(e.occurrence);
+      // Reopened since it was found: it waits.
+      if (about && !(await db.query(`SELECT 1 FROM outbound_entries e WHERE e.workspace_id=$1 AND e.id=$2 AND e.due_at<=$3 AND ${closeReady("$3")}`, [w, e.id, now.toISOString()])).rows.length) return null;
+      const deliver = sentBy(def) === "email" ? emailDelivery(w, e.contact_id, def, about) : (await import("./outbound-broadcasts")).broadcastDelivery(w, e.contact_id, def);
       return admit(db, w, m as Live, def, e.version, e.contact_id, e.entry_key, deliver, now, e.occurrence);
     });
     if (r?.status === "sent") sent++;
@@ -318,7 +340,7 @@ export async function prepareCampaign(db: Sql, w: string, d: { entryId: string |
     const name = (await db.query<{ name: string }>("SELECT name FROM teammates WHERE workspace_id=$1 AND id=$2", [w, t.teammate_id])).rows[0]?.name ?? "";
     teammate = { name, email: t.address };
   }
-  if (!def || def.type !== "email") return { refuse: "That email isn't available." };
+  if (!def || sentBy(def) !== "email") return { refuse: "That email isn't available." };
   const brand = await brandEmail(db, w, def.content.brandId ?? "");
   if (!brand) return { refuse: "Its brand isn't available." };
   // A campaign goes only from the brand's own, proven domain (a test may use Relay's address).
@@ -328,7 +350,7 @@ export async function prepareCampaign(db: Sql, w: string, d: { entryId: string |
   const untrackedDomains = (await db.query<{ untracked_domains: string[] }>("SELECT untracked_domains FROM outbound_settings WHERE workspace_id=$1", [w])).rows[0]?.untracked_domains ?? [];
   const values = await valuesFor(db, w, contactId, brand.name, sender, teammate);
   const base = `${api}/v1/email`;
-  const body = personalise(normalizeDoc(def.content.doc, { variables: "email" }), values, (href, i) =>
+  const body = personalise(bodyOf(def), values, (href, i) =>
     token && !untracked(href, untrackedDomains) ? `${base}/c/${encodeURIComponent(w)}/${token}/${i}` : href,
   );
   const look = (await db.query<{ settings: Record<string, unknown> }>("SELECT settings FROM brands WHERE workspace_id=$1 AND id=$2", [w, brand.brandId])).rows[0]?.settings ?? {};
@@ -342,11 +364,13 @@ export async function prepareCampaign(db: Sql, w: string, d: { entryId: string |
   const template = def.content.template && def.content.template !== "default" ? def.content.template : brand.defaultTemplate;
   const type = (await db.query<{ name: string }>("SELECT name FROM subscription_types WHERE workspace_id=$1 AND id=$2", [w, def.subscriptionTypeId])).rows[0]?.name ?? "updates";
   const unsubscribe = token ? `${base}/u/${encodeURIComponent(w)}/${token}` : `${base}/u/${encodeURIComponent(w)}/test`;
+  const question = def.type === "survey" ? askedInEmail(def, `${base}/s/${encodeURIComponent(w)}/${token ?? "test"}`) : null;
   const words = composeCampaign({
     look: { template, brand: brand.name, sender, color: typeof resolved.color === "string" ? resolved.color : "", logo } satisfies CampaignLook,
     preheader: def.content.preheader ?? "",
     doc: body,
     text: campaignText(body),
+    question,
     footer: { postal: brand.postalAddress || "(no postal address yet)", reason: `You get this because you're subscribed to ${type} from ${brand.name}.`, unsubscribe },
     openUrl: token ? `${base}/o/${encodeURIComponent(w)}/${token}` : null,
   });
@@ -360,6 +384,29 @@ export async function prepareCampaign(db: Sql, w: string, d: { entryId: string |
     replyTo: token ? `${w}+c-${token}@${e.inboundDomain}` : null,
     brandId: brand.brandId,
   };
+}
+
+/** O6c: a survey's introduction can be left out. */
+const bodyOf = (def: OutboundDefinition): RichDoc => (def.type === "survey" && !def.content.doc ? { type: "doc", content: [] } : normalizeDoc(def.content.doc, { variables: "email" }));
+
+/** The most options an email lists; with more (a long dropdown) it links to the page instead. */
+const OPTIONS_IN_EMAIL = 10;
+/**
+ * O6c: a survey's first question for its email: a rating's or a score's numbers, or the options one
+ * can be chosen from, each a link to the page with it chosen (`<base>/<number, or the option's
+ * place>`). The rest are answered on the page. Opening a link keeps nothing: mail scanners open links.
+ */
+export function askedInEmail(def: OutboundDefinition, base: string): AskedQuestion | null {
+  const q = def.content.questions?.[0];
+  if (!q) return null;
+  const ask = { text: q.text, low: q.low ?? "", high: q.high ?? "", answerUrl: base };
+  if (q.kind === "rating" || q.kind === "nps") {
+    const [lo, hi] = SCALE[q.kind];
+    return { ...ask, kind: "scale", choices: Array.from({ length: hi - lo + 1 }, (_, i) => ({ label: String(lo + i), url: `${base}/${lo + i}` })) };
+  }
+  const one = q.kind === "dropdown" || (q.kind === "choice" && !q.multiple);
+  if (one && q.options!.length <= OPTIONS_IN_EMAIL) return { ...ask, kind: "options", choices: q.options!.map((o, i) => ({ label: o.label, url: `${base}/${i}` })) };
+  return { ...ask, kind: "page", choices: [] };
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -377,7 +424,7 @@ async function entryByToken(db: Sql, w: string, token: string) {
   return (await db.query<Found>("SELECT id,contact_id,message_id,version,variant FROM outbound_entries WHERE workspace_id=$1 AND email_token=$2", [w, token])).rows[0] ?? null;
 }
 /** Runs with the entry's workspace, or answers as if there were none (an unknown workspace looks the same). */
-async function withEntry<T>(connect: Connect, w: string, token: string, run: (db: Sql, e: Found) => Promise<T>, missing: () => T): Promise<T> {
+export async function withEntry<T>(connect: Connect, w: string, token: string, run: (db: Sql, e: Found) => Promise<T>, missing: () => T): Promise<T> {
   if (!WORKSPACE.test(w) || !TOKEN.test(token)) return missing();
   try {
     return await tenant(connect, w, async (db) => {
@@ -474,11 +521,35 @@ export async function campaignThread(db: Sql, w: string, token: string) {
     )
   ).rows[0];
   if (!def || !d) return null;
+  const { aboutConversation } = await import("./outbound-surveys");
+  const threads = async (conversationId: string) => {
+    for (const k of [key, ...(d.domain ? [`mid:${d.id}@${d.domain}`] : [])])
+      await db.query("INSERT INTO channel_threads(workspace_id,channel,thread_key,conversation_id) VALUES($1,'email',$2,$3) ON CONFLICT DO NOTHING", [w, k, conversationId]);
+  };
+  // O6c: a reply to a survey about a conversation goes back to that conversation (or the one it was merged into).
+  const occurrence = (await db.query<{ occurrence: string }>("SELECT occurrence FROM outbound_entries WHERE workspace_id=$1 AND id=$2", [w, e.id])).rows[0].occurrence;
+  const about = aboutConversation(occurrence);
+  const theirs = about
+    ? (
+        await db.query<{ id: string }>(
+          `WITH RECURSIVE k AS (SELECT id,merged_into_id FROM conversations WHERE workspace_id=$1 AND id=$2 UNION SELECT c.id,c.merged_into_id FROM conversations c JOIN k ON c.id=k.merged_into_id WHERE c.workspace_id=$1)
+           SELECT id FROM k WHERE merged_into_id IS NULL`,
+          [w, about],
+        )
+      ).rows[0]
+    : undefined;
+  if (theirs) {
+    await threads(theirs.id);
+    return key;
+  }
   const sender = (await db.query<{ id: string; name: string }>("SELECT id,name FROM teammates WHERE workspace_id=$1 AND id=$2", [w, def.content.senderId])).rows[0];
   const brand = await brandEmail(db, w, def.content.brandId ?? "");
   if (!sender || !brand) return null;
   const contactId = await resolveContact(db, w, e.contact_id);
-  const doc = personalise(normalizeDoc(def.content.doc, { variables: "email" }), await valuesFor(db, w, contactId, brand.name, sender.name), (href) => href);
+  const said = personalise(bodyOf(def), await valuesFor(db, w, contactId, brand.name, sender.name), (href) => href);
+  // O6c: a survey's email asked its first question.
+  const asked = def.type === "survey" ? def.content.questions?.[0]?.text : undefined;
+  const doc: RichDoc = asked ? { ...said, content: [...said.content, { type: "paragraph", content: [{ type: "text", text: asked }] }] } : said;
   const text = campaignText(doc);
   const id = crypto.randomUUID();
   const c = (
@@ -495,9 +566,9 @@ export async function campaignThread(db: Sql, w: string, token: string) {
     outbound: { messageId: e.message_id, version: e.version, entryId: e.id },
     email: { subject: def.content.subject ?? "" },
   });
-  for (const k of [key, ...(d.domain ? [`mid:${d.id}@${d.domain}`] : [])])
-    await db.query("INSERT INTO channel_threads(workspace_id,channel,thread_key,conversation_id) VALUES($1,'email',$2,$3) ON CONFLICT DO NOTHING", [w, k, id]);
-  await db.query("UPDATE outbound_entries SET conversation_id=$3,replied_at=COALESCE(replied_at,now()),seen_at=COALESCE(seen_at,now()) WHERE workspace_id=$1 AND id=$2", [w, e.id, id]);
+  await threads(id);
+  // O6c: a survey's "replied" is answering it.
+  await db.query(`UPDATE outbound_entries SET conversation_id=$3,replied_at=${def.type === "survey" ? "replied_at" : "COALESCE(replied_at,now())"},seen_at=COALESCE(seen_at,now()) WHERE workspace_id=$1 AND id=$2`, [w, e.id, id]);
   return key;
 }
 
@@ -506,9 +577,9 @@ export async function campaignThread(db: Sql, w: string, token: string) {
 
 /** `outbound-message` `test`: the draft, to the teammate's own sign-in address; never counted, never an entry. */
 export async function testSend(db: Sql, w: string, teammateId: string, messageId: string, def: OutboundDefinition) {
-  assert(def.type === "email", "INVALID_OUTBOUND", "Only an email can be sent as a test.", 400);
-  const { emailProblems } = await import("../lib/outbound");
-  const problems = emailProblems(def.content);
+  assert(sentBy(def) === "email", "INVALID_OUTBOUND", "Only an email can be sent as a test.", 400);
+  const { emailProblems, surveyProblems } = await import("../lib/outbound");
+  const problems = def.type === "survey" ? surveyProblems(def) : emailProblems(def.content);
   if (problems.length) throw new DomainError("INVALID_OUTBOUND", problems[0], 400);
   const address = (
     await db.query<{ email: string }>(

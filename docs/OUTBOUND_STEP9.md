@@ -48,7 +48,7 @@ Decided: surveys are split in two. **O6b** (this step) is the survey in the mess
 - **Export CSV:** a row per response (the newest 20,000, and it says when there are more). Text that a spreadsheet would run as a formula is made safe. The audit log records each export.
 - **Names and emails** are only for teammates who may see personal data; without that, the answers show and export without them.
 
-**Not in this step:** surveys by email (O6c), a Reports dataset, A/B tests (refused in words), images, going back to an earlier question.
+**Not in this step:** surveys by email (O6c, `docs/OUTBOUND_STEP10.md`), a Reports dataset, A/B tests (refused in words), images, going back to an earlier question.
 
 ## How it works
 

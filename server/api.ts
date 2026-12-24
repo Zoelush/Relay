@@ -233,6 +233,7 @@ import { changeOutboundMessage, changeOutboundSettings, dueBanner, dueInApp, out
 import { duePost, postReply, postsFor, uploadList } from "./outbound-posts";
 import { dueNews, newsFor, reactToNews, readNews } from "./outbound-news";
 import { answerSurvey, dismissSurvey, dueSurvey, exportSurvey, surveyAfterClose, surveyWords } from "./outbound-surveys";
+import { surveyPage } from "./survey-page";
 import { changeOutboundEmail, trackClick, trackOpen, unsubscribe } from "./email-campaign";
 import { deviceOf } from "../lib/outbound";
 import { readReportingStatus, reportFlow, reportMetric, reportsOn, type AnalyticsStore } from "./analytics";
@@ -1537,13 +1538,18 @@ async function routeApi(
     if (preferences && (req.method === "GET" || req.method === "POST")) return preferencePage(env.connect, env.sessionSecret, preferences[1], req);
     // Phase 13 O4a: an outbound email's open image, its links, and its unsubscribe link (the footer's
     // GET opens the preference page; mail apps' one-click POST, RFC 8058, unsubscribes). Each names
-    // only the entry's random token.
-    const tracked = /^\/v1\/email\/(o|c|u)\/([A-Za-z0-9_-]{1,100})\/([a-z0-9]{24}|test)(?:\/(\d{1,3}))?$/.exec(url.pathname);
+    // only the entry's random token. O6c: `s` is where a survey sent by email is answered.
+    const tracked = /^\/v1\/email\/(o|c|u|s)\/([A-Za-z0-9_-]{1,100})\/([a-z0-9]{24}|test)(?:\/(\d{1,3}))?$/.exec(url.pathname);
     if (tracked) {
       const [, kind, w, token, n] = tracked;
       if (kind === "o" && req.method === "GET" && n === undefined) return trackOpen(env.connect, w, token);
       if (kind === "c" && req.method === "GET" && n !== undefined) return trackClick(env.connect, w, token, Number(n));
       if (kind === "u" && (req.method === "GET" || req.method === "POST") && n === undefined) return unsubscribe(env.connect, env.sessionSecret, w, token, req, url.origin);
+      if (kind === "s" && (req.method === "GET" || req.method === "POST")) {
+        const r = await surveyPage(env.connect, w, token, n === undefined ? null : Number(n), req, url.origin);
+        if (r.rated) await env.notify?.(w, r.rated);
+        return r.response;
+      }
     }
     // Phase 12 E9: a call's steps, per workspace (Twilio's signature), each answered with TwiML.
     const voice = /^\/v1\/hooks\/voice\/([A-Za-z0-9_-]{1,100})\/([a-z_]{1,20})$/.exec(url.pathname);

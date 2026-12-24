@@ -132,6 +132,8 @@ const en = {
   surveyChoose: "Choose…",
   surveyClose: "Close survey",
   surveyThanks: "Thank you",
+  surveyClosed: "This survey has closed.",
+  surveyRequired: "Please answer this question.",
   // Phase 13 O6a: the News space.
   news: "News",
   newsUnread: "{n} unread",
@@ -269,6 +271,8 @@ const ar: typeof en = {
   surveyChoose: "اختر…",
   surveyClose: "إغلاق الاستبيان",
   surveyThanks: "شكرًا لك",
+  surveyClosed: "انتهى هذا الاستبيان.",
+  surveyRequired: "يرجى الإجابة عن هذا السؤال.",
   news: "الأخبار",
   newsUnread: "{n} غير مقروءة",
   newsSeeAll: "عرض كل الأخبار",

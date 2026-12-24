@@ -417,4 +417,20 @@ happy path (a branch taken on the card; an after-close rating reaching the CSAT 
 path (a refused survey, a lost connection mid-answer, a dismissal), a CHANGELOG entry and
 `docs/OUTBOUND_STEP9.md`.
 
-Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a), `docs/OUTBOUND_STEP9.md` (O6b).
+## O6c: surveys by email (done locally, 24 December 2026: `docs/OUTBOUND_STEP10.md`)
+
+Decided on 24 December 2026:
+- Where a survey is asked, the messenger or an email, is **a choice on the survey**, not a block in
+  an email campaign.
+- Pressing an answer in the email opens a page with it chosen, **kept only with Next**, since mail
+  scanners open every link.
+- After a close, a survey by email is **only for conversations that are by email**; the messenger's
+  are asked in the messenger.
+- It's sent **an hour after the close, if the conversation is still closed**.
+
+Smaller choices: links work for 30 days; the first answer after a close is the conversation's
+rating; a reply to that email goes back to its conversation, and any other starts one; the page
+needs no JavaScript and is in the brand's colour. Flag `outbound_survey_email_v1`, migration 0137.
+Not in O6c: surveys by text or WhatsApp, A/B tests, and emailing people who ignored a messenger survey.
+
+Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a), `docs/OUTBOUND_STEP9.md` (O6b), `docs/OUTBOUND_STEP10.md` (O6c).

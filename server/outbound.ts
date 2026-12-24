@@ -7,7 +7,7 @@ import { resolveContact } from "./people";
 import { compileSegment, inSegment } from "./segments";
 import { effectiveSubscriptions } from "./subscriptions";
 import { PREDEFINED, type SegmentDefinition } from "../lib/segments";
-import { abReadout, blankDefinition, bucket, entryDefinition, goalReadout, inQuietHours, isSent, OUTBOUND_TYPES, outboundProblems, sampleSize, sendTimeMatches, variantOf, type OutboundDefinition, type OutboundType, type PageContext } from "../lib/outbound";
+import { abReadout, blankDefinition, bucket, entryDefinition, goalReadout, inQuietHours, OUTBOUND_TYPES, outboundProblems, sampleSize, sendTimeMatches, sentBy, variantOf, type OutboundDefinition, type OutboundType, type PageContext } from "../lib/outbound";
 import { featureOn } from "./plans";
 
 /**
@@ -169,7 +169,7 @@ export async function admit(db: Sql, w: string, m: Live, def: OutboundDefinition
   // Phase 16 C9b: over this period's limit for its type (or the spend cap), it waits.
   // O4a: an email is metered as an email (its delivery is one).
   // O4c: a text as SMS segments, a WhatsApp broadcast as a WhatsApp message.
-  const limited = await pausedFor(db, w, def.type === "banner" ? "outbound_banners" : def.type === "email" ? "emails" : def.type === "sms" ? "sms_segments" : def.type === "whatsapp" ? "whatsapp" : "outbound_chats", now);
+  const limited = await pausedFor(db, w, def.type === "banner" ? "outbound_banners" : sentBy(def) === "email" ? "emails" : def.type === "sms" ? "sms_segments" : def.type === "whatsapp" ? "whatsapp" : "outbound_chats", now);
   if (limited) return later(limited);
   if (def.quietHours) {
     const tz = (await db.query<{ origin_timezone: string | null }>("SELECT origin_timezone FROM contacts WHERE workspace_id=$1 AND id=$2", [w, contactId])).rows[0]?.origin_timezone || s.timezone;
@@ -486,14 +486,15 @@ async function problemsHere(db: Sql, w: string, def: OutboundDefinition, message
 async function oneVersionProblems(db: Sql, w: string, def: OutboundDefinition, messageId?: string) {
   const out = outboundProblems(def);
   // O4a: what the brand lacks is said from the start, whatever the email still needs.
-  if (out.length && def.type === "email") return [...out, ...(await (await import("./email-campaign")).brandProblems(db, w, def.content.brandId ?? ""))];
+  if (out.length && def?.type && sentBy(def) === "email") return [...out, ...(await (await import("./email-campaign")).brandProblems(db, w, def.content.brandId ?? ""))];
   if (out.length) return out;
   const type = (await db.query<{ channel: string; archived_at: string | null }>("SELECT channel,archived_at FROM subscription_types WHERE workspace_id=$1 AND id=$2", [w, def.subscriptionTypeId])).rows[0];
   if (!type || type.archived_at) out.push("Its subscription type isn't available.");
   else if (def.type === "email" && type.channel !== "email") out.push("An email needs an email subscription type.");
   else if (def.type === "sms" && type.channel !== "sms") out.push("A text needs an SMS subscription type.");
   else if (def.type === "whatsapp" && type.channel !== "whatsapp") out.push("A WhatsApp message needs a WhatsApp subscription type.");
-  else if (!isSent(def.type) && type.channel !== "in_app") out.push("An in-app message needs an in-app subscription type.");
+  else if (def.type === "survey" && sentBy(def) === "email" && type.channel !== "email") out.push("A survey by email needs an email subscription type.");
+  else if (!sentBy(def) && type.channel !== "in_app") out.push("An in-app message needs an in-app subscription type.");
   if ((def.type === "chat" || def.type === "post" || def.type === "news" || def.type === "survey") && !(await db.query("SELECT 1 FROM teammates WHERE workspace_id=$1 AND id=$2", [w, def.content.senderId])).rows.length) out.push("Choose a teammate to send it.");
   // O4b: a post's placeholders name real attributes, as an email's do; posts only while they're on.
   if (def.type === "post") {
@@ -509,9 +510,15 @@ async function oneVersionProblems(db: Sql, w: string, def: OutboundDefinition, m
   }
   // O6b: surveys only while they're on; a question that's been live keeps its type.
   if (def.type === "survey") {
-    const { changedKinds, surveysOn } = await import("./outbound-surveys");
+    const { changedChannel, changedKinds, surveyEmailOn, surveysOn } = await import("./outbound-surveys");
     if (!(await surveysOn(db, w))) out.push("Surveys are not enabled for this workspace.");
-    if (messageId) out.push(...(await changedKinds(db, w, messageId, def.content.questions ?? [])));
+    if (messageId) out.push(...(await changedKinds(db, w, messageId, def.content.questions ?? [])), ...(await changedChannel(db, w, messageId, def.content.channel ?? "messenger")));
+    // O6c: asked by email: its brand can send, and its introduction's placeholders name real attributes.
+    if (sentBy(def) === "email") {
+      const { brandProblems, placeholderProblems } = await import("./email-campaign");
+      if (!(await surveyEmailOn(db, w))) out.push("Surveys by email are not enabled for this workspace.");
+      else out.push(...(await brandProblems(db, w, def.content.brandId ?? "")), ...(await placeholderProblems(db, w, def.content.doc, "introduction")));
+    }
   }
   // O4c: a broadcast's brand, number, template and length.
   if (def.type === "sms" || def.type === "whatsapp") out.push(...(await (await import("./outbound-broadcasts")).broadcastProblemsHere(db, w, def)));
@@ -669,6 +676,8 @@ export async function readOutbound(db: Sql, w: string, principal: string) {
       news: await (await import("./outbound-news")).newsOn(db, w),
       // O6b: whether surveys can be made.
       surveys: await (await import("./outbound-surveys")).surveysOn(db, w),
+      // O6c: whether they can be asked by email.
+      surveyEmail: await (await import("./outbound-surveys")).surveyEmailOn(db, w),
       // O4c: whether texts and WhatsApp broadcasts can be made, and what they offer.
       broadcasts: await (await import("./outbound-broadcasts")).broadcastChoices(db, w),
       // O5: whether A/B tests can be added.
@@ -794,7 +803,7 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
       if (!def || typeof def !== "object" || def.type !== m.type) invalid("A message's type stays as it was made.");
       if (JSON.stringify(def).length > 50_000) invalid("That message is too large.");
       // O4a: an email's (O4b: and a post's) links keep to the workspace's link policy, as teammates' replies do.
-      if ((def.type === "email" || def.type === "post" || def.type === "sms" || def.type === "news") && def.content?.doc) await (await import("./link-policy")).assertLinksAllowed(db, w, "", def.content.doc);
+      if ((def.type === "email" || def.type === "post" || def.type === "sms" || def.type === "news" || def.type === "survey") && def.content?.doc) await (await import("./link-policy")).assertLinksAllowed(db, w, "", def.content.doc);
       // O5: version B's links too.
       if ((def.type === "email" || def.type === "post" || def.type === "sms") && def.test?.content?.doc) await (await import("./link-policy")).assertLinksAllowed(db, w, "", def.test.content.doc);
       await db.query("UPDATE outbound_messages SET draft=$3,title=COALESCE($4,title),updated_by=$5,updated_at=now() WHERE workspace_id=$1 AND id=$2", [w, id, JSON.stringify(def), title ?? null, t.id]);
@@ -847,7 +856,8 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
       // O4a: the definition as the editor has it (unsaved changes included), else the draft, to the teammate's own address.
       const def = (p.definition ?? m.draft) as OutboundDefinition;
       if (!def || typeof def !== "object" || def.type !== m.type) invalid("A message's type stays as it was made.");
-      if (def.type !== "email") invalid("Only an email can be sent as a test.");
+      if (!def.content || sentBy(def) !== "email") invalid("Only an email can be sent as a test.");
+      if (def.type === "survey" && !(await (await import("./outbound-surveys")).surveyEmailOn(db, w))) invalid("Surveys by email are not enabled for this workspace.");
       const { campaignsOn, testSend } = await import("./email-campaign");
       if (!(await campaignsOn(db, w))) invalid("Email campaigns are not enabled for this workspace.");
       return testSend(db, w, t.id, id, def);
