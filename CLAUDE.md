@@ -234,7 +234,9 @@ refers to one as `asset:<id>`, the boot turns it into Relay's address, and custo
 images their brand's live messenger uses. The messenger has no colour of its own: its surfaces are neutral,
 and every colour comes from `palette()` in `lib/brand-colours.ts` (text on the brand colour, and the
 brand colour as links, kept at 4.5:1); `tests/messenger-colours.test.ts` fails on a fixed colour on a
-brand fill. Settings › Messenger follows Intercom's layout (tabs, one-at-a-time sections); browser
+brand fill. The launcher's icon (M6, `docs/MESSENGER_SETTINGS_STEP6.md`) is drawn
+once, in `lib/launcher.ts`, as nodes the loader and Settings' preview both build (never markup) and `public/messenger/launcher.css` styles;
+a look without the choice reads through `withLauncher`, and a logo that can't load gives way to the smiling R. Settings › Messenger follows Intercom's layout (tabs, one-at-a-time sections); browser
 tests open sections with `tests/browser/messenger-sections.ts`. With `messenger_v3` on, a brand's messenger is a draft published as versions
 (`server/messenger-config.ts`); publishing writes `brands.settings` (the `messenger3` key is only
 booted while the flag is on). Its inbound rules are enforced in `server/conversations.ts`

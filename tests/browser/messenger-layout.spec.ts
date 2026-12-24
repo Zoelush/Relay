@@ -64,6 +64,7 @@ test("the page is laid out as Intercom's; a pale yellow brand gets black text an
     "Brand",
     "Messenger theme and branding",
     "Teammate avatars",
+    "Launcher icon",
     "Launcher position",
   ]);
   await page

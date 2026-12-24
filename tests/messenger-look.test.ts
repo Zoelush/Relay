@@ -164,6 +164,10 @@ test("messenger look: older drafts get the default look, the look is validated a
     assert.equal(saved.status, 200);
     assert.deepEqual(saved.body.draft.look, {
       ...look,
+      // M6: a logo sent without the launcher's choices is worn as it always was.
+      launcherIcon: "logo",
+      launcherLogoStyle: "plain",
+      launcherLogoBacking: true,
       darkColor: "#2bb88a",
       header: { ...look.header, colors: ["#087a57", "#1d3a8a"], image: "" },
     });
