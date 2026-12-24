@@ -202,6 +202,15 @@ test("every metric answers from the store, as defined, with breakdowns, filters,
       [ada.contactId],
     );
     await sql("UPDATE outbound_entries SET variant='control' WHERE id='e3'");
+    // A chat with an A/B test (O5): both versions are sent, one is replied to; a third person is held out.
+    await sql("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('a','m4','chat','Which wording?','live','{}','owner','owner')");
+    await sql(
+      `INSERT INTO outbound_entries(workspace_id,id,message_id,version,contact_id,entry_key,variant,status,entered_at,seen_at,replied_at) VALUES
+       ('a','e5','m4',1,$1,'k5','a','sent','2026-10-08T12:00:00Z','2026-10-08T12:01:00Z','2026-10-08T12:02:00Z'),
+       ('a','e6','m4',1,$1,'k6','b','sent','2026-10-08T12:00:00Z',NULL,NULL),
+       ('a','e7','m4',1,$1,'k7','control','held_out','2026-10-08T12:00:00Z',NULL,NULL)`,
+      [ada.contactId],
+    );
     // A tooltip people could open isn't a message sent.
     await sql("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('a','m3','tooltip','Hint','live','{}','owner','owner')");
     await sql("INSERT INTO outbound_entries(workspace_id,id,message_id,version,contact_id,entry_key,status,entered_at,seen_at) SELECT workspace_id,'e4','m3',1,contact_id,'k4',status,entered_at,NULL FROM outbound_entries WHERE id='e1'");
@@ -255,9 +264,9 @@ test("every metric answers from the store, as defined, with breakdowns, filters,
     assert.equal(count((await m("new_tickets")).total), 1);
     assert.equal(count((await m("tickets_resolved")).total), 1);
     assert.equal(median((await m("ticket_time_to_resolve")).total), 2 * 86_400_000);
-    assert.equal(count((await m("outbound_sent")).total), 2, "the control group isn't sent, nor a tooltip");
-    assert.equal(pct((await m("outbound_seen_rate")).total), 100);
-    assert.equal(pct((await m("outbound_reply_rate")).total), 100);
+    assert.equal(count((await m("outbound_sent")).total), 4, "both versions of an A/B test are sent; the control group and a tooltip aren't");
+    assert.equal(pct((await m("outbound_seen_rate")).total), 75);
+    assert.equal(Math.round(pct((await m("outbound_reply_rate")).total)! * 10), 667, "2 of 3 chats");
     assert.equal(pct((await m("outbound_click_rate")).total), 100);
     assert.equal(pct((await m("searches_without_results")).total), 50);
     assert.equal(pct((await m("search_click_through")).total), 100);
