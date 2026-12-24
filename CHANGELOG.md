@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: A/B-tested messages in Reports
+
+- **Reports' outbound numbers now count messages with an A/B test.** Everyone sent version A or B was
+  left out of messages sent, seen, replied to, clicked and closed. Past periods are corrected too,
+  because each report is worked out from the messages themselves. The control group still isn't counted.
+
 ## Unreleased: Tooltips
 
 - **Put a hint on any button or part of your site,** behind `outbound_tooltip_v1` (off by default). A
