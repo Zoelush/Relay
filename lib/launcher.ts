@@ -61,11 +61,11 @@ const ICONS: Record<LauncherIcon, Art[]> = {
   "smiling-r": [
     path(
       "ink",
-      "M9 2.5h12.7c4.3 0 7.8 3.5 7.8 7.8v3.4c0 3-1.7 5.6-4.3 6.9l4 7.3c.6 1.2-.5 2.5-1.8 2.1-4.1-1.3-7.4-4.3-9.3-8.7h-3.3c-.9 3.9-3.3 7-6.7 8.6-1.2.5-2.5-.3-2.5-1.6V6.5c0-2.3 1.5-4 3.4-4Z",
+      "M7.5 2.5h12.7c4.3 0 7.8 3.5 7.8 7.8v3.4c0 3-1.7 5.6-4.3 6.9l4 7.3c.6 1.2-.5 2.5-1.8 2.1-4.1-1.3-7.4-4.3-9.3-8.7h-3.3c-.9 3.9-3.3 7-6.7 8.6-1.2.5-2.5-.3-2.5-1.6V6.5c0-2.3 1.5-4 3.4-4Z",
     ),
     path(
       "cut grin",
-      "M11.5 8.9h11.3c.8 0 1.4.7 1.2 1.5-.8 3.4-3.5 5.6-6.9 5.6s-6-2.2-6.8-5.6c-.2-.8.4-1.5 1.2-1.5Z",
+      "M10 8.9h11.3c.8 0 1.4.7 1.2 1.5-.8 3.4-3.5 5.6-6.9 5.6s-6-2.2-6.8-5.6c-.2-.8.4-1.5 1.2-1.5Z",
     ),
   ],
   // One bubble, cut in two by a smile.
@@ -111,10 +111,14 @@ const ICONS: Record<LauncherIcon, Art[]> = {
 };
 const ARROW = svg("arrow", 32, path("line", "M8 12.5l8 7.5 8-7.5"));
 
+/** An icon by itself. One this version doesn't know (a newer version's, after a rollback) is Relay's own. */
+export const iconMark = (icon: string): Art =>
+  svg("icon", 32, ...ICONS[LAUNCHER_ICONS.find((i) => i === icon) ?? DEFAULT_ICON]);
+
 export const iconArt = (icon: LauncherIcon): Art => [
   "span",
   { class: "art", "data-art": icon },
-  svg("icon", 32, ...ICONS[icon]),
+  iconMark(icon),
   ARROW,
 ];
 

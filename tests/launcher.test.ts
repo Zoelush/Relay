@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { DEFAULT_LOOK, validConfig, withLook, configOf } from "../server/messenger-config";
 import {
   LAUNCHER_ICONS,
   LOGO_STYLES,
   iconArt,
+  iconMark,
   launcherArt,
   logoArt,
   withLauncher,
@@ -72,4 +73,21 @@ test("launcher icon: what a draft can't say is refused with the reason", () => {
   assert.throws(() => save({ launcherIcon: "hologram" }), /Choose one of the launcher icons/);
   assert.throws(() => save({ launcherIcon: "logo" }), /Upload your launcher logo/);
   assert.throws(() => save({ launcherLogo: LOGO, launcherLogoStyle: "neon" }), /how the launcher shows your logo/);
+});
+
+test("messenger marks: the header draws every icon the launcher can, and the old ✦ is nowhere customers look", () => {
+  const css = readFileSync("messenger/frame.css", "utf8");
+  for (const icon of LAUNCHER_ICONS) {
+    assert.deepEqual(iconArt(icon)[2], iconMark(icon));
+    // Its shapes are filled or drawn; `grin`, `lids` and the rest only move in the launcher.
+    for (const [tag, attributes] of nodes(iconMark(icon)).filter(([tag]) => tag === "path"))
+      assert.ok(
+        attributes.class.split(" ").some((c) => ["ink", "cut", "line"].includes(c) && css.includes(`.brand-mark .${c} {`)),
+        `${icon} ${tag}.${attributes.class}`,
+      );
+  }
+  assert.deepEqual(iconMark("hologram"), iconMark("smiling-r"));
+  for (const folder of ["messenger", "portal"])
+    for (const file of readdirSync(folder))
+      if (/\.(tsx?|css)$/.test(file)) assert.ok(!readFileSync(`${folder}/${file}`, "utf8").includes("✦"), file);
 });

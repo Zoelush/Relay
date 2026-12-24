@@ -1,7 +1,8 @@
-import { createElement, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { DEFAULT_ICON, iconArt, logoArt, type Art, type LauncherIcon, type LogoStyle } from "../lib/launcher";
+import { DEFAULT_ICON, iconArt, logoArt, type LauncherIcon, type LogoStyle } from "../lib/launcher";
 import { palette } from "../lib/brand-colours";
+import { drawn } from "../lib/draw-art";
 
 /**
  * The customer's launcher, drawn in Settings (messenger settings M6; docs/MESSENGER_SETTINGS_STEP6.md):
@@ -9,9 +10,6 @@ import { palette } from "../lib/brand-colours";
  * website, so what's shown here is what customers get.
  */
 export type LauncherState = "resting" | "unread" | "open";
-
-const drawn = ([tag, { class: className, ...attributes }, ...children]: Art, key?: number): ReactNode =>
-  createElement(tag, { ...attributes, className, key }, ...children.map(drawn));
 
 export function Launcher({
   icon,
@@ -62,8 +60,8 @@ export function Launcher({
       {root &&
         createPortal(
           <>
-            {/* The launcher's own stylesheet, for this shadow root only: the page's styles can't reach in.
-                eslint-disable-next-line @next/next/no-css-tags */}
+            {/* The launcher's own stylesheet, for this shadow root only: the page's styles can't reach in. */}
+            {/* eslint-disable-next-line @next/next/no-css-tags */}
             <link rel="stylesheet" href="/messenger/launcher.css" onLoad={() => setStyled(true)} />
             {styled && (
               // A picture of the launcher, never a control: disabled, so nothing can reach it.

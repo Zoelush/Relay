@@ -16,6 +16,12 @@ async function settings(page: Page) {
   await expect(page.getByTestId("publish-state")).toBeVisible({ timeout: 15000 });
   await section(page, "Widget", "Launcher icon", "Appearance");
 }
+/** The messenger's window, once it's open. */
+async function opened(page: Page) {
+  const find = () => page.frames().find((f) => f.url().includes("/messenger/frame.html"));
+  await expect.poll(() => !!find()).toBe(true);
+  return find()!;
+}
 /** The customer's site. The launcher's shadow root is closed; opened here only so the test can read it. */
 async function site(browser: Browser, options: Parameters<Browser["newContext"]>[0] = {}, blockLogo = false) {
   const page = await (await browser.newContext(options)).newPage();
@@ -80,6 +86,10 @@ test("the smiling R on a hostile, strict site: it becomes an arrow while the mes
   await first.button.click();
   await expect(first.art.locator(".arrow")).toHaveCSS("opacity", "1");
   await expect(first.art.locator(".icon")).toHaveCSS("opacity", "0");
+  // Inside, the header has the same icon as the launcher.
+  const header = (await opened(first.page)).locator("header .brand-mark");
+  await expect(header).toHaveCSS("background-color", "rgb(8, 122, 87)");
+  await expect(header.locator(".grin")).toBeVisible();
   await first.button.click();
   await expect(first.art.locator(".icon")).toHaveCSS("opacity", "1");
   expect(await first.page.evaluate(() => (window as any).relayViolations)).toEqual([]);
@@ -147,9 +157,8 @@ test("an uploaded logo gets a smile that laughs at a new message; where the logo
   // Open: the logo gives way to the arrow, over the white behind it.
   await expect.poll(() => seen(browser, button, RED)).toBe(0);
   await expect.poll(() => seen(browser, button, BRAND)).toBeGreaterThan(20);
-  const find = () => customer.frames().find((f) => f.url().includes("/messenger/frame.html"));
-  await expect.poll(() => !!find()).toBe(true);
-  const frame = find()!;
+  const frame = await opened(customer);
+  await expect.poll(() => seen(browser, frame.locator("header .brand-mark"), RED)).toBeGreaterThan(80);
   await frame.getByRole("button", { name: "Start a conversation" }).click();
   await frame.getByRole("textbox", { name: "Write your message" }).fill("Does the launcher smile?");
   await frame.getByRole("button", { name: "Send message" }).click();
@@ -175,6 +184,8 @@ test("an uploaded logo gets a smile that laughs at a new message; where the logo
   const blocked = await site(browser, {}, true);
   await expect(blocked.art).toHaveAttribute("data-art", "smiling-r");
   await expect(blocked.art).toHaveCount(1);
+  await blocked.button.click();
+  await expect((await opened(blocked.page)).locator("header .brand-mark .grin")).toBeVisible();
 
   // Removing the logo goes back to Relay's icon.
   await page.getByRole("button", { name: "Remove the launcher logo" }).click();

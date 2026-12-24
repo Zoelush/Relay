@@ -4,6 +4,8 @@ import { language } from "./strings";
 import { HelpSpace } from "./help";
 import { Empty, Failed } from "./empty";
 import { SurveyForm } from "./survey";
+import { BrandMark, NewsMark, ZoeMark } from "./marks";
+import type { LauncherLook } from "../lib/launcher";
 import type { ShownSurvey } from "../server/outbound-surveys";
 import { RichText } from "../lib/rich-view";
 import { palette, paletteVariables } from "../lib/brand-colours";
@@ -87,7 +89,9 @@ type Messenger3 = {
       fade: boolean;
     };
     showTeammates: boolean;
-  };
+    /** M6: what the launcher shows, for the header's mark. */
+    launcherLogo?: string;
+  } & Partial<LauncherLook>;
   team?: { firstName: string; initials: string }[];
   /** Messenger M3: the reply sound's default and the privacy notice. */
   general?: {
@@ -98,7 +102,7 @@ type Messenger3 = {
 /** Home's welcome background, as CSS (only an https image is ever used). */
 /**
  * Zoe's avatar on her replies (Z1): the brand's uploads (a dark-theme one when there is one), or
- * her sparkle in the brand's colour.
+ * her own face in the brand's colour (M6).
  */
 function AgentAvatar({
   agent,
@@ -111,11 +115,7 @@ function AgentAvatar({
   const dark =
     agent && imageAddress(agent.avatarDark, api) ? agent.avatarDark : "";
   if (!light && !dark)
-    return (
-      <span className="ai-mark" aria-hidden="true">
-        ✦
-      </span>
-    );
+    return <ZoeMark />;
   return (
     <>
       {light && (
@@ -182,6 +182,7 @@ type Boot = {
     locale?: string;
     theme?: string;
     color?: string;
+    shape?: string;
     directConversation?: boolean;
     allowVisitors?: boolean;
     requireSearch?: boolean;
@@ -1176,12 +1177,15 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
     >
       <header>
         <div className="brand">
-          {imageAddress(boot.brand.logo, api) && (
+          {imageAddress(boot.brand.logo, api) ? (
             <img src={boot.brand.logo} alt="" width="32" height="32" />
+          ) : (
+            <BrandMark
+              look={m3?.look}
+              shape={boot.brand.shape}
+              allowed={(address) => imageAddress(address, api)}
+            />
           )}
-          <span className="brand-mark" aria-hidden="true">
-            ✦
-          </span>
           <strong>{boot.brand.name}</strong>
         </div>
         <button
@@ -1964,7 +1968,7 @@ function Messenger({ boot, api, open: initialOpen, preview, page, conversation: 
                   : s === "tickets"
                     ? "▣"
                     : s === "news"
-                      ? "✦"
+                      ? <NewsMark />
                       : "⌕"}
             </span>
             {t[s]}

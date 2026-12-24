@@ -236,7 +236,8 @@ and every colour comes from `palette()` in `lib/brand-colours.ts` (text on the b
 brand colour as links, kept at 4.5:1); `tests/messenger-colours.test.ts` fails on a fixed colour on a
 brand fill. The launcher's icon (M6, `docs/MESSENGER_SETTINGS_STEP6.md`) is drawn
 once, in `lib/launcher.ts`, as nodes the loader and Settings' preview both build (never markup) and `public/messenger/launcher.css` styles;
-a look without the choice reads through `withLauncher`, and a logo that can't load gives way to the smiling R. Settings › Messenger follows Intercom's layout (tabs, one-at-a-time sections); browser
+a look without the choice reads through `withLauncher`, and a logo that can't load gives way to the smiling R. The marks inside the
+window (the header's, Zoe's, News') are `messenger/marks.tsx`, never a text glyph; the header's is what the launcher shows. Settings › Messenger follows Intercom's layout (tabs, one-at-a-time sections); browser
 tests open sections with `tests/browser/messenger-sections.ts`. With `messenger_v3` on, a brand's messenger is a draft published as versions
 (`server/messenger-config.ts`); publishing writes `brands.settings` (the `messenger3` key is only
 booted while the flag is on). Its inbound rules are enforced in `server/conversations.ts`

@@ -76,15 +76,43 @@ header {
   font-size: 20px;
   letter-spacing: -0.5px;
 }
+/* Messenger settings M6: a small launcher, beside the brand's name (messenger/marks.tsx). */
 .brand-mark {
-  color: var(--accent-text);
-  font-size: 26px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.brand-mark[data-shape="circle"] {
+  border-radius: 50%;
+}
+.brand-mark[data-backing] {
+  border: 2px solid var(--accent);
+  background: #ffffff;
+}
+.brand-mark :is(svg, img) {
+  width: 21px;
+  height: 21px;
+}
+.brand-mark .ink {
+  fill: currentColor;
+}
+.brand-mark .cut {
+  fill: var(--accent);
+}
+.brand-mark .line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .brand img {
   object-fit: contain;
-}
-.brand img + .brand-mark {
-  display: none;
 }
 .icon-button {
   border: 0;
@@ -297,7 +325,26 @@ h2 {
   border-radius: 50%;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 10px;
+}
+.ai-mark svg {
+  width: 100%;
+  height: 100%;
+}
+.ai-mark path,
+.nav-mark path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.nav-mark {
+  display: block;
+  width: 1.1em;
+  height: 1.1em;
+}
+.nav-mark path {
+  stroke-width: 2.4;
 }
 .ai-avatar {
   width: 18px;
