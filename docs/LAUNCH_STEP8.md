@@ -68,14 +68,15 @@ and fixes what they found. Decisions 6, 34 and 35 are in `docs/LAUNCH_PLAN.md`. 
 ### No secrets in browser files (`scripts/bundle-secrets.ts`, `npm run security:bundles`)
 
 - **What it scans:** every file Relay serves to browsers: the agent, messenger and portal bundles,
-  the legacy widget, and the app's client build.
+  the legacy widget, and the app's client build (`dist/client`) when it's there.
 - **What it looks for:**
   - the shapes of secrets (provider keys, private keys, Stripe, AWS, GitHub, Slack and Twilio keys,
     Relay's API tokens and `/ops` keys);
   - the exact values of this machine's secrets, from `.dev.vars` and the environment;
   - code asking for a browser power that `Permissions-Policy` turns off.
 - **It names the file and what was found, never a value.** The browser suite runs it on the bundles
-  it has just built.
+  it has just built, and fails by name if one of them wasn't scanned (`SUITE_SCRIPTS`). It doesn't
+  need the app's production build.
 
 ### The dependency audit (`scripts/security-audit.ts`, `npm run security:audit`)
 

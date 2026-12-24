@@ -53,6 +53,21 @@ export function scanText(file: string, text: string, secrets: Readonly<Record<st
 /** Every file Relay serves to browsers, from these roots (files or directories; missing ones skipped). */
 export const BROWSER_ROOTS = ["public/agent", "public/messenger", "public/portal", "public/widget.js", "dist/client"];
 
+/**
+ * The scripts that are there without the app's production build: what `npm run test:e2e` builds, and the
+ * hand-written ones. The browser suite requires each to have been scanned. `dist/client` isn't here,
+ * since only `npm run build` makes it; it's scanned whenever it's there.
+ */
+export const SUITE_SCRIPTS = [
+  "public/agent/entry.js",
+  "public/messenger/frame.js",
+  "public/messenger/loader.js",
+  "public/messenger/survey-card.js",
+  "public/messenger/tooltips.js",
+  "public/portal/portal.js",
+  "public/widget.js",
+];
+
 async function files(root: string): Promise<string[]> {
   const info = await stat(root).catch(() => null);
   if (!info) return [];
@@ -62,15 +77,15 @@ async function files(root: string): Promise<string[]> {
   return out;
 }
 
-/** Scans the browser files under `roots`. Images and fonts are skipped; source maps are scanned too. */
+/** Scans the browser files under `roots`, and says which it read. Images and fonts are skipped; source maps are scanned too. */
 export async function scanBundles(roots = BROWSER_ROOTS, secrets: Readonly<Record<string, string>> = {}) {
   const findings: Finding[] = [];
-  let scanned = 0;
+  const scanned: string[] = [];
   for (const root of roots)
     for (const file of await files(root)) {
       if (/\.(png|jpe?g|gif|webp|ico|woff2?|ttf|otf|avif)$/i.test(file)) continue;
-      scanned++;
       findings.push(...scanText(file, await readFile(file, "utf8"), secrets));
+      scanned.push(file);
     }
   return { scanned, findings };
 }
@@ -89,11 +104,11 @@ export async function localSecrets(): Promise<Record<string, string>> {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const { scanned, findings } = await scanBundles(BROWSER_ROOTS, await localSecrets());
-  if (!scanned) {
+  if (!scanned.length) {
     console.error("No browser files found. Build first (npm run agent:build, messenger:build, portal:build, build).");
     process.exit(1);
   }
   for (const f of findings) console.error(`${f.file}: ${f.found}`);
-  console.log(findings.length ? `${findings.length} finding(s) in ${scanned} files.` : `No secrets in ${scanned} browser files.`);
+  console.log(findings.length ? `${findings.length} finding(s) in ${scanned.length} files.` : `No secrets in ${scanned.length} browser files.`);
   process.exit(findings.length ? 1 : 0);
 }
