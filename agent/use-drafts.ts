@@ -72,7 +72,10 @@ export function useDrafts(onRestore: (key: string) => void) {
     async (key: string, keepalive = false) => {
       clearTimeout(timers.current.get(key));
       const entry = current.current[key];
-      if (!entry || entry.status === "conflict") return;
+      // Nothing to save: a timer left from before a conflict was resolved must not save the other
+      // version again, which would put the tab it came from behind.
+      if (!entry || entry.status === "conflict" || entry.status === "saved")
+        return;
       if (saving.current.has(key)) {
         later(key, AUTOSAVE_MS);
         return;
