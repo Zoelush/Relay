@@ -162,7 +162,7 @@ export async function seedFoundation(
     "custom_objects_v1",
     "import_v1",
     "outbound_v1",
-    "outbound_email_v1", "outbound_post_v1", "outbound_broadcast_v1", "outbound_ab_v1", "outbound_news_v1", "outbound_survey_v1", "outbound_survey_email_v1", "outbound_tooltip_v1", "outbound_checklist_v1", "outbound_tour_v1", "outbound_builder_v1",
+    "outbound_email_v1", "outbound_post_v1", "outbound_broadcast_v1", "outbound_ab_v1", "outbound_news_v1", "outbound_survey_v1", "outbound_survey_email_v1", "outbound_tooltip_v1", "outbound_checklist_v1", "outbound_tour_v1", "outbound_builder_v1", "outbound_series_v1",
     "reports_v1",
     "developer_api_v1",
     "security_v1",
@@ -331,6 +331,8 @@ export async function mergeVisitorIdentity(
   const eventsMoved = (
     await db.query<{ id: string }>("UPDATE contact_events SET contact_id=$3 WHERE workspace_id=$1 AND contact_id=$2 RETURNING id", [workspace, loser, survivor])
   ).rows.map((r) => r.id);
+  // Phase 13 O9a: and their places in series, so they go on where they were (a reversal leaves them there).
+  await (await import("./outbound-series")).seriesMerged(db, workspace, loser, survivor);
   const after = (await db.query<{ profile: Record<string, unknown> }>("SELECT profile FROM contacts WHERE workspace_id=$1 AND id=$2", [workspace, survivor])).rows[0].profile;
   const changes = {
     identityId,

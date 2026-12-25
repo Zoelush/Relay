@@ -497,4 +497,29 @@ Not in O8b: building on a phone, and elements inside embedded frames.
 
 Not in O8: images or video in steps, A/B tests of tours, mobile apps.
 
-Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a), `docs/OUTBOUND_STEP9.md` (O6b), `docs/OUTBOUND_STEP10.md` (O6c), `docs/OUTBOUND_STEP11.md` (O7a), `docs/OUTBOUND_STEP12.md` (O7b), `docs/OUTBOUND_STEP13.md` (O8a), `docs/OUTBOUND_STEP14.md` (O8b).
+## O9: series (decided 25 December 2026)
+
+A series is a planned path of messages that each person goes through, drawn on the same kind of canvas as
+workflows: messages, waits (a set time, or until something happens), conditions, splits by percentage, and
+exits. It shows how many people are at each step; for each person, where they are and why they took each
+path; and the goal against a control group who get nothing from it. Unsubscribes, quiet hours and message
+limits apply as ever: a message that hits a limit waits, and someone unsubscribed skips that message and
+carries on. People already in a series finish the version they started, and pausing holds everyone where
+they are. Decided:
+
+1. **Two parts, merged separately.** **O9a** is the series itself. **O9b** is the links to workflows: a
+   workflow action that starts a series, triggers for someone joining or leaving a segment, and a page
+   visit starting a conversation. Each has its own flag, off by default.
+2. **Messages are written inside the series,** with the existing editors: chats, banners, posts, emails,
+   texts, WhatsApp messages, surveys and tours. Not news, tooltips or checklists.
+3. **Leaving.** People leave as soon as they reach the goal or stop matching who it's for, and go through
+   once unless repeats are allowed.
+4. **Never seen.** A message in the messenger or on the site waits 7 days to be seen (changeable), then
+   they go on by a "not seen" path.
+
+**O9a** (done locally, 25 December 2026: `docs/OUTBOUND_STEP15.md`): flag `outbound_series_v1`, migration
+0142.
+
+**O9b** comes next, planned before it starts.
+
+Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a), `docs/OUTBOUND_STEP9.md` (O6b), `docs/OUTBOUND_STEP10.md` (O6c), `docs/OUTBOUND_STEP11.md` (O7a), `docs/OUTBOUND_STEP12.md` (O7b), `docs/OUTBOUND_STEP13.md` (O8a), `docs/OUTBOUND_STEP14.md` (O8b), `docs/OUTBOUND_STEP15.md` (O9a).

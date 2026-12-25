@@ -35,6 +35,8 @@ export const BULK_BODY_LIMIT = 256_000;
 export const KNOWLEDGE_BODY_LIMIT = 1_000_000;
 /** O4b: a list's CSV is 2 MB at most, which its JSON string can double (quotes and line ends escaped). */
 export const LIST_BODY_LIMIT = 4_500_000;
+/** O9a: a series is saved whole, with every message in it. */
+export const SERIES_BODY_LIMIT = 1_000_000;
 /** Request size per bridged route: larger only where the content needs it. */
 export const bodyLimit = (path: string) =>
   path === "bulk"
@@ -43,7 +45,9 @@ export const bodyLimit = (path: string) =>
       ? KNOWLEDGE_BODY_LIMIT
       : path === "outbound-list"
         ? LIST_BODY_LIMIT
-        : 20000;
+        : path === "outbound-series"
+          ? SERIES_BODY_LIMIT
+          : 20000;
 export const postgresInboxEnabled = (config: AgentBridgeConfig) =>
   config.RELAY_AGENT_INBOX_V1 === "true";
 export const legacyWritesEnabled = (config: AgentBridgeConfig) =>
@@ -99,6 +103,8 @@ const routes = {
     "subscription-settings",
     "outbound",
     "outbound-message",
+    "outbound-series",
+    "outbound-series-people",
     "outbound-email",
     "survey-words",
     "reporting-status",
@@ -252,6 +258,7 @@ const routes = {
     "events-settings",
     "subscription-settings",
     "outbound-message",
+    "outbound-series",
     "outbound-builder",
     "outbound-settings",
     "outbound-email",

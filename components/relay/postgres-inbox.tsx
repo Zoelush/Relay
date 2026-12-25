@@ -224,7 +224,7 @@ const OutboundArea = lazy(() =>
 /** The Outbound area from the address: `#outbound` (""), `#outbound/<view>` or `#outbound/m/<id>`; null elsewhere. */
 const outboundFromHash = () => {
   if (typeof window === "undefined") return null;
-  const m = /^#outbound(?:\/((?:m\/)?[A-Za-z0-9-]+))?$/.exec(window.location.hash);
+  const m = /^#outbound(?:\/((?:[ms]\/)?[A-Za-z0-9-]+))?$/.exec(window.location.hash);
   return m ? (m[1] ?? "") : null;
 };
 /** Reports (phase 14 R3): the overview and the pre-built reports, loaded on their own. */

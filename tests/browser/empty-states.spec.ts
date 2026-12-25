@@ -100,6 +100,7 @@ const SCREENS: Screen[] = [
   { name: "Live dashboard", hash: "#reports/live", load: at("live-dashboard"), fresh: "any" },
   { name: "Reports", hash: "#reports", load: once(at("report-metric")), fresh: "any", post: true },
   { name: "Outbound", hash: "#outbound", load: at("outbound"), fresh: "No outbound messages yet" },
+  { name: "Series", hash: "#outbound/series", load: at("outbound-series"), fresh: "No series yet" },
   { name: "Workflows", hash: "#workflows", load: at("workflows"), fresh: "No workflows yet" },
   { name: "Run log", hash: "#workflows/runs", load: at("workflow-runs"), fresh: "No runs yet" },
   { name: "People", hash: "#people", load: at("people"), fresh: "No people yet" },

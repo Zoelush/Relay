@@ -44,14 +44,17 @@ export async function settingsOf(db: Sql, w: string): Promise<Settings> {
 
 /** Live messages, each at the version in force `now` (an edit can be scheduled), within start and stop. */
 export async function liveMessages(db: Sql, w: string, now: Date, id?: string): Promise<Live[]> {
-  const rows = (
-    await db.query<{ id: string; title: string; version: number; definition: OutboundDefinition; effective_at: Date }>(
-      `SELECT m.id,m.title,v.version,v.definition,v.effective_at FROM outbound_messages m
+  let rows = (
+    await db.query<{ id: string; title: string; version: number; definition: OutboundDefinition; effective_at: Date; series_id: string | null }>(
+      `SELECT m.id,m.title,m.series_id,v.version,v.definition,v.effective_at FROM outbound_messages m
        JOIN LATERAL (SELECT version,definition,effective_at FROM outbound_versions v WHERE v.workspace_id=m.workspace_id AND v.message_id=m.id AND v.effective_at<=$2 ORDER BY version DESC LIMIT 1) v ON true
-       WHERE m.workspace_id=$1 AND m.state='live' AND ($3::text IS NULL OR m.id=$3) ORDER BY m.created_at,m.id`,
+       WHERE m.workspace_id=$1 AND m.state='live' AND ($3::text IS NULL OR m.id=$3)
+         AND (m.series_id IS NULL OR EXISTS (SELECT 1 FROM outbound_series s WHERE s.workspace_id=m.workspace_id AND s.id=m.series_id AND s.state='live')) ORDER BY m.created_at,m.id`,
       [w, now.toISOString(), id ?? null],
     )
   ).rows;
+  // O9a: a series' messages are live while it is, and series are on.
+  if (rows.some((r) => r.series_id) && !(await featureOn(db, w, SERIES_FLAG))) rows = rows.filter((r) => !r.series_id);
   return rows
     .map((r) => ({ id: r.id, title: r.title, version: r.version, def: r.definition, effective_at: r.effective_at }))
     .filter((m) => (!m.def.startAt || Date.parse(m.def.startAt) <= now.getTime()) && (!m.def.stopAt || Date.parse(m.def.stopAt) > now.getTime()));
@@ -61,11 +64,14 @@ export async function versionOf(db: Sql, w: string, messageId: string, version: 
   const def = (await db.query<{ definition: OutboundDefinition }>("SELECT definition FROM outbound_versions WHERE workspace_id=$1 AND message_id=$2 AND version=$3", [w, messageId, version])).rows[0]?.definition;
   return entryDefinition(def, variant);
 }
+/** O9a: what flags series (`server/outbound-series.ts`). */
+export const SERIES_FLAG = "outbound_series_v1";
 /** O5: what flags A/B tests. */
 export const AB_FLAG = "outbound_ab_v1";
 
 /** The audience's two halves: its segment (predefined or saved) and its own rules. */
-async function audienceOf(db: Sql, w: string, def: OutboundDefinition): Promise<SegmentDefinition[]> {
+type Audience = { audience: Pick<OutboundDefinition["audience"], "segmentId" | "rules" | "listId"> };
+async function audienceOf(db: Sql, w: string, def: Audience): Promise<SegmentDefinition[]> {
   const out: SegmentDefinition[] = [def.audience.rules];
   const id = def.audience.segmentId;
   if (id) {
@@ -78,7 +84,7 @@ async function audienceOf(db: Sql, w: string, def: OutboundDefinition): Promise<
   return out;
 }
 const LIST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-export async function inAudience(db: Sql, w: string, def: OutboundDefinition, contactId: string, now: number) {
+export async function inAudience(db: Sql, w: string, def: Audience, contactId: string, now: number) {
   // O4b: an uploaded list first; a list that's gone reaches nobody. Merges don't move rows, so the
   // person is in it when anyone merged into them (at any depth) is.
   const list = def.audience.listId;
@@ -102,7 +108,7 @@ export async function inAudience(db: Sql, w: string, def: OutboundDefinition, co
  * O4b: the list's half of `audienceWhere` (the same meaning as `inAudience`'s): its members and
  * whoever they've been merged into, worked out once (`c` is only ever a surviving contact).
  */
-function listWhere(def: OutboundDefinition, params: unknown[]) {
+function listWhere(def: Audience, params: unknown[]) {
   const list = def.audience.listId;
   if (!list) return "";
   if (!LIST_ID.test(list)) return " AND false";
@@ -112,7 +118,7 @@ function listWhere(def: OutboundDefinition, params: unknown[]) {
     UNION SELECT k.merged_into_contact_id FROM contacts k JOIN up ON k.id=up.id WHERE k.workspace_id=$1 AND k.merged_into_contact_id IS NOT NULL) SELECT id FROM up)`;
 }
 /** The contacts an audience reaches now, as SQL (for the live size, and a fixed audience's snapshot). */
-export async function audienceWhere(db: Sql, w: string, def: OutboundDefinition, params: unknown[], now: number) {
+export async function audienceWhere(db: Sql, w: string, def: Audience, params: unknown[], now: number) {
   const parts = await audienceOf(db, w, def);
   return `c.workspace_id=$1 AND c.merged_into_contact_id IS NULL AND ${parts.map((p) => compileSegment(p, params, now)).join(" AND ")}${listWhere(def, params)}`;
 }
@@ -285,6 +291,8 @@ export async function dueInApp(db: Sql, w: string, session: { identityId: string
   return [];
 }
 
+/** O9a: a banner or a survey still up is taken down for someone who has left its series early (`e` is the entry). */
+export const STILL_IN = "NOT EXISTS (SELECT 1 FROM outbound_series_members sm WHERE sm.workspace_id=e.workspace_id AND sm.id=e.series_member_id AND sm.status='left')";
 export type ShownBanner = { entryId: string; text: string; position: "top" | "bottom"; dismissible: boolean; action: { label: string; url: string } | null };
 const shown = (entryId: string, def: OutboundDefinition): ShownBanner => ({
   entryId,
@@ -303,7 +311,7 @@ export async function dueBanner(db: Sql, w: string, session: { identityId: strin
   if (!p) return [];
   const showing = (
     await db.query<{ id: string; message_id: string; version: number; variant: string }>(
-      "SELECT id,message_id,version,variant FROM outbound_entries WHERE workspace_id=$1 AND contact_id=$2 AND status='sent' AND dismissed_at IS NULL AND message_id=ANY($3::text[]) ORDER BY entered_at DESC,id",
+      `SELECT e.id,e.message_id,e.version,e.variant FROM outbound_entries e WHERE e.workspace_id=$1 AND e.contact_id=$2 AND e.status='sent' AND e.dismissed_at IS NULL AND e.message_id=ANY($3::text[]) AND ${STILL_IN} ORDER BY e.entered_at DESC,e.id`,
       [w, p.contactId, p.live.map((m) => m.id)],
     )
   ).rows;
@@ -343,16 +351,17 @@ export async function outboundAction(db: Sql, w: string, identityId: string, ent
   return { ok: true };
 }
 
-/** Each entry starts pending, or in the control group (entered now, never sent). */
-export async function enter(db: Sql, w: string, m: { id: string }, def: OutboundDefinition, version: number, contactId: string, occurrence: string, dueAt: Date, now: Date) {
+/** Each entry starts pending, or in the control group (entered now, never sent). `memberId`: O9a, the time through a series it's part of. */
+export async function enter(db: Sql, w: string, m: { id: string }, def: OutboundDefinition, version: number, contactId: string, occurrence: string, dueAt: Date, now: Date, memberId: string | null = null) {
   const control = def.holdoutPercent > 0 && (await bucket(contactId, m.id)) < def.holdoutPercent;
   const variant = control ? "control" : await variantOf(def, contactId, m.id);
+  const id = crypto.randomUUID();
   await db.query(
-    `INSERT INTO outbound_entries(workspace_id,id,message_id,version,contact_id,entry_key,variant,status,reason,occurrence,due_at,entered_at)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (workspace_id,message_id,entry_key) DO NOTHING`,
+    `INSERT INTO outbound_entries(workspace_id,id,message_id,version,contact_id,entry_key,variant,status,reason,occurrence,due_at,entered_at,series_member_id)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (workspace_id,message_id,entry_key) DO NOTHING`,
     [
       w,
-      crypto.randomUUID(),
+      id,
       m.id,
       version,
       contactId,
@@ -363,8 +372,10 @@ export async function enter(db: Sql, w: string, m: { id: string }, def: Outbound
       occurrence,
       dueAt.toISOString(),
       control ? now.toISOString() : null,
+      memberId,
     ],
   );
+  return id;
 }
 
 /** The most people a launch enters a minute in a workspace, until plans set their own (phase 17 S2, decision 12). */
@@ -413,6 +424,8 @@ export async function outboundOnEvent(db: Sql, w: string, contactId: string, nam
     if (m.def.delivery.mode === "event" && m.def.delivery.event?.name === name && (await inAudience(db, w, m.def, contactId, now.getTime())))
       await enter(db, w, m, m.def, m.version, contactId, `event:${eventId}`, new Date(occurredAt.getTime() + m.def.delivery.event.delayMinutes * 60_000), now);
   }
+  // O9a: the series it starts, ends or moves someone on in.
+  await (await import("./outbound-series")).seriesOnEvent(db, w, contactId, name, occurredAt, now);
 }
 
 /** The local offset (minutes east of UTC) of `timezone` at `at`. */
@@ -463,6 +476,8 @@ export async function outboundSweep(connect: Connect, w: string, now = new Date(
     }
     return launched;
   }).then(async (launched) => {
+    // O9a: people move on through their series first, so an email they've come to goes out now.
+    await (await import("./outbound-series")).seriesSweep(connect, w, now);
     // O4a: emails aren't asked for by the messenger: their due entries are admitted here.
     const { emailSweep } = await import("./email-campaign");
     await emailSweep(connect, w, now);
@@ -487,7 +502,7 @@ export async function managed(db: Sql, w: string, principal: string) {
   return t;
 }
 /** What's wrong with a definition here (on top of its own checks): its type, sender and segment. */
-async function problemsHere(db: Sql, w: string, def: OutboundDefinition, messageId?: string) {
+export async function problemsHere(db: Sql, w: string, def: OutboundDefinition, messageId?: string) {
   const out = await oneVersionProblems(db, w, def, messageId);
   // O5: a test only once A/B tests are on; version B gets the same checks here as A, said as B's.
   if (def?.test && !(await featureOn(db, w, AB_FLAG))) out.unshift("A/B tests are not enabled for this workspace.");
@@ -673,7 +688,7 @@ export async function readOutbound(db: Sql, w: string, principal: string) {
   const s = await settingsOf(db, w);
   const messages = (
     await db.query<{ id: string; title: string; type: string; state: string; live_version: number | null; updated_at: Date; draft: OutboundDefinition }>(
-      "SELECT id,title,type,state,live_version,updated_at,draft FROM outbound_messages WHERE workspace_id=$1 AND state<>'archived' ORDER BY updated_at DESC,id",
+      "SELECT id,title,type,state,live_version,updated_at,draft FROM outbound_messages WHERE workspace_id=$1 AND state<>'archived' AND series_id IS NULL ORDER BY updated_at DESC,id",
       [w],
     )
   ).rows;
@@ -712,6 +727,8 @@ export async function readOutbound(db: Sql, w: string, principal: string) {
       ...(await (await import("./outbound-checklists")).checklistChoices(db, w)),
       // O4c: whether texts and WhatsApp broadcasts can be made, and what they offer.
       broadcasts: await (await import("./outbound-broadcasts")).broadcastChoices(db, w),
+      // O9a: whether series can be made.
+      series: await featureOn(db, w, SERIES_FLAG),
       // O5: whether A/B tests can be added.
       abTests: await featureOn(db, w, AB_FLAG),
       // P2a: only segments of people can be an audience.
@@ -730,7 +747,7 @@ export async function readOutboundMessage(db: Sql, w: string, principal: string,
   await managed(db, w, principal);
   const m = (
     await db.query<{ id: string; title: string; type: string; state: string; live_version: number | null; draft: OutboundDefinition; draft_revision: number }>(
-      "SELECT id,title,type,state,live_version,draft,draft_revision FROM outbound_messages WHERE workspace_id=$1 AND id=$2",
+      "SELECT id,title,type,state,live_version,draft,draft_revision FROM outbound_messages WHERE workspace_id=$1 AND id=$2 AND series_id IS NULL",
       [w, id],
     )
   ).rows[0];
@@ -840,7 +857,7 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
       return readOutboundMessage(db, w, principal, id);
     }
     const id = String(p.id ?? "");
-    const m = (await db.query<{ state: string; type: string; draft: OutboundDefinition; live_version: number | null; draft_revision: number; draft_by: string | null }>("SELECT state,type,draft,live_version,draft_revision,draft_by FROM outbound_messages WHERE workspace_id=$1 AND id=$2 FOR UPDATE", [w, id])).rows[0];
+    const m = (await db.query<{ state: string; type: string; draft: OutboundDefinition; live_version: number | null; draft_revision: number; draft_by: string | null }>("SELECT state,type,draft,live_version,draft_revision,draft_by FROM outbound_messages WHERE workspace_id=$1 AND id=$2 AND series_id IS NULL FOR UPDATE", [w, id])).rows[0];
     assert(m && m.state !== "archived", "OUTBOUND_NOT_FOUND", "That message isn't available.", 404);
     if (p.action === "save") {
       const def = (p.definition ?? m.draft) as OutboundDefinition;

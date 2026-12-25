@@ -68,7 +68,7 @@ const OPS: Record<Op, string> = {
   has_not: "doesn't have",
 };
 /** Words for an operator on a particular field, where the general ones read wrongly. */
-const opLabel = (field: string, op: Op) => (field === "companies" ? (op === "is_set" ? "in a company" : "in no company") : OPS[op]);
+export const opLabel = (field: string, op: Op) => (field === "companies" ? (op === "is_set" ? "in a company" : "in no company") : OPS[op]);
 const ago = (iso: string | null) => {
   if (!iso) return "—";
   const d = (Date.now() - Date.parse(iso)) / 86_400_000;

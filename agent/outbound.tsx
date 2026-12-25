@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { PersonTags, type PersonTag } from "./sidebar-tags";
-import { ArrowLeft, ClipboardList, Download, Mail, Info, ListChecks, Megaphone, MessageCircle, MessageSquare, Newspaper, Pause, Play, Plus, Route, Rss, Send, Smartphone, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, ClipboardList, Download, Mail, Info, ListChecks, Megaphone, MessageCircle, MessageSquare, Newspaper, Pause, Play, Plus, Route, Rss, Send, Smartphone, Trash2, Upload, Waypoints } from "lucide-react";
 import { api, InboxError } from "./api";
 import { EmptyState, LoadFailed, NoMatches } from "./empty";
 import { ShowMenuButton, SideMenu, useSideMenu } from "./shell";
@@ -22,6 +22,8 @@ import { blankQuestion } from "../lib/survey";
 import type { SurveyResults } from "../server/outbound-surveys";
 import type { AnchorHealth } from "../server/outbound-tooltips";
 
+/** O9a: series, whose canvas (React Flow) is loaded when it's opened. */
+const SeriesArea = lazy(() => import("./outbound-series").then((m) => ({ default: m.SeriesArea })));
 const Composer = lazy(() => import("./composer").then((m) => ({ default: m.Composer })));
 
 /**
@@ -63,7 +65,7 @@ type Stats = {
 type AbGroup = { n: number; converted: number; measured: number; measuredConverted: number; versusControl: string | null };
 type AbStats = { running: boolean; sampleSize: number; goalDays: number | null; ready: boolean; winner: "a" | "b" | null; verdict: string; a: AbGroup; b: AbGroup };
 type Row = { id: string; title: string; type: OutboundType; state: string; liveVersion: number | null; updatedAt: string; stats: Stats };
-type Choices = {
+export type Choices = {
   teammates: { id: string; name: string }[];
   subscriptions: { id: string; name: string }[];
   segments: { id: string; name: string }[];
@@ -96,6 +98,8 @@ type Choices = {
   builder?: { sites: string[] } | null;
   /** O5: whether A/B tests can be added. */
   abTests?: boolean;
+  /** O9a: whether series can be made. */
+  series?: boolean;
   /** O4c: whether texts and WhatsApp broadcasts can be made, their subscription types, the brands that can text, the approved templates. */
   broadcasts?: {
     sms: boolean;
@@ -134,10 +138,25 @@ const VIEWS = [
   { id: "paused", label: "Paused" },
 ] as const;
 const STATE: Record<string, string> = { live: "Live", draft: "Draft", paused: "Paused", archived: "Archived" };
-const TYPES = { chat: "Chat", banner: "Banner", email: "Email", post: "Post", sms: "Text", whatsapp: "WhatsApp", news: "News item", survey: "Survey", tooltip: "Tooltip", checklist: "Checklist", tour: "Product tour" } as const;
+export const TYPES = { chat: "Chat", banner: "Banner", email: "Email", post: "Post", sms: "Text", whatsapp: "WhatsApp", news: "News item", survey: "Survey", tooltip: "Tooltip", checklist: "Checklist", tour: "Product tour" } as const;
 const TEMPLATE_NAMES = { plain: "Plain", personal: "Personal", company: "Company" } as const;
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : "—");
+
+/** What audience rules can name. */
+export const directoryOf = (choices: Choices): Directory => ({
+  segments: [],
+  attributes: choices.attributes,
+  events: choices.events,
+  subscriptions: [
+    ...choices.subscriptions.map((s) => ({ ...s, channel: "in_app" })),
+    ...(choices.emailSubscriptions ?? []).map((s) => ({ ...s, channel: "email" })),
+    ...(choices.broadcasts?.smsSubscriptions ?? []).map((s) => ({ ...s, channel: "sms" })),
+    ...(choices.broadcasts?.whatsappSubscriptions ?? []).map((s) => ({ ...s, channel: "whatsapp" })),
+  ],
+  tags: choices.tags ?? [],
+  companyAttributes: choices.companyAttributes ?? [],
+});
 
 export function Outbound({ open, onOpen }: { open: string | null; onOpen: (page: string | null) => void }) {
   const menu = useSideMenu("outbound");
@@ -156,8 +175,19 @@ export function Outbound({ open, onOpen }: { open: string | null; onOpen: (page:
   useEffect(() => {
     void load();
   }, [load, open]);
-  const view = open && !open.startsWith("m/") ? open : "all";
+  const seriesId = list?.choices.series && open?.startsWith("s/") ? open.slice(2) : null;
+  const series = !!list?.choices.series && (open === "series" || !!seriesId);
+  const view = series ? "" : open && VIEWS.some((v) => v.id === open) ? open : "all";
   const messageId = open?.startsWith("m/") ? open.slice(2) : null;
+  // One series fills the area, as a workflow does.
+  if (list && seriesId)
+    return (
+      <section className="pg-workspace pg-wf" aria-label="Outbound">
+        <Suspense fallback={<div className="pg-wf-builder" aria-busy="true" />}>
+          <SeriesArea id={seriesId} choices={list.choices} menu={null} onOpen={onOpen} />
+        </Suspense>
+      </section>
+    );
   return (
     <section className="pg-workspace pg-wf" aria-label="Outbound">
       <div className="pg-area">
@@ -174,6 +204,16 @@ export function Outbound({ open, onOpen }: { open: string | null; onOpen: (page:
                 </button>
               </li>
             ))}
+            {list?.choices.series && (
+              <li data-hue="violet">
+                <button aria-current={series ? "page" : undefined} onClick={() => onOpen("series")}>
+                  <span className="pg-menu-entry-icon" aria-hidden="true">
+                    <Waypoints size={16} />
+                  </span>
+                  <span className="pg-menu-entry-name">Series</span>
+                </button>
+              </li>
+            )}
           </ul>
         </SideMenu>
         <div className="pg-area-main">
@@ -183,7 +223,11 @@ export function Outbound({ open, onOpen }: { open: string | null; onOpen: (page:
               {error}
             </p>
           )}
-          {messageId && list ? (
+          {series && list ? (
+            <Suspense fallback={null}>
+              <SeriesArea id={null} choices={list.choices} menu={<ShowMenuButton state={menu} />} onOpen={onOpen} />
+            </Suspense>
+          ) : messageId && list ? (
             <Editor key={messageId} id={messageId} choices={list.choices} menu={<ShowMenuButton state={menu} />} onBack={() => onOpen(null)} onChanged={() => void load()} />
           ) : (
             list && <MessageList list={list} view={view} menu={<ShowMenuButton state={menu} />} onOpen={(id) => onOpen("m/" + id)} />
@@ -437,19 +481,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
     setDef({ ...def, ...rest, test: { ...def.test!, content } });
   };
   const running = !!d.stats.test?.running;
-  const dir: Directory = {
-    segments: [],
-    attributes: choices.attributes,
-    events: choices.events,
-    subscriptions: [
-      ...choices.subscriptions.map((s) => ({ ...s, channel: "in_app" })),
-      ...(choices.emailSubscriptions ?? []).map((s) => ({ ...s, channel: "email" })),
-      ...(choices.broadcasts?.smsSubscriptions ?? []).map((s) => ({ ...s, channel: "sms" })),
-      ...(choices.broadcasts?.whatsappSubscriptions ?? []).map((s) => ({ ...s, channel: "whatsapp" })),
-    ],
-    tags: choices.tags ?? [],
-    companyAttributes: choices.companyAttributes ?? [],
-  };
+  const dir = directoryOf(choices);
   const save = (done = "Saved.", over = false) => act({ action: "save", title, definition: def, ...(choices.builder && !over ? { revision: d.revision } : {}) }, done);
   const m = d.message;
   return (
@@ -749,7 +781,7 @@ function Section({ title, description, children }: { title: string; description?
   );
 }
 
-function SendTimeRules({ rules, onChange }: { rules: SendTimeRule[]; onChange: (r: SendTimeRule[]) => void }) {
+export function SendTimeRules({ rules, onChange }: { rules: SendTimeRule[]; onChange: (r: SendTimeRule[]) => void }) {
   const upd = (i: number, r: SendTimeRule) => onChange(rules.map((x, j) => (j === i ? r : x)));
   return (
     <div className="pg-settings-stack">
@@ -1186,7 +1218,7 @@ function AbTestFields({ def, running, set, onRemove }: { def: OutboundDefinition
 }
 
 /** The content editors for a message's type (O5: for version A, or for B with B's content). */
-function ContentEditor({ def, choices, set, messageId }: { def: OutboundDefinition; choices: Choices; set: (x: Partial<OutboundDefinition>) => void; messageId: string }) {
+export function ContentEditor({ def, choices, set, messageId, inSeries }: { def: OutboundDefinition; choices: Choices; set: (x: Partial<OutboundDefinition>) => void; messageId: string; /** O9a: it's a series' own, so it's only started by the series. */ inSeries?: boolean }) {
   return (
     <>
       {def.type === "email" || def.type === "post" || def.type === "sms" || def.type === "news" ? (
@@ -1215,7 +1247,7 @@ function ContentEditor({ def, choices, set, messageId }: { def: OutboundDefiniti
       ) : def.type === "checklist" ? (
         <ChecklistContent def={def} events={choices.events} articles={choices.articles ?? []} tours={choices.liveTours ?? []} set={set} />
       ) : def.type === "tour" ? (
-        <TourContent def={def} id={messageId} events={choices.events} set={set} />
+        <TourContent def={def} id={messageId} events={choices.events} set={set} inSeries={inSeries} />
       ) : def.type === "chat" ? (
         <>
           <label className="pg-settings-field">
