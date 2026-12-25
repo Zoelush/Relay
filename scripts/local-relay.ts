@@ -324,6 +324,10 @@ export async function startLocalRelay(
     exampleTooltips?: boolean;
     /** Phase 13 O7b: checklists (on unless false). */
     outboundChecklistFlag?: boolean;
+    /** Product tours (phase 13 O8a), on unless turned off. */
+    outboundTourFlag?: boolean;
+    /** Phase 13 O8a: seed a live tour of the demo page for signed-in users, and a draft (the dev server, and the O8a spec). */
+    exampleTours?: boolean;
     /** Phase 13 O7b: seed a live checklist for signed-in users, and a draft (the dev server, and the O7b spec). */
     exampleChecklists?: boolean;
     /** Reporting (phase 14 R1), on unless turned off. */
@@ -986,6 +990,11 @@ export async function startLocalRelay(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_checklist_v1'",
         [w, options.outboundChecklistFlag !== false],
       );
+      // Product tours (phase 13, O8a).
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_tour_v1'",
+        [w, options.outboundTourFlag !== false],
+      );
       // Tooltips (phase 13, O7a).
       await sql.query(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_tooltip_v1'",
@@ -1534,6 +1543,41 @@ export async function startLocalRelay(
         await q.query("INSERT INTO outbound_versions(workspace_id,message_id,version,definition,published_by) VALUES('demo','tooltip-alerts',1,$1,'owner')", [JSON.stringify(live)]);
         const draft = tooltip({ text: "Ask us anything: we usually answer within a few minutes.", targets: [{ by: "selector", value: "#open-support" }], show: "marker" });
         await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','tooltip-support','tooltip','Tooltip: asking for help','draft',$1,'owner','owner')", [JSON.stringify(draft)]);
+      }
+      // O8a: a tour of the demo page for signed-in users, on pages with "tours" in the address, then on
+      // to another page and back; and a draft with choices.
+      if (options.exampleTours && options.outboundTourFlag !== false) {
+        const step = (id: string, x: Record<string, unknown>) => ({ id, title: "", text: "", targets: [], side: "auto", page: null, advance: "button", event: null, buttons: [], then: "next", ...x });
+        const tour = (content: Record<string, unknown>) => ({
+          ...def,
+          type: "tour",
+          content: { text: "", steps: [], autoStart: true, ...content },
+          audience: { segmentId: "all-users", rules: { match: "all", rules: [] }, sendTime: [{ field: "page_url", op: "contains", value: "tours" }] },
+          delivery: { mode: "ongoing" },
+          reentry: { mode: "once" },
+          cap: null,
+          quietHours: false,
+          goal: null,
+          holdoutPercent: 0,
+        });
+        const live = tour({
+          steps: [
+            step("help", { title: "Welcome to Acme", text: "Need a hand? This opens a conversation with us.", targets: [{ by: "selector", value: "#open-support" }] }),
+            step("alerts", { title: "Turn on alerts", text: "Press this button, so you never miss a reply.", targets: [{ by: "tag", value: "reply-alerts" }], advance: "press" }),
+            step("reports", { title: "Your reports", text: "Everything you export is on this page.", targets: [{ by: "text", value: "Open the local agent inbox" }], page: "/reports", then: "end" }),
+          ],
+        });
+        await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,live_version,created_by,updated_by) VALUES('demo','tour-welcome','tour','Tour: welcome','live',$1,1,'owner','owner')", [JSON.stringify(live)]);
+        await q.query("INSERT INTO outbound_versions(workspace_id,message_id,version,definition,published_by) VALUES('demo','tour-welcome',1,$1,'owner')", [JSON.stringify(live)]);
+        const draft = tour({
+          autoStart: false,
+          steps: [
+            step("what", { title: "What are you here for?", text: "Choose one, and we'll show you around.", buttons: [{ label: "Getting help", to: "help" }, { label: "Alerts", to: "alerts" }, { label: "Not now", to: "end" }] }),
+            step("help", { title: "Getting help", text: "Open a conversation here.", targets: [{ by: "selector", value: "#open-support" }], then: "end" }),
+            step("alerts", { title: "Alerts", text: "Turn them on here.", targets: [{ by: "tag", value: "reply-alerts" }], then: "end" }),
+          ],
+        });
+        await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','tour-choices','tour','Tour: look around','draft',$1,'owner','owner')", [JSON.stringify(draft)]);
       }
       // O7b: a checklist for signed-in users: a task done by its event, one with an article, one with a page.
       if (options.exampleChecklists && options.outboundChecklistFlag !== false) {
@@ -2455,7 +2499,10 @@ export async function startLocalRelay(
     // Development-only signed customer (loopback fixture): `?user=jo` boots the messenger as a
     // verified customer, and /demo/portal-link?user=jo is a signed link into the portal, as the
     // customer's own site would build them with its identity key.
-    const demoUser = url.searchParams.get("user");
+    // The Reports page remembers who signed in on the page before, as a site would (phase 13 O8a: a
+    // tour goes on there).
+    const remembered = url.pathname === "/reports" ? /(?:^|; )demo-user=([\w.-]{1,64})/.exec(req.headers.get("cookie") ?? "")?.[1] : undefined;
+    const demoUser = url.searchParams.get("user") ?? remembered ?? null;
     if (url.pathname === "/demo/portal-link" && demoUser) {
       const token = await demoIdentity(demoUser);
       return new Response(null, {
@@ -2483,12 +2530,13 @@ export async function startLocalRelay(
     const baseline = url.searchParams.has("baseline");
     // The test site allows images from Relay, as the install guide asks for an uploaded launcher
     // logo (messenger M5).
-    const body = `<article><p>Relay / integration test</p><h1>A deliberately unfriendly host page</h1><p>This page applies aggressive styles to every element, button and iframe. Relay's controls stay inside their own document and shadow root.</p><button id="open-support">Open support</button><button id="notifications" data-relay-target="reply-alerts">Enable reply notifications</button><p><a href="/agent">Open the local agent inbox</a></p><p id="anchor">This paragraph must not move when the messenger boots or opens.</p></article>${baseline ? "" : `<script src="/demo/boot.js${(() => { const q = new URLSearchParams(); for (const k of ["user", "workspace", "brand"]) if (url.searchParams.get(k)) q.set(k, url.searchParams.get(k)!); return q.size ? "?" + q : ""; })()}" defer></script><script src="${apiOrigin}/messenger/loader.js" async></script>`}`;
+    const body = `<article><p>Relay / integration test</p><h1>A deliberately unfriendly host page</h1><p>This page applies aggressive styles to every element, button and iframe. Relay's controls stay inside their own document and shadow root.</p><button id="open-support">Open support</button><button id="notifications" data-relay-target="reply-alerts">Enable reply notifications</button><p><a href="/agent">Open the local agent inbox</a></p><p id="anchor">This paragraph must not move when the messenger boots or opens.</p></article>${baseline ? "" : `<script src="/demo/boot.js${(() => { const q = new URLSearchParams(); for (const k of ["workspace", "brand"]) if (url.searchParams.get(k)) q.set(k, url.searchParams.get(k)!); if (demoUser) q.set("user", demoUser); return q.size ? "?" + q : ""; })()}" defer></script><script src="${apiOrigin}/messenger/loader.js" async></script>`}`;
     return new Response(
       `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relay hostile host</title><link rel="stylesheet" href="/demo/hostile.css"></head><body>${body}</body></html>`,
       {
         headers: {
           "content-type": "text/html",
+          ...(demoUser && /^[\w.-]{1,64}$/.test(demoUser) ? { "set-cookie": `demo-user=${demoUser}; Path=/reports; HttpOnly; SameSite=Lax` } : {}),
           "content-security-policy": `default-src 'none'; script-src 'self' ${apiOrigin}; style-src 'self' ${apiOrigin}; frame-src ${apiOrigin}; connect-src 'self' ${apiOrigin} ${apiOrigin.replace("http", "ws")}; img-src 'self' ${apiOrigin}; object-src 'none'; base-uri 'none'; form-action 'none'`,
         },
       },
@@ -2627,6 +2675,7 @@ if (
     exampleSurveys: true,
     exampleTooltips: true,
     exampleChecklists: true,
+    exampleTours: true,
     exampleWorkflow: true,
     apiPort: Number(process.env.RELAY_LOCAL_API_PORT ?? 8788),
     hostPort: Number(process.env.RELAY_LOCAL_HOST_PORT ?? 8789),

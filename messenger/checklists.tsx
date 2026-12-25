@@ -80,6 +80,7 @@ export function ChecklistPage({
   ask,
   onBack,
   onNavigate,
+  onTour,
 }: {
   list: ShownChecklist;
   t: Strings;
@@ -91,6 +92,8 @@ export function ChecklistPage({
   onBack: () => void;
   /** Takes the page itself to an address on the same site. */
   onNavigate: (url: string) => void;
+  /** O8a: starts a tour on the page. */
+  onTour: (id: string) => void;
 }) {
   const first = c.tasks.find((x) => !x.done)?.id ?? null;
   const [open, setOpen] = useState<string | null>(first),
@@ -185,7 +188,7 @@ export function ChecklistPage({
               <div className="checklist-body">
                 {x.text && <p dir="auto">{x.text}</p>}
                 <div className="checklist-act">
-                  <TaskAction task={x} site={site} onNavigate={onNavigate} onArticle={(articleId) => openArticle({ id: articleId, task: x.id })} />
+                  <TaskAction task={x} site={site} onNavigate={onNavigate} onTour={onTour} onArticle={(articleId) => openArticle({ id: articleId, task: x.id })} />
                   {!x.done && !x.byEvent && (
                     <button
                       className="checklist-mark"
@@ -216,12 +219,18 @@ export function ChecklistPage({
   );
 }
 
-function TaskAction({ task, site, onNavigate, onArticle }: { task: ShownTask; site: string; onNavigate: (url: string) => void; onArticle: (id: string) => void }) {
+function TaskAction({ task, site, onNavigate, onTour, onArticle }: { task: ShownTask; site: string; onNavigate: (url: string) => void; onTour: (id: string) => void; onArticle: (id: string) => void }) {
   const a = task.action;
   if (!a) return null;
   if (a.kind === "article")
     return (
       <button className="primary" onClick={() => onArticle(a.articleId)}>
+        {a.label}
+      </button>
+    );
+  if (a.kind === "tour")
+    return (
+      <button className="primary" onClick={() => onTour(a.tourId)}>
         {a.label}
       </button>
     );

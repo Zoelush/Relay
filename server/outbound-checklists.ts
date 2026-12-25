@@ -5,6 +5,7 @@ import { admit, entryKey, inAudience, liveMessages, outboundOn, prepare, version
 import { personOf, withFamily, type Person } from "./outbound-news";
 import { enabled as helpEnabled } from "./help-content";
 import { readableArticles, type MessengerScope } from "./help-messenger";
+import { liveTourIds } from "./outbound-tours";
 import type { ChecklistTask, OutboundDefinition } from "../lib/outbound";
 
 /**
@@ -109,6 +110,8 @@ export async function checklistsFor(db: Sql, s: MessengerScope, now = new Date()
   const shown = found.sort((a, b) => Number(a.finished) - Number(b.finished)).slice(0, CHECKLISTS_ON_HOME);
   // An article they can't read (unpublished since, or for signed-in customers) has no button.
   const articles = await readableArticles(db, s, [...new Set(shown.flatMap((x) => tasksOf(x.m.def).flatMap((t) => (t.action?.kind === "article" ? [t.action.articleId] : []))))]);
+  // O8a: nor has a tour that isn't live.
+  const tours = await liveTourIds(db, w, [...new Set(shown.flatMap((x) => tasksOf(x.m.def).flatMap((t) => (t.action?.kind === "tour" ? [t.action.tourId] : []))))]);
   return shown.map(({ m, e, done, finished }) => {
     const c = m.def.content;
     const tasks = tasksOf(m.def).map((t) => ({
@@ -117,7 +120,7 @@ export async function checklistsFor(db: Sql, s: MessengerScope, now = new Date()
       text: t.text,
       done: done.has(t.id),
       byEvent: !!t.event,
-      action: t.action?.kind === "article" && !articles.has(t.action.articleId) ? null : t.action,
+      action: (t.action?.kind === "article" && !articles.has(t.action.articleId)) || (t.action?.kind === "tour" && !tours.has(t.action.tourId)) ? null : t.action,
     }));
     return { entryId: e.id, title: c.title ?? "", text: c.text, thanks: c.thanks ?? "", tasks, done: tasks.filter((t) => t.done).length, finished, canHide: finished || c.dismissible !== false };
   });
@@ -177,7 +180,9 @@ export async function checklistProblemsHere(db: Sql, w: string, def: OutboundDef
   const tracked = new Set((await db.query<{ name: string }>("SELECT name FROM event_definitions WHERE workspace_id=$1 AND name=ANY($2::text[]) AND archived_at IS NULL", [w, events])).rows.map((r) => r.name));
   const ids = tasks.flatMap((t) => (t.action?.kind === "article" ? [t.action.articleId] : []));
   const readable = new Set(ids.length && (await helpEnabled(db, w)) ? (await db.query<{ id: string }>(`SELECT DISTINCT r.id ${ARTICLES} AND r.id=ANY($2::text[])`, [w, ids])).rows.map((r) => r.id) : []);
+  const tours = await liveTourIds(db, w, tasks.flatMap((t) => (t.action?.kind === "tour" ? [t.action.tourId] : [])));
   tasks.forEach((t, i) => {
+    if (t.action?.kind === "tour" && !tours.has(t.action.tourId)) out.push(`Task ${i + 1}: its tour isn't live.`);
     if (t.event && !tracked.has(t.event)) out.push(`Task ${i + 1}: the event “${t.event}” isn't tracked, so it would never be done.`);
     if (t.action?.kind === "article" && !readable.has(t.action.articleId)) out.push(`Task ${i + 1}: its article isn't published in a help center.`);
   });

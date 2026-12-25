@@ -12,7 +12,7 @@ const WAYS: Record<AnchorTarget["by"], { name: string; label: string; example: s
   selector: { name: "A CSS selector", label: "CSS selector", example: "#export, .toolbar .export" },
   text: { name: "The text on a button or link", label: "Its text", example: "Export report" },
 };
-const SIDES = { auto: "Where there's room", top: "Above", bottom: "Below", left: "Left", right: "Right" } as const;
+export const SIDES = { auto: "Where there's room", top: "Above", bottom: "Below", left: "Left", right: "Right" } as const;
 /** Whether this browser reads it as a CSS selector. */
 const isSelector = (value: string) => {
   try {
@@ -23,11 +23,61 @@ const isSelector = (value: string) => {
   }
 };
 
+/** How its element is found: up to three ways, tried in order (a tooltip's, and each step of a tour's). */
+export function Ways({ targets, least = 1, onChange }: { targets: AnchorTarget[]; least?: number; onChange: (targets: AnchorTarget[]) => void }) {
+  const target = (i: number, t: AnchorTarget) => onChange(targets.map((x, j) => (j === i ? t : x)));
+  return (
+    <>
+      {targets.map((t, i) => (
+        <div key={i} className="pg-tooltip-way" role="group" aria-label={targets.length > 1 ? `Way ${i + 1} to find it` : "How to find it"}>
+          <div className="pg-settings-row">
+            <label className="pg-settings-field">
+              <span className="pg-settings-label">{i ? "If that's not there, by" : "Find it by"}</span>
+              <select value={t.by} onChange={(e) => target(i, { by: e.target.value as AnchorTarget["by"], value: "" })}>
+                {Object.entries(WAYS).map(([by, w]) => (
+                  <option key={by} value={by}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="pg-settings-field">
+              <span className="pg-settings-label">{WAYS[t.by].label}</span>
+              <input value={t.value} placeholder={`For example: ${WAYS[t.by].example}`} spellCheck={false} autoCapitalize="none" onChange={(e) => target(i, { ...t, value: e.target.value })} />
+            </label>
+            {targets.length > least && (
+              <button type="button" className="pg-wf-link pg-tooltip-remove" aria-label={`Remove way ${i + 1}`} onClick={() => onChange(targets.filter((_, j) => j !== i))}>
+                <Trash2 size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          {t.by === "tag" && (
+            <p className="pg-muted">
+              Your developer adds <code>data-relay-target=&quot;{t.value.trim() || "export-button"}&quot;</code> to the element. It keeps working when the page is redesigned.
+            </p>
+          )}
+          {t.by === "selector" &&
+            (t.value.trim() && !isSelector(t.value) ? (
+              <p className="pg-attr-error">That isn&apos;t a CSS selector.</p>
+            ) : (
+              <p className="pg-muted">The first element it finds that&apos;s showing. A change to the page can break it.</p>
+            ))}
+          {t.by === "text" && <p className="pg-muted">The whole text, in any capitals. It isn&apos;t found where the page is in another language.</p>}
+        </div>
+      ))}
+      {targets.length < 3 && (
+        <button type="button" className="pg-zoe-secondary pg-tooltip-add" onClick={() => onChange([...targets, { by: targets.some((t) => t.by === "selector") ? "text" : "selector", value: "" }])}>
+          <Plus size={14} aria-hidden="true" /> Add another way to find it
+        </button>
+      )}
+    </>
+  );
+}
+
 export function TooltipContent({ def, set }: { def: OutboundDefinition; set: (x: Partial<OutboundDefinition>) => void }) {
   const c = def.content;
   const targets = c.targets ?? [];
   const put = (x: Partial<OutboundContent>) => set({ content: { ...c, ...x } });
-  const target = (i: number, t: AnchorTarget) => put({ targets: targets.map((x, j) => (j === i ? t : x)) });
   const link = (x: Partial<{ label: string; url: string }>) => {
     const next = { label: c.action?.label ?? "", url: c.action?.url ?? "", ...x };
     put({ action: next.label || next.url ? next : null });
@@ -54,48 +104,7 @@ export function TooltipContent({ def, set }: { def: OutboundDefinition; set: (x:
       </div>
 
       <h4 className="pg-tooltip-head">Which element it&apos;s on</h4>
-      {targets.map((t, i) => (
-        <div key={i} className="pg-tooltip-way" role="group" aria-label={targets.length > 1 ? `Way ${i + 1} to find it` : "How to find it"}>
-          <div className="pg-settings-row">
-            <label className="pg-settings-field">
-              <span className="pg-settings-label">{i ? "If that's not there, by" : "Find it by"}</span>
-              <select value={t.by} onChange={(e) => target(i, { by: e.target.value as AnchorTarget["by"], value: "" })}>
-                {Object.entries(WAYS).map(([by, w]) => (
-                  <option key={by} value={by}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="pg-settings-field">
-              <span className="pg-settings-label">{WAYS[t.by].label}</span>
-              <input value={t.value} placeholder={`For example: ${WAYS[t.by].example}`} spellCheck={false} autoCapitalize="none" onChange={(e) => target(i, { ...t, value: e.target.value })} />
-            </label>
-            {targets.length > 1 && (
-              <button type="button" className="pg-wf-link pg-tooltip-remove" aria-label={`Remove way ${i + 1}`} onClick={() => put({ targets: targets.filter((_, j) => j !== i) })}>
-                <Trash2 size={14} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-          {t.by === "tag" && (
-            <p className="pg-muted">
-              Your developer adds <code>data-relay-target=&quot;{t.value.trim() || "export-button"}&quot;</code> to the element. It keeps working when the page is redesigned.
-            </p>
-          )}
-          {t.by === "selector" &&
-            (t.value.trim() && !isSelector(t.value) ? (
-              <p className="pg-attr-error">That isn&apos;t a CSS selector.</p>
-            ) : (
-              <p className="pg-muted">The first element it finds that&apos;s showing. A change to the page can break it.</p>
-            ))}
-          {t.by === "text" && <p className="pg-muted">The whole text, in any capitals. It isn&apos;t found where the page is in another language.</p>}
-        </div>
-      ))}
-      {targets.length < 3 && (
-        <button type="button" className="pg-zoe-secondary pg-tooltip-add" onClick={() => put({ targets: [...targets, { by: targets.some((t) => t.by === "selector") ? "text" : "selector", value: "" }] })}>
-          <Plus size={14} aria-hidden="true" /> Add another way to find it
-        </button>
-      )}
+      <Ways targets={targets} onChange={(targets) => put({ targets })} />
 
       <div className="pg-settings-row">
         <label className="pg-settings-field">

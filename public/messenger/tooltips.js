@@ -9,61 +9,15 @@
  */
 (() => {
   "use strict";
-  /** `config()`: the loader's; `text(key)`: its words; `report(entryId, action, more)`: tells Relay. */
-  window.Relay.tooltips = ({ config, text, report }) => {
-    const GAP = 10;
-    const EDGE = 8;
+  /** `config()`: the loader's; `text(key)`: its words; `report(entryId, action, more)`: tells Relay; `elements`: elements.js. */
+  window.Relay.tooltips = ({ config, text, report, elements: { find, seen, put, place } }) => {
     const REACHABLE = "a[href],button,input,select,textarea,summary,[tabindex],[contenteditable]";
-    const NAMED = "button,a[href],summary,label,[role=button],[role=link],[role=menuitem],[role=tab],input[type=button],input[type=submit]";
     let list = [];
     let tipHost, shadow, bubble, say, observer, sizes, frameId, searchTimer, openTimer, closeTimer;
     // The one that's open, and focus moved by us, which opens nothing.
     let current, moving;
-    const words = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
-    const drawn = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible";
     const reachable = (el) => [el, ...el.querySelectorAll(REACHABLE)].some((x) => x.matches(REACHABLE) && x.tabIndex >= 0 && !x.matches(":disabled"));
 
-    /** The first element on the page that one of its ways finds, in order. */
-    function find(tip) {
-      for (const t of tip.targets) {
-        try {
-          const found =
-            t.by === "text"
-              ? [...document.querySelectorAll(NAMED)].filter((el) => words(el.matches("input") ? el.value : el.textContent) === words(t.value))
-              : [...document.querySelectorAll(t.by === "tag" ? '[data-relay-target="' + CSS.escape(t.value) + '"]' : t.value)];
-          const el = found.find(drawn);
-          if (el) return el;
-        } catch {
-          // Not a selector this browser knows: the next way.
-        }
-      }
-    }
-    /** In a browser's own modal dialog, which is above everything Relay can draw. */
-    const inModal = (el) => {
-      try {
-        return !!el.closest("dialog:modal");
-      } catch {
-        return false;
-      }
-    };
-    /** What can be seen of it: null when it's off the screen, scrolled out of its box, or covered. */
-    function seen(el) {
-      if (!el.isConnected || !drawn(el) || inModal(el)) return null;
-      const r = el.getBoundingClientRect();
-      const left = Math.max(r.left, 0);
-      const top = Math.max(r.top, 0);
-      const right = Math.min(r.right, innerWidth);
-      const bottom = Math.min(r.bottom, innerHeight);
-      if (right - left < 2 || bottom - top < 2) return null;
-      const at = (x, y) => {
-        // What's on top there, but for Relay's own marker and bubble.
-        const over = document.elementsFromPoint(x, y).find((e) => e !== tipHost);
-        return over && (el.contains(over) || over.contains(el));
-      };
-      const x = (left + right) / 2;
-      const y = (top + bottom) / 2;
-      return at(x, y) || at(left + 1.5, y) || at(right - 1.5, y) || at(x, top + 1.5) || at(x, bottom - 1.5) ? { left, top, right, bottom } : null;
-    }
     /** Where a marker goes beside: a control's own box, else its words' (a heading's box is as wide as the page). */
     function wordsOf(el, box) {
       if (el.matches(REACHABLE)) return box;
@@ -73,11 +27,6 @@
       const inner = { left: Math.max(r.left, box.left), top: Math.max(r.top, box.top), right: Math.min(r.right, box.right), bottom: Math.min(r.bottom, box.bottom) };
       return inner.right - inner.left > 2 && inner.bottom - inner.top > 2 ? inner : box;
     }
-    const put = (el, x, y) => {
-      el.style.setProperty("left", Math.round(x) + "px");
-      el.style.setProperty("top", Math.round(y) + "px");
-    };
-
     /** Everything back in its place, once a frame at most. */
     function layout() {
       frameId = 0;
@@ -97,12 +46,12 @@
         }
         if (tip === current) {
           if (!box) close();
-          else if (!tip.marker) place([box], box, tip.side);
+          else if (!tip.marker) place(bubble, [box], box, tip.side);
           else {
             // Clear of the element and its marker, else (one that fills the screen) of the marker.
             const mark = tip.marker.getBoundingClientRect();
             const both = { left: Math.min(box.left, mark.left), top: Math.min(box.top, mark.top), right: Math.max(box.right, mark.right), bottom: Math.max(box.bottom, mark.bottom) };
-            place([both, mark], mark, tip.side);
+            place(bubble, [both, mark], mark, tip.side);
           }
         }
       }
@@ -110,36 +59,6 @@
     const refresh = () => {
       if (!frameId && list.length) frameId = requestAnimationFrame(layout);
     };
-    /** The bubble beside the first of `boxes` with room, on the side asked for if it can be, pointing at `aim`; never off the screen. */
-    function place(boxes, aim, side) {
-      const w = bubble.offsetWidth;
-      const h = bubble.offsetHeight;
-      const midX = (aim.left + aim.right) / 2;
-      const midY = (aim.top + aim.bottom) / 2;
-      const keep = (v, size, room) => Math.max(EDGE, Math.min(v, room - size - EDGE));
-      const around = (box) => ({
-        top: { x: keep(midX - w / 2, w, innerWidth), y: box.top - GAP - h },
-        bottom: { x: keep(midX - w / 2, w, innerWidth), y: box.bottom + GAP },
-        left: { x: box.left - GAP - w, y: keep(midY - h / 2, h, innerHeight) },
-        right: { x: box.right + GAP, y: keep(midY - h / 2, h, innerHeight) },
-      });
-      const room = (p) => p && p.x >= EDGE && p.y >= EDGE && p.x + w <= innerWidth - EDGE && p.y + h <= innerHeight - EDGE;
-      let chosen, spot;
-      for (const box of boxes) {
-        const at = around(box);
-        chosen ||= [side, "top", "bottom", "right", "left"].find((s) => room(at[s]));
-        spot ||= chosen && at[chosen];
-      }
-      if (!spot) {
-        const { bottom } = around(aim);
-        spot = { x: bottom.x, y: keep(bottom.y, h, innerHeight) };
-      }
-      put(bubble, spot.x, spot.y);
-      bubble.dataset.side = chosen || "none";
-      bubble.style.setProperty("--at-x", Math.max(12, Math.min(midX - spot.x, w - 12)) + "px");
-      bubble.style.setProperty("--at-y", Math.max(12, Math.min(midY - spot.y, h - 12)) + "px");
-    }
-
     function open(tip, spoken) {
       clearTimeout(closeTimer);
       clearTimeout(openTimer);
@@ -265,7 +184,7 @@
     function search() {
       searchTimer = undefined;
       for (const tip of list) {
-        const el = find(tip);
+        const el = find(tip.targets);
         if (el !== tip.el) {
           if (el) attach(tip, el);
           else detach(tip);

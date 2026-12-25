@@ -40,7 +40,7 @@ Relay('boot', {
 });
 ```
 
-Public commands: `boot(options)`, `open()`, `close()`, `showSpace('home'|'messages'|'help')`, `update()`, `setUser(userWithProof)`, `logout()`, `enableNotifications()`, `destroy()`. Call through `Relay(command, value)`. Listen for `relay:ready`, `relay:error`, `relay:identityRequired`, `relay:unread`, `relay:open`, `relay:close`, and `relay:logout` on `window`.
+Public commands: `boot(options)`, `open()`, `close()`, `showSpace('home'|'messages'|'help')`, `update()`, `setUser(userWithProof)`, `logout()`, `enableNotifications()`, `track({ name, metadata })`, `startTour(id)` (a live product tour, as often as asked), `destroy()`. Call through `Relay(command, value)`. Listen for `relay:ready`, `relay:error`, `relay:identityRequired`, `relay:unread`, `relay:open`, `relay:close`, and `relay:logout` on `window`.
 
 Boot starts after the host load event. Only the dependency-free loader, launcher stylesheet, brand stylesheet and bootstrap API load initially. Opening creates the iframe and loads React. The launcher lives in a closed shadow root; the messenger has its own document. Launcher controls appear only after their styles load. Position is fixed, so insertion does not reserve or change host layout.
 

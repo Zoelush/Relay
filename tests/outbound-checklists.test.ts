@@ -43,7 +43,7 @@ test("a checklist's checks", () => {
   assert.equal(isSitePath("/" + "x".repeat(500)), false);
   assert.deepEqual(link("/settings", ""), ["Task 1: label its button (40 characters at most)."]);
   assert.deepEqual(tasks(task("a", { action: { kind: "article", label: "Read", articleId: "" } })), ["Task 1: choose the article its button opens."]);
-  assert.deepEqual(tasks(task("a", { action: { kind: "video", label: "Watch" } as never })), ["Task 1: its button opens a link or a help article."]);
+  assert.deepEqual(tasks(task("a", { action: { kind: "video", label: "Watch" } as never })), ["Task 1: its button opens a link or a help article, or starts a tour."]);
   // What doesn't apply to a checklist, each in words; a goal and a control group do.
   assert.deepEqual(outboundProblems({ ...ok, delivery: { mode: "once" } }), ["A checklist is there while it's live: it has no other delivery."]);
   assert.deepEqual(outboundProblems({ ...ok, cap: { count: 1, days: 7 } }), ["Someone gets a checklist once and keeps it: it has no limit."]);
