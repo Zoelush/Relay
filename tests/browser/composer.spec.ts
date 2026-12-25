@@ -24,6 +24,20 @@ const draftRows = () =>
         )
       ).rows,
   );
+/**
+ * Waits until this page's draft is saved in full, and returns its version. A pause in typing
+ * autosaves what's there so far, and "Draft saved" is then true of that part: so the server's text
+ * is checked first. Once it's the whole text there is nothing left to save, and the version stays.
+ */
+async function savedDraft(page: Page, text: string) {
+  await expect
+    .poll(async () => (await draftRows()).map((r) => r.body), {
+      timeout: 10000,
+    })
+    .toEqual([text]);
+  await expect(page.getByText("Draft saved")).toBeVisible({ timeout: 10000 });
+  return Number((await draftRows())[0].version);
+}
 async function openInbox(page: Page, row: RegExp) {
   await page.goto(relay.hostOrigin + "/agent");
   await expect(page.getByRole("status")).toHaveText("● Live");
@@ -141,7 +155,8 @@ test("a draft edited in two tabs conflicts, and either choice resolves without l
   await openInbox(tabA, /Draft conflict fixture/);
   await editor(tabA).click();
   await tabA.keyboard.type("Written in tab A");
-  await expect(tabA.getByText("Draft saved")).toBeVisible({ timeout: 10000 });
+  // How many saves that took depends on how fast it was typed; what follows counts from here.
+  const version = await savedDraft(tabA, "Written in tab A");
 
   await editor(tabB).click();
   await tabB.keyboard.type("Written in tab B");
@@ -153,10 +168,8 @@ test("a draft edited in two tabs conflicts, and either choice resolves without l
     useInnerText: true,
   });
   await conflictB.getByRole("button", { name: "Keep mine" }).click();
-  await expect(tabB.getByText("Draft saved")).toBeVisible({ timeout: 10000 });
-  await expect
-    .poll(async () => (await draftRows()).map((r) => [r.body, r.version]))
-    .toEqual([["Written in tab B", "2"]]);
+  // Keeping this tab's text is exactly one more save.
+  expect(await savedDraft(tabB, "Written in tab B")).toBe(version + 1);
 
   // Tab A is now behind; its next edit conflicts and it takes the other version.
   await editor(tabA).click();
@@ -170,8 +183,9 @@ test("a draft edited in two tabs conflicts, and either choice resolves without l
     .click();
   await expect(editor(tabA)).toHaveText("Written in tab B");
   await expect(conflictA).toHaveCount(0);
-  expect((await draftRows()).map((r) => [r.body, r.version])).toEqual([
-    ["Written in tab B", "2"],
+  // Taking the other version saves nothing.
+  expect((await draftRows()).map((r) => [r.body, Number(r.version)])).toEqual([
+    ["Written in tab B", version + 1],
   ]);
   await context.close();
 });
