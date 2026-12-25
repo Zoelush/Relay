@@ -175,3 +175,66 @@ test("a draft edited in two tabs conflicts, and either choice resolves without l
   ]);
   await context.close();
 });
+
+test("taking the other version straight after typing saves nothing, and the other tab carries on", async ({
+  browser,
+}) => {
+  await tenant(relay.db.connect, "demo", async (db) => {
+    const identity = await getIdentity(db, "demo", "anonymous", "late-device");
+    await command(
+      db,
+      "demo",
+      { type: "contact", identityId: identity.identityId, brandId: "default" },
+      "late-start",
+      { action: "start", text: "Late autosave fixture" },
+    );
+    // Drafts of the tests before this one.
+    await db.query(
+      "DELETE FROM conversation_drafts WHERE workspace_id='demo'",
+    );
+  });
+  const context = await browser.newContext();
+  const tabA = await context.newPage();
+  const tabB = await context.newPage();
+  await openInbox(tabB, /Late autosave fixture/);
+  await openInbox(tabA, /Late autosave fixture/);
+  await editor(tabB).click();
+  await tabB.keyboard.type("Written in tab B");
+  await expect
+    .poll(async () => (await draftRows()).map((r) => r.body), {
+      timeout: 10000,
+    })
+    .toEqual(["Written in tab B"]);
+  await expect(tabB.getByText("Draft saved")).toBeVisible({ timeout: 10000 });
+
+  await editor(tabA).click();
+  await tabA.keyboard.type("Written in tab A");
+  const conflictA = tabA
+    .getByRole("alert")
+    .filter({ hasText: "This draft changed in another tab or device." });
+  await expect(conflictA).toBeVisible({ timeout: 10000 });
+  // Typing on while the choice waits leaves an autosave pending when it's made.
+  await tabA.keyboard.type(" and more");
+  let savesFromA = 0;
+  tabA.on("request", (r) => {
+    if (r.method() === "POST" && new URL(r.url()).pathname.endsWith("/drafts"))
+      savesFromA++;
+  });
+  await conflictA
+    .getByRole("button", { name: "Use the other version" })
+    .click();
+  await expect(editor(tabA)).toHaveText("Written in tab B");
+
+  // Tab B's autosave starts after tab A's would have: it saves, with nothing to resolve.
+  await editor(tabB).click();
+  await tabB.keyboard.press("ControlOrMeta+a");
+  await tabB.keyboard.type("Tab B carries on");
+  await expect
+    .poll(async () => (await draftRows()).map((r) => r.body), {
+      timeout: 10000,
+    })
+    .toEqual(["Tab B carries on"]);
+  await expect(tabB.getByRole("alert")).toHaveCount(0);
+  expect(savesFromA).toBe(0);
+  await context.close();
+});

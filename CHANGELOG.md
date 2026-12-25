@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: Taking the other tab's draft saves nothing
+
+- **Pressing "Use the other version" straight after typing** no longer saves the draft again a moment
+  later. The other tab was then told, wrongly, that its draft had changed elsewhere, and its next edits
+  weren't saved until someone chose a version.
+
 ## Unreleased: Choose the launcher's icon
 
 - **The launcher has an icon of its own.** The ✦ gives way to a smiling R in your brand's colour. It
