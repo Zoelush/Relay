@@ -39,6 +39,7 @@ import {
   Zap,
 } from "lucide-react";
 import { api, InboxError } from "./api";
+import { same, useHistory } from "./canvas-history";
 import { ago } from "./zoe-labels";
 import { describeGroup, describeStep, Duration, GroupEditor, StepsEditor, type Options } from "./workflow-parts";
 import { AlertBanners, type Alert } from "./workflow-runs";
@@ -106,7 +107,6 @@ const NEXT_TYPES: { type: Next["type"]; label: string }[] = [
   { type: "workflow", label: "Pass to a reusable workflow" },
 ];
 const STATE_NAMES = { draft: "Draft", live: "Live", paused: "Paused" };
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const errorText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
 /** The draft's problems, in the words publishing would use: its shape first, then its graph. */
@@ -120,37 +120,6 @@ function localProblems(def: Definition): string[] {
 }
 /** "Path B: …" → "B", to select the card a problem is about. */
 const pathOf = (problem: string) => /^Path ([A-Z]{1,2})\b/.exec(problem)?.[1] ?? null;
-
-/* ------------------------------------------------------------------------------------------ */
-/* History: undo and redo                                                                      */
-
-type HistoryState = { past: Draft[]; present: Draft; future: Draft[]; group: string | null; at: number };
-const LIMIT = 100;
-
-function useHistory(initial: Draft) {
-  const [h, setH] = useState<HistoryState>({ past: [], present: initial, future: [], group: null, at: 0 });
-  /** A change. Typing into one field within a second is one step back (`group`). */
-  const change = useCallback((next: Draft | ((d: Draft) => Draft), group: string | null = null) => {
-    setH((s) => {
-      const value = typeof next === "function" ? next(s.present) : next;
-      if (same(value, s.present)) return s;
-      const now = Date.now();
-      if (group && group === s.group && now - s.at < 1000) return { ...s, present: value, at: now };
-      return { past: [...s.past, s.present].slice(-LIMIT), present: value, future: [], group, at: now };
-    });
-  }, []);
-  const undo = useCallback(
-    () => setH((s) => (s.past.length ? { past: s.past.slice(0, -1), present: s.past[s.past.length - 1], future: [s.present, ...s.future], group: null, at: 0 } : s)),
-    [],
-  );
-  const redo = useCallback(
-    () => setH((s) => (s.future.length ? { past: [...s.past, s.present], present: s.future[0], future: s.future.slice(1), group: null, at: 0 } : s)),
-    [],
-  );
-  /** What the server saved (tidied: trimmed names, step ids). Undo still reaches earlier changes. */
-  const replace = useCallback((d: Draft) => setH((s) => ({ past: same(d, s.present) ? s.past : [...s.past, s.present].slice(-LIMIT), present: d, future: [], group: null, at: 0 })), []);
-  return { draft: h.present, change, undo, redo, replace, canUndo: h.past.length > 0, canRedo: h.future.length > 0 };
-}
 
 /* ------------------------------------------------------------------------------------------ */
 /* Cards                                                                                       */

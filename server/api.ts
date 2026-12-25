@@ -230,6 +230,7 @@ import { changeVoice, readVoice, voiceHook, type VoiceEnvironment } from "./voic
 import { apiEvents, changeEvents, messengerEvent, readEvents } from "./events";
 import { changePeople, readPeople, segmentsOn } from "./segments";
 import { changeSubscriptionTypes, preferencePage, readSubscriptionTypes } from "./subscriptions";
+import { changeSeries, readSeries, readSeriesList, readSeriesPeople } from "./outbound-series";
 import { changeOutboundMessage, changeOutboundSettings, dueBanner, dueInApp, outboundAction, outboundOn, outboundSeen, readOutbound, readOutboundEmail, readOutboundMessage } from "./outbound";
 import { duePost, postReply, postsFor, uploadList } from "./outbound-posts";
 import { dueNews, newsFor, reactToNews, readNews } from "./outbound-news";
@@ -1715,6 +1716,8 @@ async function routeApi(
             "/v1/agent/subscription-settings",
             "/v1/agent/outbound",
             "/v1/agent/outbound-message",
+            "/v1/agent/outbound-series",
+            "/v1/agent/outbound-series-people",
             "/v1/agent/outbound-email",
             "/v1/agent/survey-words",
             "/v1/agent/reporting-status",
@@ -1866,6 +1869,7 @@ async function routeApi(
               "/v1/agent/events-settings",
               "/v1/agent/subscription-settings",
               "/v1/agent/outbound-message",
+              "/v1/agent/outbound-series",
               "/v1/agent/outbound-builder",
               "/v1/agent/outbound-settings",
               "/v1/agent/outbound-email",
@@ -2468,6 +2472,9 @@ async function routeApi(
         if (url.pathname === "/v1/agent/outbound-message")
           // Phase 13 O2: a message created, saved, sized, published (now or later), paused, resumed or archived.
           return json(await tenant(env.connect, workspace, (db) => changeOutboundMessage(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
+        if (url.pathname === "/v1/agent/outbound-series")
+          // Phase 13 O9a: a series created, saved, sized, published, paused, resumed or archived, or an email of it sent as a test.
+          return json(await tenant(env.connect, workspace, (db) => changeSeries(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
         if (url.pathname === "/v1/agent/outbound-builder")
           // Phase 13 O8b: a link to build a tour or a tooltip on a page of an allowed website.
           return json(await tenant(env.connect, workspace, (db) => startBuilding(db, workspace, principal, p)));
@@ -3279,6 +3286,17 @@ async function routeApi(
       if (url.pathname === "/v1/agent/outbound-message")
         // Phase 13 O2: one message: its draft and what stops it, versions, numbers and latest entries.
         return json(await tenant(env.connect, workspace, (db) => readOutboundMessage(db, workspace, principal, url.searchParams.get("id") ?? "")));
+      if (url.pathname === "/v1/agent/outbound-series")
+        // Phase 13 O9a: the series with their numbers, or one of them (its draft, problems, versions and numbers).
+        return json(await tenant(env.connect, workspace, (db): Promise<unknown> => (url.searchParams.get("id") ? readSeries(db, workspace, principal, url.searchParams.get("id")!) : readSeriesList(db, workspace, principal))));
+      if (url.pathname === "/v1/agent/outbound-series-people")
+        // Phase 13 O9a: who is in a series and where, or one person's way through it.
+        return json(
+          await tenant(env.connect, workspace, (db) => {
+            const q = (k: string) => url.searchParams.get(k);
+            return readSeriesPeople(db, workspace, principal, { id: q("id") ?? "", status: q("status"), block: q("block"), before: q("before"), member: q("member") });
+          }),
+        );
       if (url.pathname === "/v1/agent/survey-words")
         // Phase 13 O6b: what people wrote for one of a survey's questions.
         return json(

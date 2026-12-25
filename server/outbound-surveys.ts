@@ -3,7 +3,7 @@ import { featureOn } from "./plans";
 import { resolveContact } from "./people";
 import { recordAudit } from "./audit";
 import { can } from "./policy";
-import { admit, enter, inAudience, liveMessages, managed, outboundOn, prepare, tries, versionOf } from "./outbound";
+import { admit, enter, inAudience, liveMessages, managed, outboundOn, prepare, STILL_IN, tries, versionOf } from "./outbound";
 import { personOf, withFamily } from "./outbound-news";
 import { checkAnswer, npsScore, progress, type SurveyAnswer, type SurveyQuestion } from "../lib/survey";
 import { sendTimeMatches, sentBy, type OutboundDefinition, type PageContext } from "../lib/outbound";
@@ -112,7 +112,7 @@ export async function dueSurvey(db: Sql, w: string, session: Session, ctx: Omit<
   const entries = (
     await db.query<Entry & { open: boolean; entered_at: Date }>(
       `SELECT e.id,e.message_id,e.version,e.contact_id,e.occurrence,e.dismissed_at,e.entered_at,(${OPEN}) AS open FROM outbound_entries e
-       WHERE e.workspace_id=$1 AND e.contact_id=ANY($2::text[]) AND e.status='sent' AND e.message_id=ANY($3::text[]) ORDER BY e.entered_at DESC,e.id`,
+       WHERE e.workspace_id=$1 AND e.contact_id=ANY($2::text[]) AND e.status='sent' AND e.message_id=ANY($3::text[]) AND ${STILL_IN} ORDER BY e.entered_at DESC,e.id`,
       [w, family, live.map((m) => m.id)],
     )
   ).rows;

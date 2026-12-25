@@ -44,18 +44,32 @@ const entriesOf = async (db: Sql, w: string, person: Person, ids: string[]) =>
     ])
   ).rows;
 
+type Offer = Live & { key: string };
 /** The tours that would start by themselves for this person on this page, oldest first (5 at most). */
 async function startable(db: Sql, w: string, identityId: string, ctx: Page, now: Date, id?: string) {
   const p = await prepare(db, w, identityId, "tour", ctx, now);
-  const here = p?.live.filter((m) => m.def.content.autoStart && (!id || m.id === id) && stepsOf(m.def).length && sendTimeMatches(m.def.audience.sendTime, p.page)) ?? [];
-  if (!p || !here.length) return null;
+  const here = p?.live.filter((m) => m.def.delivery.mode !== "series" && m.def.content.autoStart && (!id || m.id === id) && stepsOf(m.def).length && sendTimeMatches(m.def.audience.sendTime, p.page)) ?? [];
+  if (!p) return null;
   const person = await withFamily(db, w, p.contactId);
   const had = new Set((await entriesOf(db, w, person, here.map((m) => m.id))).map((e) => e.message_id));
-  const subscribed = await effectiveSubscriptions(db, w, p.contactId, [...new Set(here.map((m) => m.def.subscriptionTypeId))]);
-  const out: Live[] = [];
+  const subscribed = await effectiveSubscriptions(db, w, p.contactId, [...new Set(p.live.map((m) => m.def.subscriptionTypeId))]);
+  const subscribedTo = (def: OutboundDefinition) => subscribed[def.subscriptionTypeId] === "opted_in";
+  // O9a: a series' tour, for whoever its series has brought to it, in the version they started.
+  const waiting = (
+    await db.query<{ message_id: string; version: number; entry_key: string }>(
+      "SELECT message_id,version,entry_key FROM outbound_entries WHERE workspace_id=$1 AND contact_id=$2 AND status='pending' AND due_at<=$3 AND series_member_id IS NOT NULL AND message_id=ANY($4::text[]) ORDER BY due_at,id",
+      [w, p.contactId, now.toISOString(), p.live.map((m) => m.id)],
+    )
+  ).rows;
+  const out: Offer[] = [];
+  for (const e of waiting) {
+    const m = p.live.find((x) => x.id === e.message_id)!;
+    const def = e.version === m.version ? m.def : await versionOf(db, w, m.id, e.version);
+    if ((!id || m.id === id) && out.length < TOURS_OFFERED && stepsOf(def).length && subscribedTo(def!) && sendTimeMatches(def!.audience.sendTime, p.page)) out.push({ ...m, def: def!, version: e.version, key: e.entry_key });
+  }
   for (const m of here) {
     if (out.length === TOURS_OFFERED) break;
-    if (!had.has(m.id) && subscribed[m.def.subscriptionTypeId] === "opted_in" && (await inAudience(db, w, m.def, p.contactId, now.getTime()))) out.push(m);
+    if (!had.has(m.id) && subscribedTo(m.def) && (await inAudience(db, w, m.def, p.contactId, now.getTime()))) out.push({ ...m, key: entryKey(m.def, p.contactId, "", now.getTime()) });
   }
   return { person, tours: out };
 }
@@ -80,6 +94,8 @@ export async function startTour(db: Sql, w: string, session: { identityId: strin
   if (p.asked) {
     const person = (await toursOn(db, w)) ? await personOf(db, w, session.identityId) : null;
     m = person ? await liveTour(db, w, p.id, now) : undefined;
+    // O9a: a series' tour is only for those it brings to it.
+    if (m?.def.delivery.mode === "series") m = undefined;
     assert(person && m, "OUTBOUND_NOT_FOUND", "That tour isn't available.", 404);
     // Theirs already, as a visitor or before: it's shown again, and what they've done of it stays.
     const theirs = await entriesOf(db, w, person, [m.id]);
@@ -88,9 +104,10 @@ export async function startTour(db: Sql, w: string, session: { identityId: strin
   } else {
     if (!(await featureOn(db, w, TOUR_FLAG))) return null;
     const r = await startable(db, w, session.identityId, ctx, now, p.id);
-    m = r?.tours[0];
-    if (!r || !m) return null;
-    const sent = await admit(db, w, m, m.def, m.version, r.person.contactId, entryKey(m.def, r.person.contactId, "", now.getTime()), deliver, now);
+    const offer = r?.tours[0];
+    if (!r || !offer) return null;
+    m = offer;
+    const sent = await admit(db, w, m, m.def, m.version, r.person.contactId, offer.key, deliver, now);
     // "Already": another tab got there first, and shows it.
     if (sent.status !== "sent") return null;
     entryId = sent.entryId;
@@ -190,14 +207,14 @@ export async function tourChoices(db: Sql, w: string) {
   return {
     tours,
     liveTours: tours
-      ? (await db.query<{ id: string; title: string }>("SELECT id,title FROM outbound_messages WHERE workspace_id=$1 AND type='tour' AND state='live' ORDER BY lower(title),id LIMIT 500", [w])).rows
+      ? (await db.query<{ id: string; title: string }>("SELECT id,title FROM outbound_messages WHERE workspace_id=$1 AND type='tour' AND state='live' AND series_id IS NULL ORDER BY lower(title),id LIMIT 500", [w])).rows
       : [],
   };
 }
 export async function liveTourIds(db: Sql, w: string, ids: string[]) {
   return new Set(
     ids.length && (await toursOn(db, w))
-      ? (await db.query<{ id: string }>("SELECT id FROM outbound_messages WHERE workspace_id=$1 AND type='tour' AND state='live' AND id=ANY($2::text[])", [w, ids])).rows.map((r) => r.id)
+      ? (await db.query<{ id: string }>("SELECT id FROM outbound_messages WHERE workspace_id=$1 AND type='tour' AND state='live' AND series_id IS NULL AND id=ANY($2::text[])", [w, ids])).rows.map((r) => r.id)
       : [],
   );
 }

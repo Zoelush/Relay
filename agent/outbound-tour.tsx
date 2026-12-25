@@ -23,24 +23,31 @@ export function removeStep(steps: TourStep[], gone: string) {
   return steps.filter((s) => s.id !== gone).map((s) => ({ ...s, then: to(s.then), buttons: s.buttons.map((b) => ({ ...b, to: to(b.to) })) }));
 }
 
-export function TourContent({ def, id, events, set }: { def: OutboundDefinition; id: string; events: string[]; set: (x: Partial<OutboundDefinition>) => void }) {
+export function TourContent({ def, id, events, set, inSeries }: { def: OutboundDefinition; id: string; events: string[]; set: (x: Partial<OutboundDefinition>) => void; inSeries?: boolean }) {
   const c = def.content;
   const steps = c.steps ?? [];
   const put = (x: Partial<OutboundContent>) => set({ content: { ...c, ...x } });
   return (
     <>
-      <label className="pg-settings-toggle">
-        <input
-          type="checkbox"
-          checked={c.autoStart !== false}
-          onChange={(e) => set({ content: { ...c, autoStart: e.target.checked }, quietHours: e.target.checked, ...(e.target.checked ? {} : { holdoutPercent: 0 }) })}
-        />{" "}
-        Start it by itself, once a person
-      </label>
-      <p className="pg-muted">
-        {c.autoStart !== false ? "On the pages chosen below. People can also start it themselves" : "People start it themselves"}, as often as they like: from a checklist&apos;s task, or a button on your site that runs{" "}
-        <code>{`Relay("startTour", "${id}")`}</code>.
-      </p>
+      {/* O9a: in a series it starts when they get to it. */}
+      {inSeries ? (
+        <p className="pg-muted">It starts by itself once they get to it, on the pages chosen below.</p>
+      ) : (
+        <>
+          <label className="pg-settings-toggle">
+            <input
+              type="checkbox"
+              checked={c.autoStart !== false}
+              onChange={(e) => set({ content: { ...c, autoStart: e.target.checked }, quietHours: e.target.checked, ...(e.target.checked ? {} : { holdoutPercent: 0 }) })}
+            />{" "}
+            Start it by itself, once a person
+          </label>
+          <p className="pg-muted">
+            {c.autoStart !== false ? "On the pages chosen below. People can also start it themselves" : "People start it themselves"}, as often as they like: from a checklist&apos;s task, or a button on your site that runs{" "}
+            <code>{`Relay("startTour", "${id}")`}</code>.
+          </p>
+        </>
+      )}
       {steps.map((s, i) => (
         <StepEditor
           key={s.id}

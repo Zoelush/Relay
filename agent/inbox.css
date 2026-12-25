@@ -1822,7 +1822,7 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-email-record-status[data-status="missing"], .pg-email-record-status[data-status="wrong"] { color:var(--pg-danger-text); }
 .pg-email-status { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; background:var(--pg-neutral-bg); color:var(--pg-neutral-text); }
 .pg-email-status[data-status="verified"], .pg-email-status[data-standing="healthy"] { background:var(--pg-tint-green-bg); color:var(--pg-tint-green); }
-.pg-email-status[data-status="pending"], .pg-email-status[data-standing="at_risk"] { background:var(--pg-tint-amber-bg); color:var(--pg-warn-text); }
+.pg-email-status[data-status="pending"], .pg-email-status[data-standing="at_risk"] { background:var(--pg-tint-amber-bg); color:var(--pg-tint-amber); }
 .pg-email-status[data-status="failed"], .pg-email-status[data-standing="poor"] { background:var(--pg-danger-bg); color:var(--pg-danger-text); }
 .pg-email-reputation { display:flex; flex-direction:column; gap:6px; margin-bottom:12px; }
 .pg-email-daily { display:flex; align-items:flex-end; gap:2px; height:48px; border-bottom:1px solid var(--pg-border); }
@@ -1908,6 +1908,26 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-tooltip-anchor { margin:10px 0 0; font-size:13px; overflow-wrap:anywhere; }
 .pg-settings-card .pg-tooltip-anchor.pg-attr-error { color:var(--pg-danger-text); }
 .pg-outbound-broken { display:block; margin-top:3px; }
+/* O9a: a series' canvas: the workflow builder's, with a colour for each kind of block and the numbers. */
+.pg-series-card[data-hue="violet"] .pg-wf-badge { background:var(--pg-tint-violet-bg); color:var(--pg-tint-violet); }
+.pg-series-card[data-hue="amber"] .pg-wf-badge { background:var(--pg-tint-amber-bg); color:var(--pg-tint-amber); }
+.pg-series-card[data-hue="slate"] .pg-wf-badge { background:var(--pg-chip); color:var(--pg-text-2); }
+.pg-series-summary { white-space:pre-line; }
+.pg-series-here { flex:none; padding:1px 8px; border-radius:999px; background:var(--pg-chip); color:var(--pg-text-2); font-size:11px; font-weight:600; font-variant-numeric:tabular-nums; }
+.pg-series-went { font-weight:600; font-variant-numeric:tabular-nums; }
+.pg-series-conflict { margin:8px 16px 0; }
+.pg-series-add { left:auto; right:0; }
+.pg-series-add .pg-settings-label { display:block; padding:6px 8px 2px; }
+.pg-series-panel { width:min(480px, 45vw); }
+.pg-series-way { display:flex; align-items:flex-end; gap:6px; }
+.pg-series-way > label { flex:1; min-width:0; }
+.pg-series-branch { margin:0; min-width:0; }
+.pg-wf-panel .pg-series-percent { flex:none; width:64px; }
+.pg-series-totals { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:8px; margin:0; }
+.pg-series-totals > div { padding:8px 10px; border:1px solid var(--pg-border-subtle); border-radius:8px; }
+.pg-series-totals dt { font-size:12px; color:var(--pg-text-2); }
+.pg-series-totals dd { margin:2px 0 0; font-size:18px; font-weight:600; font-variant-numeric:tabular-nums; }
+@media (max-width: 900px) { .pg-series-panel { width:auto; } }
 .pg-tooltip-picture { margin:0; padding:20px 14px 12px; border:1px solid var(--pg-border); border-radius:10px; background:var(--pg-sunken); display:grid; justify-items:center; gap:14px; }
 .pg-tooltip-picture > div { display:flex; flex-direction:column; align-items:center; gap:10px; max-width:100%; }
 .pg-tooltip-picture > div[data-side="bottom"] { flex-direction:column-reverse; }

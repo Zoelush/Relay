@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased: Series
+
+- **Plan a path of messages once, and each person goes through it by themselves,** behind
+  `outbound_series_v1` (off by default). It's in Outbound › Series, on a canvas like the workflow
+  builder's.
+- **Join messages with waits and choices:** wait a set time or until something happens, send people
+  different ways by what you know about them or what they did, or split them by percentage.
+- **Write each message where it's used:** chats, banners, posts, emails, texts, WhatsApp messages,
+  surveys and tours. Unsubscribes, quiet hours and message limits apply as they do everywhere.
+- **People leave at the right moment:** as soon as they reach the goal, or stop matching who it's for.
+- **See what happens and why:** how many people are at each step, one person's whole path with the reason
+  for each turn, and the goal against a control group who get nothing.
+- **Change it safely.** People already in a series finish the version they started, and pausing holds
+  everyone where they are.
+
 ## Unreleased: Build on your site
 
 - **Build tours and tooltips on your real pages,** behind `outbound_builder_v1` (off by default). "Build

@@ -328,6 +328,10 @@ export async function startLocalRelay(
     outboundTourFlag?: boolean;
     /** Building tours and tooltips on the site (phase 13 O8b), on unless turned off. */
     outboundBuilderFlag?: boolean;
+    /** Series (phase 13 O9a), on unless turned off. */
+    outboundSeriesFlag?: boolean;
+    /** Phase 13 O9a: seed a live series with people at different points in it, and a draft (the dev server, and the O9a spec). */
+    exampleSeries?: boolean;
     /** Phase 13 O8a: seed a live tour of the demo page for signed-in users, and a draft (the dev server, and the O8a spec). */
     exampleTours?: boolean;
     /** Phase 13 O7b: seed a live checklist for signed-in users, and a draft (the dev server, and the O7b spec). */
@@ -1002,6 +1006,11 @@ export async function startLocalRelay(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_builder_v1'",
         [w, options.outboundBuilderFlag !== false],
       );
+      // Series (phase 13, O9a).
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_series_v1'",
+        [w, options.outboundSeriesFlag !== false],
+      );
       // Tooltips (phase 13, O7a).
       await sql.query(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_tooltip_v1'",
@@ -1586,6 +1595,65 @@ export async function startLocalRelay(
         });
         await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','tour-choices','tour','Tour: look around','draft',$1,'owner','owner')", [JSON.stringify(draft)]);
       }
+      // O9a: a live series started by an event (so opening the demo sets nothing off), with Ada in its
+      // wait, Grace gone at the goal and Linus in its control group; and a draft with a split.
+      if (options.exampleSeries && options.outboundSeriesFlag !== false) {
+        const { changeSeries } = await import("../server/outbound-series");
+        const banner = (id: string, name: string, text: string, next: string) => ({ id, name, kind: "message", messageId: crypto.randomUUID(), type: "banner", content: { text, position: "top", dismissible: true, action: null }, subscriptionTypeId: "product-tips", sendTime: [], quietHours: false, giveUpDays: 7, next, notSeen: "" });
+        const exit = { id: "exit", name: "Exit", kind: "exit" };
+        const make = async (key: string, name: string, definition: Record<string, unknown>) => {
+          const made = (await changeSeries(q, "demo", "local-owner", `seed-series-${key}`, { action: "create", name })) as { series: { id: string; revision: number } };
+          await changeSeries(q, "demo", "local-owner", `seed-series-${key}-save`, { action: "save", id: made.series.id, revision: made.series.revision, definition });
+          return made.series.id;
+        };
+        const hello = banner("hello", "Welcome to Pro", "Welcome to Pro! Your new reports are ready.", "days");
+        const id = await make("live", "Welcome to Pro", {
+          entry: { on: "event", event: "upgraded plan", segmentId: "all-users", rules: { match: "all", rules: [] } },
+          leaveWhenNoMatch: true,
+          repeatDays: null,
+          goal: { event: "exported report", days: 14 },
+          holdoutPercent: 10,
+          start: "hello",
+          blocks: [
+            hello,
+            { id: "days", name: "First days", kind: "wait", minutes: 2880, next: "clicked" },
+            { id: "clicked", name: "Had a look?", kind: "condition", ways: [{ id: "yes", name: "Clicked it", check: { by: "message", block: "hello", did: "clicked" }, to: "exit" }], else: "help" },
+            { ...banner("help", "Offer a hand", "", "exit"), type: "chat", content: { text: "Can I show you around your new reports?", senderId: "owner" } },
+            exit,
+          ],
+        });
+        await changeSeries(q, "demo", "local-owner", "seed-series-live-publish", { action: "publish", id });
+        const contact = async (name: string) => (await q.query<{ id: string }>("SELECT id FROM contacts WHERE workspace_id='demo' AND name=$1", [name])).rows[0]?.id;
+        const at = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3_600_000).toISOString();
+        const member = (contactId: string, m: string, x: { status: string; reason?: string; block?: string; arrived?: string; until?: string; steps: number; entered: string; ended?: string }) =>
+          q.query("INSERT INTO outbound_series_members(workspace_id,id,series_id,version,contact_id,run,status,reason,block_id,arrived_at,deadline,due_at,steps,entered_at,ended_at) VALUES('demo',$1,$2,1,$3,1,$4,$5,$6,$7,$8,$8,$9,$10,$11)", [m, id, contactId, x.status, x.reason ?? "", x.block ?? null, x.arrived ?? null, x.until ?? null, x.steps, x.entered, x.ended ?? null]);
+        const shown = async (contactId: string, m: string, entered: string, seen: string) => {
+          await q.query("INSERT INTO outbound_series_steps(workspace_id,member_id,seq,series_id,block_id,way,why,arrived_at,left_at) VALUES('demo',$1,1,$2,'hello','next','{\"seen\":true}',$3,$4)", [m, id, entered, seen]);
+          await q.query("INSERT INTO outbound_entries(workspace_id,id,message_id,version,contact_id,entry_key,occurrence,variant,status,entered_at,seen_at,dismissed_at,series_member_id) VALUES('demo',$1,$2,1,$3,$4,$4,'message','sent',$5,$6,$6,$7)", [crypto.randomUUID(), hello.messageId, contactId, `series:${m}`, entered, seen, m]);
+        };
+        const [ada, grace, linus] = [await contact("Ada Lovelace"), await contact("Grace Hopper"), await contact("Linus Lead")];
+        if (ada && grace && linus) {
+          await member(ada, "series-ada", { status: "active", block: "days", arrived: at(11), until: at(-37), steps: 1, entered: at(12) });
+          await shown(ada, "series-ada", at(12), at(11));
+          await member(grace, "series-grace", { status: "left", reason: "Reached the goal.", steps: 1, entered: at(21 * 24), ended: at(20 * 24) });
+          await shown(grace, "series-grace", at(21 * 24), at(20.5 * 24));
+          await member(linus, "series-linus", { status: "control", reason: "In the control group.", steps: 0, entered: at(10 * 24), ended: at(10 * 24) });
+        }
+        await make("draft", "Win back quiet accounts", {
+          entry: { on: "audience", event: null, segmentId: "all-users", rules: { match: "all", rules: [{ field: "last_seen", op: "more_than_days_ago", value: 30 }] } },
+          leaveWhenNoMatch: true,
+          repeatDays: null,
+          goal: null,
+          holdoutPercent: 0,
+          start: "split",
+          blocks: [
+            { id: "split", name: "Two ways to say it", kind: "split", ways: [{ id: "a", name: "A", percent: 50, to: "news" }, { id: "b", name: "B", percent: 50, to: "ask" }] },
+            banner("news", "What's new", "Here's what's new since you were last here.", "exit"),
+            banner("ask", "Ask what's missing", "What would bring you back? Tell us.", "exit"),
+            exit,
+          ],
+        });
+      }
       // O7b: a checklist for signed-in users: a task done by its event, one with an article, one with a page.
       if (options.exampleChecklists && options.outboundChecklistFlag !== false) {
         const checklist = (content: Record<string, unknown>, segmentId: string) => ({
@@ -1902,6 +1970,7 @@ export async function startLocalRelay(
               OR EXISTS(SELECT 1 FROM workflow_runs WHERE workspace_id=ANY($1::text[]) AND status='waiting' AND wait_until<=now())
               OR EXISTS(SELECT 1 FROM channel_deliveries WHERE workspace_id=ANY($1::text[]) AND status='queued' AND not_before<=now())
               OR EXISTS(SELECT 1 FROM webhook_deliveries WHERE workspace_id=ANY($1::text[]) AND status='pending' AND next_attempt_at<=now())
+              OR EXISTS(SELECT 1 FROM outbound_series_members m JOIN outbound_series s ON s.workspace_id=m.workspace_id AND s.id=m.series_id AND s.state='live' WHERE m.workspace_id=ANY($1::text[]) AND m.status='active' AND m.due_at<=now())
               OR EXISTS(SELECT 1 FROM outbound_entries WHERE workspace_id=ANY($1::text[]) AND status='pending' AND due_at<=now())) AS due`,
           [workspaces],
         )
@@ -2683,6 +2752,7 @@ if (
     exampleTooltips: true,
     exampleChecklists: true,
     exampleTours: true,
+    exampleSeries: true,
     exampleWorkflow: true,
     apiPort: Number(process.env.RELAY_LOCAL_API_PORT ?? 8788),
     hostPort: Number(process.env.RELAY_LOCAL_HOST_PORT ?? 8789),
