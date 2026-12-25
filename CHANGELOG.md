@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased: Build on your site
+
+- **Build tours and tooltips on your real pages,** behind `outbound_builder_v1` (off by default). "Build
+  on your site" opens a page of your website in a new tab, with Relay's panel at its side.
+- **Choose an element by pressing it.** It's outlined, and nothing on your page is pressed. Relay works
+  out up to three ways to find it again, and warns you when one is likely to break.
+- **Write the steps where they'll be seen,** use your site as usual in between, even on another page, and
+  press "Try it" to see it as customers will. Nothing there is counted, and you aren't recorded as a
+  visitor.
+- **Safe to use:** the link works once, only on your own websites, and ends after two hours. It changes
+  only the draft: you set it live in Relay.
+- **Nobody's work is lost.** If someone changed the draft meanwhile, Relay says so and asks which to keep,
+  in the panel and in the message editor.
+- **Fixed:** "Set live" no longer goes ahead when your last changes couldn't be saved.
+
 ## Unreleased: Product tours
 
 - **Show people round your site, step by step,** behind `outbound_tour_v1` (off by default). A tour has

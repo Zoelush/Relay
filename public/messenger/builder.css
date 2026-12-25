@@ -1,0 +1,69 @@
+/* Building on the site (phase 13 O8b): the panel's frame, and what shows the element being chosen, in
+   a shadow root of their own. The panel's inside is builder-panel.css. */
+:host {
+  all: initial !important;
+  display: contents !important;
+}
+:host([hidden]),
+[hidden] {
+  display: none !important;
+}
+.panel {
+  position: fixed;
+  z-index: 2147483647;
+  top: 12px;
+  right: 12px;
+  box-sizing: border-box;
+  width: min(400px, calc(100vw - 24px));
+  height: calc(100vh - 24px);
+  border: 0;
+  border-radius: 14px;
+  box-shadow: 0 10px 44px #00000052;
+  color-scheme: light dark;
+}
+.panel[data-side="left"] {
+  right: auto;
+  left: 12px;
+}
+/* Out of the way while they choose, or try it. */
+.panel[data-small] {
+  top: auto;
+  bottom: 12px;
+}
+.sheet {
+  position: fixed;
+  z-index: 2147483645;
+  inset: 0;
+  outline: none;
+  cursor: crosshair;
+}
+.box {
+  position: fixed;
+  z-index: 2147483646;
+  box-sizing: border-box;
+  border: 3px solid #0b7a5a;
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px #ffffffd9;
+  pointer-events: none;
+}
+.label {
+  position: fixed;
+  z-index: 2147483646;
+  max-width: min(360px, calc(100vw - 8px));
+  overflow: hidden;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: #12372c;
+  color: #ffffff;
+  font:
+    13px/1.4 system-ui,
+    sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .box {
+    border-color: Highlight;
+  }
+}

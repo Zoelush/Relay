@@ -706,6 +706,8 @@ export async function readOutbound(db: Sql, w: string, principal: string) {
       tooltips: await (await import("./outbound-tooltips")).tooltipsOn(db, w),
       // O8a: whether tours can be made, and the live ones (a checklist's task can start one).
       ...(await (await import("./outbound-tours")).tourChoices(db, w)),
+      // O8b: whether tours and tooltips can be built on the site, and the websites they can be on.
+      ...(await (await import("./outbound-builder")).builderChoices(db, w)),
       // O7b: whether checklists can be made, and the help articles their tasks can open.
       ...(await (await import("./outbound-checklists")).checklistChoices(db, w)),
       // O4c: whether texts and WhatsApp broadcasts can be made, and what they offer.
@@ -727,8 +729,8 @@ export async function readOutbound(db: Sql, w: string, principal: string) {
 export async function readOutboundMessage(db: Sql, w: string, principal: string, id: string) {
   await managed(db, w, principal);
   const m = (
-    await db.query<{ id: string; title: string; type: string; state: string; live_version: number | null; draft: OutboundDefinition }>(
-      "SELECT id,title,type,state,live_version,draft FROM outbound_messages WHERE workspace_id=$1 AND id=$2",
+    await db.query<{ id: string; title: string; type: string; state: string; live_version: number | null; draft: OutboundDefinition; draft_revision: number }>(
+      "SELECT id,title,type,state,live_version,draft,draft_revision FROM outbound_messages WHERE workspace_id=$1 AND id=$2",
       [w, id],
     )
   ).rows[0];
@@ -741,6 +743,8 @@ export async function readOutboundMessage(db: Sql, w: string, principal: string,
     // Phase 01 P4c: its tags (the choices are `readOutbound`'s `choices.tags`).
     tags: (await outboundTagsOf(db, w, [m.id]))[m.id],
     draft: m.draft,
+    // O8b: what a save names, so it can't undo a change made since.
+    revision: m.draft_revision,
     problems: await problemsHere(db, w, m.draft, m.id),
     // O4b: the uploaded list its draft names, if any.
     list: await (await import("./outbound-posts")).listOf(db, w, m.id, m.draft.audience?.listId),
@@ -836,7 +840,7 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
       return readOutboundMessage(db, w, principal, id);
     }
     const id = String(p.id ?? "");
-    const m = (await db.query<{ state: string; type: string; draft: OutboundDefinition; live_version: number | null }>("SELECT state,type,draft,live_version FROM outbound_messages WHERE workspace_id=$1 AND id=$2 FOR UPDATE", [w, id])).rows[0];
+    const m = (await db.query<{ state: string; type: string; draft: OutboundDefinition; live_version: number | null; draft_revision: number; draft_by: string | null }>("SELECT state,type,draft,live_version,draft_revision,draft_by FROM outbound_messages WHERE workspace_id=$1 AND id=$2 FOR UPDATE", [w, id])).rows[0];
     assert(m && m.state !== "archived", "OUTBOUND_NOT_FOUND", "That message isn't available.", 404);
     if (p.action === "save") {
       const def = (p.definition ?? m.draft) as OutboundDefinition;
@@ -846,7 +850,10 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
       if ((def.type === "email" || def.type === "post" || def.type === "sms" || def.type === "news" || def.type === "survey") && def.content?.doc) await (await import("./link-policy")).assertLinksAllowed(db, w, "", def.content.doc);
       // O5: version B's links too.
       if ((def.type === "email" || def.type === "post" || def.type === "sms") && def.test?.content?.doc) await (await import("./link-policy")).assertLinksAllowed(db, w, "", def.test.content.doc);
-      await db.query("UPDATE outbound_messages SET draft=$3,title=COALESCE($4,title),updated_by=$5,updated_at=now() WHERE workspace_id=$1 AND id=$2", [w, id, JSON.stringify(def), title ?? null, t.id]);
+      // O8b: not over a change they haven't seen (made on the site, or by someone else).
+      const { assertRevision, saveDraft } = await import("./outbound-builder");
+      if (p.revision !== undefined) await assertRevision(db, w, m, p.revision, t.id);
+      await saveDraft(db, w, { id }, def, t.id, title ?? null);
     } else if (p.action === "publish") {
       const problems = await problemsHere(db, w, m.draft, id);
       if (problems.length) invalid(problems[0]);
@@ -879,7 +886,7 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
       const next: OutboundDefinition = { ...running!, content, test: null };
       const version = ((await db.query<{ v: number | null }>("SELECT max(version) AS v FROM outbound_versions WHERE workspace_id=$1 AND message_id=$2", [w, id])).rows[0].v ?? 0) + 1;
       await db.query("INSERT INTO outbound_versions(workspace_id,message_id,version,definition,published_by) VALUES($1,$2,$3,$4,$5)", [w, id, version, JSON.stringify(next), t.id]);
-      await db.query("UPDATE outbound_messages SET live_version=$3,draft=$4,updated_by=$5,updated_at=now() WHERE workspace_id=$1 AND id=$2", [
+      await db.query("UPDATE outbound_messages SET live_version=$3,draft=$4,draft_revision=draft_revision+1,draft_by=$5,updated_by=$5,updated_at=now() WHERE workspace_id=$1 AND id=$2", [
         w,
         id,
         version,

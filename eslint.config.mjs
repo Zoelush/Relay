@@ -26,6 +26,7 @@ const eslintConfig = defineConfig([
     // gitignored). Their sources are linted instead; loader.js and widget.js are hand-written.
     "public/messenger/frame.js",
     "public/messenger/survey-card.js",
+    "public/messenger/builder-panel.js",
     "public/agent/**",
     "public/portal/**",
     "work/**",

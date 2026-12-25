@@ -252,6 +252,7 @@ const routes = {
     "events-settings",
     "subscription-settings",
     "outbound-message",
+    "outbound-builder",
     "outbound-settings",
     "outbound-email",
     "outbound-list",

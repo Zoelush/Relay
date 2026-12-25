@@ -182,6 +182,7 @@ export const ROUTE_POLICY: Record<string, RoutePolicy> = {
   "POST notifications": { needs: "teammate" },
   "POST oauth-consent": { needs: "teammate" },
   "POST outbound-message": { needs: "workspace.manage" },
+  "POST outbound-builder": { needs: "workspace.manage" },
   "POST survey-export": { needs: "workspace.manage" },
   "POST outbound-settings": { needs: "workspace.manage" },
   "POST outbound-email": { needs: "workspace.manage" },

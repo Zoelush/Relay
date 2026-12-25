@@ -103,13 +103,13 @@
     /* ---------------------------------------------------------------- */
     /* The one they're in                                                */
 
-    function begin(tour, asked) {
+    function begin(tour, asked, at = 0) {
       start();
       // One tour is enough for this page.
       for (const o of offers) clearTimeout(o.timer);
       offers = [];
       run = { tour, back: document.activeElement };
-      go(0, asked);
+      go(at, asked);
     }
     /** On to a step (-1: the end). `moved`: by a button of the tour, so its place is where they are. */
     function go(i, moved, resumed) {
@@ -422,14 +422,14 @@
         for (const o of offers) if (o.targets.length) absent(o);
         changed();
       },
-      /** One they asked for, in place of any they're in. */
-      start(tour) {
+      /** One they asked for, in place of any they're in; O8b: a preview may start at a step (`at`). */
+      start(tour, at) {
         if (run) {
           if (run.tour.entryId !== tour.entryId) tell(about("closed"));
           leave();
           run = undefined;
         }
-        begin(tour, true);
+        begin(tour, true, at);
       },
       /** The one they were in on the last page of this tab. */
       async resume() {

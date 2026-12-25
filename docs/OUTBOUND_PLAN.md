@@ -477,8 +477,24 @@ was, and never disturbs the site.
 Relay, their elements found as tooltips' are, and results: who started, who finished, and where people
 stop. Flag `outbound_tour_v1`, migration 0140.
 
-**O8b, the builder:** choosing elements and writing steps on the site itself, for tooltips too.
+**O8b, the builder** (decided 25 December 2026; done locally, 25 December 2026:
+`docs/OUTBOUND_STEP14.md`): "Build on your site", from a tour or a tooltip, opens a page of the site in
+a new tab with Relay's panel at its side. Elements are chosen by pressing them, which the page never
+hears of; up to three ways to find each again are worked out, with a warning when one finds several
+things or looks likely to break. Steps are written in the panel, the page can be used as usual in
+between, and "Try it" plays the tour or tooltip on the real page. Flag `outbound_builder_v1`, migration
+0141. Decided:
+
+1. **Drafts only.** Setting live happens in Relay.
+2. **Safe access.** The link works once, for one teammate and one message, only on the brand's allowed
+   websites, and ends after two hours. The panel is Relay's own page in a frame, so the site's code
+   can't read the Relay sign-in.
+3. **No lost edits.** If the draft changed meanwhile, it's said, and nothing is saved over unasked.
+4. **The visit doesn't count.** No Relay messages show in that tab, and the teammate isn't recorded as a
+   visitor.
+
+Not in O8b: building on a phone, and elements inside embedded frames.
 
 Not in O8: images or video in steps, A/B tests of tours, mobile apps.
 
-Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a), `docs/OUTBOUND_STEP9.md` (O6b), `docs/OUTBOUND_STEP10.md` (O6c), `docs/OUTBOUND_STEP11.md` (O7a), `docs/OUTBOUND_STEP12.md` (O7b), `docs/OUTBOUND_STEP13.md` (O8a).
+Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a), `docs/OUTBOUND_STEP9.md` (O6b), `docs/OUTBOUND_STEP10.md` (O6c), `docs/OUTBOUND_STEP11.md` (O7a), `docs/OUTBOUND_STEP12.md` (O7b), `docs/OUTBOUND_STEP13.md` (O8a), `docs/OUTBOUND_STEP14.md` (O8b).

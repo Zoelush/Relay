@@ -223,7 +223,7 @@ export async function uploadList(db: Sql, w: string, principal: string, key: str
     for (let i = 0; i < people.length; i += 1000)
       await db.query("INSERT INTO outbound_list_members(workspace_id,list_id,contact_id) SELECT $1,$2,unnest($3::text[]) ON CONFLICT DO NOTHING", [w, listId, people.slice(i, i + 1000)]);
     const draft = { ...m.draft, audience: { ...m.draft.audience, listId } };
-    await db.query("UPDATE outbound_messages SET draft=$3,updated_by=$4,updated_at=now() WHERE workspace_id=$1 AND id=$2", [w, id, JSON.stringify(draft), t.id]);
+    await db.query("UPDATE outbound_messages SET draft=$3,draft_revision=draft_revision+1,draft_by=$4,updated_by=$4,updated_at=now() WHERE workspace_id=$1 AND id=$2", [w, id, JSON.stringify(draft), t.id]);
     // Only positions are kept with the receipt: the unmatched rows themselves are read from the upload.
     return { listId, rows: rows.length, matched: matched.filter(Boolean).length, unmatched: matched.flatMap((x, i) => (x ? [] : [i])) };
   });

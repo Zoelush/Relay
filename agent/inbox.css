@@ -1899,6 +1899,12 @@ button.pg-wf-letter { border:0; cursor:pointer; }
 .pg-tooltip-note { margin:0; font-size:12px; }
 .pg-tooltip-remove { align-self:end; padding-bottom:9px; }
 .pg-tooltip-add { align-self:flex-start; }
+.pg-build { display:flex; flex-direction:column; gap:8px; padding:12px 14px; border:1px solid var(--pg-border); border-radius:10px; background:var(--pg-sunken); }
+.pg-build h4 { display:flex; align-items:center; gap:7px; margin:0; font-size:13px; }
+.pg-build p { margin:0; font-size:12.5px; }
+.pg-build .pg-zoe-secondary { background:var(--pg-surface); }
+.pg-outbound-conflict { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 12px; border:1px solid var(--pg-note-border); border-radius:10px; background:var(--pg-note-bg); color:var(--pg-note-text); }
+.pg-outbound-conflict p { flex:1 1 260px; margin:0; font-size:13px; }
 .pg-tooltip-anchor { margin:10px 0 0; font-size:13px; overflow-wrap:anywhere; }
 .pg-settings-card .pg-tooltip-anchor.pg-attr-error { color:var(--pg-danger-text); }
 .pg-outbound-broken { display:block; margin-top:3px; }

@@ -50,6 +50,7 @@ export const LIVE_ONLY: Record<string, string> = {
   portal_sessions: "a signed-out session must not come back",
   support_sessions: "a signed-out session must not come back",
   canvas_sessions: "a closed session must not come back",
+  outbound_builder_sessions: "a builder link that was used or ended must not come back",
   teammate_credentials: "an old password must not come back",
   teammate_two_factor: "a replaced second factor must not come back",
   teammate_recovery_codes: "used or replaced codes must not come back",

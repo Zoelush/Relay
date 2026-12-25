@@ -63,6 +63,7 @@ export const SUITE_SCRIPTS = [
   "public/messenger/frame.js",
   "public/messenger/loader.js",
   "public/messenger/survey-card.js",
+  "public/messenger/builder-panel.js",
   "public/messenger/tooltips.js",
   "public/portal/portal.js",
   "public/widget.js",

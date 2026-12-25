@@ -24,7 +24,7 @@ const isSelector = (value: string) => {
 };
 
 /** How its element is found: up to three ways, tried in order (a tooltip's, and each step of a tour's). */
-export function Ways({ targets, least = 1, onChange }: { targets: AnchorTarget[]; least?: number; onChange: (targets: AnchorTarget[]) => void }) {
+export function Ways({ targets, least = 1, note, onChange }: { targets: AnchorTarget[]; least?: number; /** O8b: what it finds on the page the builder is on. */ note?: (i: number) => React.ReactNode; onChange: (targets: AnchorTarget[]) => void }) {
   const target = (i: number, t: AnchorTarget) => onChange(targets.map((x, j) => (j === i ? t : x)));
   return (
     <>
@@ -63,6 +63,7 @@ export function Ways({ targets, least = 1, onChange }: { targets: AnchorTarget[]
               <p className="pg-muted">The first element it finds that&apos;s showing. A change to the page can break it.</p>
             ))}
           {t.by === "text" && <p className="pg-muted">The whole text, in any capitals. It isn&apos;t found where the page is in another language.</p>}
+          {note?.(i)}
         </div>
       ))}
       {targets.length < 3 && (
@@ -74,7 +75,10 @@ export function Ways({ targets, least = 1, onChange }: { targets: AnchorTarget[]
   );
 }
 
-export function TooltipContent({ def, set }: { def: OutboundDefinition; set: (x: Partial<OutboundDefinition>) => void }) {
+/** O8b: what the builder on the customer's site adds beside an element's ways: choosing it there, and what's found. */
+export type OnSite = { choose: React.ReactNode; note: (i: number) => React.ReactNode };
+
+export function TooltipContent({ def, set, onSite }: { def: OutboundDefinition; set: (x: Partial<OutboundDefinition>) => void; onSite?: OnSite }) {
   const c = def.content;
   const targets = c.targets ?? [];
   const put = (x: Partial<OutboundContent>) => set({ content: { ...c, ...x } });
@@ -104,7 +108,8 @@ export function TooltipContent({ def, set }: { def: OutboundDefinition; set: (x:
       </div>
 
       <h4 className="pg-tooltip-head">Which element it&apos;s on</h4>
-      <Ways targets={targets} onChange={(targets) => put({ targets })} />
+      {onSite?.choose}
+      <Ways targets={targets} note={onSite?.note} onChange={(targets) => put({ targets })} />
 
       <div className="pg-settings-row">
         <label className="pg-settings-field">
