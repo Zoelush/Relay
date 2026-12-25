@@ -51,6 +51,8 @@ next-env.d.ts
 /public/messenger/frame.js
 /public/messenger/survey-card.js
 /public/messenger/survey-card.css
+/public/messenger/builder-panel.js
+/public/messenger/builder-panel.css
 /public/messenger/frame.css
 /test-results/
 /playwright-report/

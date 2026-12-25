@@ -326,6 +326,8 @@ export async function startLocalRelay(
     outboundChecklistFlag?: boolean;
     /** Product tours (phase 13 O8a), on unless turned off. */
     outboundTourFlag?: boolean;
+    /** Building tours and tooltips on the site (phase 13 O8b), on unless turned off. */
+    outboundBuilderFlag?: boolean;
     /** Phase 13 O8a: seed a live tour of the demo page for signed-in users, and a draft (the dev server, and the O8a spec). */
     exampleTours?: boolean;
     /** Phase 13 O7b: seed a live checklist for signed-in users, and a draft (the dev server, and the O7b spec). */
@@ -994,6 +996,11 @@ export async function startLocalRelay(
       await sql.query(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_tour_v1'",
         [w, options.outboundTourFlag !== false],
+      );
+      // Building on the site (phase 13, O8b).
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_builder_v1'",
+        [w, options.outboundBuilderFlag !== false],
       );
       // Tooltips (phase 13, O7a).
       await sql.query(

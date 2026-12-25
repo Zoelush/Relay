@@ -11,7 +11,7 @@ export async function messengerAsset(
   help?: { workspace: string; parent: (origin: string | null) => boolean },
 ) {
   const url = new URL(request.url);
-  if (!["/messenger/theme.css", "/messenger/frame.html", "/messenger/survey.html"].includes(url.pathname))
+  if (!["/messenger/theme.css", "/messenger/frame.html", "/messenger/survey.html", "/messenger/builder.html"].includes(url.pathname))
     return load(request);
   const w = url.searchParams.get("workspace") ?? "",
     id = url.searchParams.get("brand") ?? "";
@@ -24,7 +24,8 @@ export async function messengerAsset(
       (
         await db.query<{ settings: Record<string, unknown> }>(
           "SELECT b.settings FROM brands b JOIN workspace_features f ON f.workspace_id=b.workspace_id AND f.name=$3 AND f.enabled WHERE b.workspace_id=$1 AND b.id=$2",
-          [w, id, "messenger_v2"],
+          // Phase 13 O8b: the builder's panel only while building on the site is on.
+          [w, id, url.pathname.endsWith("builder.html") ? "outbound_builder_v1" : "messenger_v2"],
         )
       ).rows[0],
   );

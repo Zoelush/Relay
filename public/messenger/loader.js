@@ -60,6 +60,7 @@
   };
   const text = (key) => {
     const locales = [
+      building && (config?.locale || document.documentElement.lang).split("-")[0],
       boot?.locale,
       boot?.locale?.split("-")[0],
       boot?.brand.locale,
@@ -69,6 +70,20 @@
     return messages[locales.find((x) => messages[x])][key];
   };
   const uid = () => crypto.randomUUID();
+  // Phase 13 O8b: a teammate builds a tour or a tooltip on this page, from a link Relay gave them
+  // (its code is taken out of the address at once). Until they close the panel, this tab is no
+  // visitor's: nothing is booted, sent or shown.
+  const BUILD = "relay:builder";
+  const link = /[#&]relay-builder=([A-Za-z0-9_-]{43})$/.exec(location.hash);
+  let building = !!link,
+    builder;
+  try {
+    if (link) sessionStorage.setItem(BUILD, "1");
+    building ||= !!sessionStorage.getItem(BUILD);
+  } catch {
+    // No storage here: on this page only.
+  }
+  if (link) history.replaceState(history.state, "", location.href.slice(0, -link[0].length));
   const emit = (name, detail) =>
     window.dispatchEvent(new CustomEvent("relay:" + name, { detail }));
   const fail = (error) =>
@@ -167,6 +182,16 @@
       );
     };
   }
+  function configure(options) {
+    config = { brandId: "default", ...options };
+    const apiUrl = new URL(config.api);
+    if (
+      apiUrl.protocol !== "https:" &&
+      !["localhost", "127.0.0.1"].includes(apiUrl.hostname)
+    )
+      throw new Error("Relay requires HTTPS.");
+    config.api = apiUrl.origin;
+  }
   async function initialize(options) {
     const epoch = ++generation;
     clearTimeout(reconnect);
@@ -196,14 +221,7 @@
     // Keep cold Intl/storage/identity boot work out of the host's load task.
     await new Promise((resolve) => setTimeout(resolve, 0));
     if (epoch !== generation) return;
-    config = { brandId: "default", ...options };
-    const apiUrl = new URL(config.api);
-    if (
-      apiUrl.protocol !== "https:" &&
-      !["localhost", "127.0.0.1"].includes(apiUrl.hostname)
-    )
-      throw new Error("Relay requires HTTPS.");
-    config.api = apiUrl.origin;
+    configure(options);
     const result = await api("boot", {
       workspaceId: config.workspaceId,
       brandId: config.brandId,
@@ -517,8 +535,30 @@
     if (!tour) return false;
     return withTours((t) => {
       if (opened) close();
-      t.start(tour, true);
+      t.start(tour);
       return true;
+    });
+  }
+  /** Phase 13 O8b: the builder's panel in place of the messenger (builder.js). What else the site asks of Relay waits. */
+  async function build(name, value) {
+    if (name === "track") return builder?.track(value && value.name);
+    if (name !== "boot" || config) return;
+    configure(value);
+    if (document.readyState === "loading") await new Promise((resolve) => addEventListener("DOMContentLoaded", resolve, { once: true }));
+    await load("builder");
+    builder = window.Relay.builder({
+      config: () => config,
+      code: link && link[1],
+      text,
+      elements: window.Relay.elements,
+      load,
+      done() {
+        try {
+          sessionStorage.removeItem(BUILD);
+        } catch {
+          // Nothing was kept.
+        }
+      },
     });
   }
   /**
@@ -727,6 +767,7 @@
   }
   addEventListener("popstate", context);
   async function command(name, value) {
+    if (building) return build(name, value);
     if (name === "boot") return initialize(value);
     if (name === "open" || name === "showSpace") return open(value);
     if (name === "close") return close();

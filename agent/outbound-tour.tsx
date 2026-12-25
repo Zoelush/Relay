@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { isSitePath, MAX_STEPS, MAX_TOUR_BUTTONS, tourGoes, type OutboundContent, type OutboundDefinition, type TourStep } from "../lib/outbound";
 import type { TourStats } from "../server/outbound-tours";
-import { AnchorView, anchorBroken, SIDES, Ways } from "./outbound-tooltip";
+import { AnchorView, anchorBroken, SIDES, Ways, type OnSite } from "./outbound-tooltip";
 
 /**
  * Product tours in the outbound editor (phase 13 O8a; docs/OUTBOUND_STEP13.md): whether it starts by
@@ -9,23 +9,24 @@ import { AnchorView, anchorBroken, SIDES, Ways } from "./outbound-tooltip";
  * a picture of it; and, on its page, how far people get and whether its elements are there.
  */
 const newId = () => crypto.randomUUID().slice(0, 8);
-const blankStep = (): TourStep => ({ id: newId(), title: "", text: "", targets: [], side: "auto", page: null, advance: "button", event: null, buttons: [], then: "next" });
-const nameOf = (s: TourStep, i: number) => `Step ${i + 1}${s.title || s.text ? `: ${(s.title || s.text).slice(0, 40)}` : ""}`;
+export const blankStep = (): TourStep => ({ id: newId(), title: "", text: "", targets: [], side: "auto", page: null, advance: "button", event: null, buttons: [], then: "next" });
+export const nameOf = (s: TourStep, i: number) => `Step ${i + 1}${s.title || s.text ? `: ${(s.title || s.text).slice(0, 40)}` : ""}`;
+
+export function moveStep(steps: TourStep[], i: number, by: number) {
+  const next = [...steps];
+  [next[i], next[i + by]] = [next[i + by], next[i]];
+  return next;
+}
+/** What led to a step that's gone goes on to the next one instead. */
+export function removeStep(steps: TourStep[], gone: string) {
+  const to = (x: string) => (x === gone ? "next" : x);
+  return steps.filter((s) => s.id !== gone).map((s) => ({ ...s, then: to(s.then), buttons: s.buttons.map((b) => ({ ...b, to: to(b.to) })) }));
+}
 
 export function TourContent({ def, id, events, set }: { def: OutboundDefinition; id: string; events: string[]; set: (x: Partial<OutboundDefinition>) => void }) {
   const c = def.content;
   const steps = c.steps ?? [];
   const put = (x: Partial<OutboundContent>) => set({ content: { ...c, ...x } });
-  const move = (i: number, by: number) => {
-    const next = [...steps];
-    [next[i], next[i + by]] = [next[i + by], next[i]];
-    put({ steps: next });
-  };
-  /** What led to a step that's gone goes on to the next one instead. */
-  const remove = (gone: string) => {
-    const to = (x: string) => (x === gone ? "next" : x);
-    put({ steps: steps.filter((s) => s.id !== gone).map((s) => ({ ...s, then: to(s.then), buttons: s.buttons.map((b) => ({ ...b, to: to(b.to) })) })) });
-  };
   return (
     <>
       <label className="pg-settings-toggle">
@@ -48,8 +49,8 @@ export function TourContent({ def, id, events, set }: { def: OutboundDefinition;
           steps={steps}
           events={events}
           onChange={(x) => put({ steps: steps.map((y) => (y.id === s.id ? { ...y, ...x } : y)) })}
-          onMove={(by) => move(i, by)}
-          onRemove={() => remove(s.id)}
+          onMove={(by) => put({ steps: moveStep(steps, i, by) })}
+          onRemove={() => put({ steps: removeStep(steps, s.id) })}
         />
       ))}
       {steps.length < MAX_STEPS ? (
@@ -73,11 +74,12 @@ function Goes({ label, value, steps, i, onChange }: { label: string; value: stri
   );
 }
 
-function StepEditor({
+export function StepEditor({
   step: s,
   i,
   steps,
   events,
+  onSite,
   onChange,
   onMove,
   onRemove,
@@ -86,6 +88,8 @@ function StepEditor({
   i: number;
   steps: TourStep[];
   events: string[];
+  /** O8b: in the builder, on the customer's own site. */
+  onSite?: OnSite;
   onChange: (x: Partial<TourStep>) => void;
   onMove: (by: number) => void;
   onRemove: () => void;
@@ -109,6 +113,7 @@ function StepEditor({
       </div>
       <input aria-label={`${name}: title (optional)`} placeholder="Title (optional)" maxLength={80} value={s.title} onChange={(e) => onChange({ title: e.target.value })} />
       <textarea aria-label={`${name}: text`} placeholder="What does it say?" rows={2} maxLength={400} value={s.text} onChange={(e) => onChange({ text: e.target.value })} />
+      {onSite?.choose}
       <div className="pg-settings-row">
         <label className="pg-settings-field">
           <span className="pg-settings-label">Where</span>
@@ -130,7 +135,7 @@ function StepEditor({
           </label>
         )}
       </div>
-      {s.targets.length > 0 && <Ways targets={s.targets} onChange={(targets) => onChange({ targets })} />}
+      {s.targets.length > 0 && <Ways targets={s.targets} note={onSite?.note} onChange={(targets) => onChange({ targets })} />}
       <label className="pg-settings-field">
         <span className="pg-settings-label">On another page? (optional)</span>
         <input aria-label={`${name}: its page (optional)`} placeholder="/reports" maxLength={500} spellCheck={false} autoCapitalize="none" value={s.page ?? ""} onChange={(e) => onChange({ page: e.target.value.trim() || null })} />

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { PersonTags, type PersonTag } from "./sidebar-tags";
 import { ArrowLeft, ClipboardList, Download, Mail, Info, ListChecks, Megaphone, MessageCircle, MessageSquare, Newspaper, Pause, Play, Plus, Route, Rss, Send, Smartphone, Trash2, Upload } from "lucide-react";
-import { api } from "./api";
+import { api, InboxError } from "./api";
 import { EmptyState, LoadFailed, NoMatches } from "./empty";
 import { ShowMenuButton, SideMenu, useSideMenu } from "./shell";
 import { message } from "./settings-ui";
@@ -17,6 +17,7 @@ import type { ChecklistStats } from "../server/outbound-checklists";
 import { AnchorView, anchorBroken, TooltipContent } from "./outbound-tooltip";
 import { tourBroken, TourContent, TourProgress, tourStateName } from "./outbound-tour";
 import type { TourStats } from "../server/outbound-tours";
+import { BuildOnSite } from "./outbound-builder";
 import { blankQuestion } from "../lib/survey";
 import type { SurveyResults } from "../server/outbound-surveys";
 import type { AnchorHealth } from "../server/outbound-tooltips";
@@ -91,6 +92,8 @@ type Choices = {
   /** O8a: whether tours can be made, and the live ones a checklist's task can start. */
   tours?: boolean;
   liveTours?: { id: string; title: string }[];
+  /** O8b: the websites tours and tooltips can be built on, while that's on. */
+  builder?: { sites: string[] } | null;
   /** O5: whether A/B tests can be added. */
   abTests?: boolean;
   /** O4c: whether texts and WhatsApp broadcasts can be made, their subscription types, the brands that can text, the approved templates. */
@@ -115,6 +118,8 @@ type Detail = {
   /** Phase 01 P4c: its tags, which apply at once (they aren't part of a version). */
   tags: PersonTag[];
   draft: OutboundDefinition;
+  /** O8b: goes up each time the draft changes. */
+  revision: number;
   /** O4b: the list its draft names. */
   list?: ListInfo | null;
   problems: string[];
@@ -334,6 +339,8 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
   const [title, setTitle] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // O8b: someone changed the draft since it was opened here (or they did, on the site).
+  const [conflict, setConflict] = useState("");
   const [size, setSize] = useState<string>("");
   const [at, setAt] = useState("");
   // O5: the version whose content is being edited (B only while there's a test).
@@ -352,6 +359,30 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
   useEffect(() => {
     void load();
   }, [load]);
+  // O8b: back from building it on the site, what was made there is here, unless there's something unsaved.
+  const unsaved = !!d && !!def && (title !== d.message.title || JSON.stringify(def) !== JSON.stringify(d.draft));
+  const built = !!choices.builder && (d?.message.type === "tour" || d?.message.type === "tooltip");
+  const typed = useRef(false);
+  useEffect(() => {
+    typed.current = unsaved;
+  }, [unsaved]);
+  useEffect(() => {
+    if (!built) return;
+    const back = () => {
+      if (typed.current) return;
+      api<Detail>(`outbound-message?id=${encodeURIComponent(id)}`)
+        .then((x) => {
+          // Nor over what they began to change meanwhile.
+          if (typed.current) return;
+          setD(x);
+          setDef(x.draft);
+          setTitle(x.message.title);
+        })
+        .catch(() => {});
+    };
+    window.addEventListener("focus", back);
+    return () => window.removeEventListener("focus", back);
+  }, [built, id]);
   // The live size: the audience as it stands, a moment after the last change.
   const asked = useRef(0);
   // O4c: a text's estimate changes with its words and brand too.
@@ -371,23 +402,28 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [audience]);
+  /** Whether it was done. */
   const act = async (body: Record<string, unknown>, done: string) => {
     setError("");
     setNotice("");
+    setConflict("");
     try {
       const r = await api<Detail | { archived: true }>("outbound-message", { id, ...body });
       if ("archived" in r) {
         onChanged();
         onBack();
-        return;
+        return true;
       }
       setD(r);
       setDef(r.draft);
       setTitle(r.message.title);
       setNotice(done);
       onChanged();
+      return true;
     } catch (e) {
-      setError(message(e, "That didn't work."));
+      if (e instanceof InboxError && e.code === "OUTBOUND_CHANGED") setConflict(e.message);
+      else setError(message(e, "That didn't work."));
+      return false;
     }
   };
   if (!d || !def) return error ? <p className="pg-attr-error">{error}</p> : null;
@@ -414,7 +450,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
     tags: choices.tags ?? [],
     companyAttributes: choices.companyAttributes ?? [],
   };
-  const save = () => act({ action: "save", title, definition: def }, "Saved.");
+  const save = (done = "Saved.", over = false) => act({ action: "save", title, definition: def, ...(choices.builder && !over ? { revision: d.revision } : {}) }, done);
   const m = d.message;
   return (
     <>
@@ -466,8 +502,8 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
             type="button"
             className="pg-primary"
             onClick={async () => {
-              await act({ action: "save", title, definition: def }, "");
-              await act({ action: "publish", ...(at ? { at: new Date(at).toISOString() } : {}) }, at ? `Version scheduled for ${when(new Date(at).toISOString())}.` : "Published: it's live.");
+              // What couldn't be saved here isn't what they'd be setting live.
+              if (await save("")) await act({ action: "publish", ...(at ? { at: new Date(at).toISOString() } : {}) }, at ? `Version scheduled for ${when(new Date(at).toISOString())}.` : "Published: it's live.");
             }}
           >
             {m.state === "draft" ? "Set live" : "Publish changes"}
@@ -479,6 +515,24 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
           <p role="alert" className="pg-attr-error">
             {error}
           </p>
+        )}
+        {conflict && (
+          <div role="alert" className="pg-outbound-conflict">
+            <p>{conflict}</p>
+            <button
+              type="button"
+              className="pg-zoe-secondary"
+              onClick={() => {
+                setConflict("");
+                void load();
+              }}
+            >
+              Use that version
+            </button>
+            <button type="button" className="pg-zoe-secondary" onClick={() => void save("Saved.", true)}>
+              Keep mine instead
+            </button>
+          </div>
         )}
         {notice && (
           <p role="status" className="pg-muted">
@@ -499,6 +553,7 @@ function Editor({ id, choices, menu, onBack, onChanged }: { id: string; choices:
         <div className="pg-outbound-columns">
           <div className="pg-settings-stack">
             <Section title="Content">
+              {choices.builder && built && <BuildOnSite id={m.id} sites={choices.builder.sites} tour={def.type === "tour"} before={async () => !unsaved || save("")} />}
               {def.test && (
                 <div className="pg-hc-choice pg-outbound-versions" role="radiogroup" aria-label="Version">
                   {(["a", "b"] as const).map((v) => (

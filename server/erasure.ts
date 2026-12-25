@@ -266,7 +266,7 @@ export const NO_PERSONAL_DATA: Record<string, string> = {
     [
       "teammates", "teammate_credentials", "teammate_sessions", "teammate_invitations", "teammate_presence_changes", "teammate_recovery_codes",
       "teammate_teams", "teammate_two_factor", "teammate_challenges", "sso_identities", "sso_logins", "api_tokens", "oauth_codes", "oauth_grants",
-      "oauth_refresh_tokens", "email_alerts", "outbound_test_sends", "ai_incidents", "ai_monitor_checks", "ai_monitor_runs", "ai_review_days", "bulk_operations",
+      "oauth_refresh_tokens", "email_alerts", "outbound_test_sends", "outbound_builder_sessions", "ai_incidents", "ai_monitor_checks", "ai_monitor_runs", "ai_review_days", "bulk_operations",
     ].map((t) => [t, TEAMMATES]),
   ),
   ...Object.fromEntries(

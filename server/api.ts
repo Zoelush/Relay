@@ -234,6 +234,7 @@ import { changeOutboundMessage, changeOutboundSettings, dueBanner, dueInApp, out
 import { duePost, postReply, postsFor, uploadList } from "./outbound-posts";
 import { dueNews, newsFor, reactToNews, readNews } from "./outbound-news";
 import { checklistAction, checklistsFor } from "./outbound-checklists";
+import { endBuilder, openBuilder, readBuilder, saveBuilder, startBuilding } from "./outbound-builder";
 import { dueTours, resumeTour, startTour, tourAbsent, tourAction } from "./outbound-tours";
 import { dueTooltips, tooltipAction, TOOLTIP_ACTIONS } from "./outbound-tooltips";
 import { answerSurvey, dismissSurvey, dueSurvey, exportSurvey, surveyAfterClose, surveyWords } from "./outbound-surveys";
@@ -1650,6 +1651,25 @@ async function routeApi(
         }),
       );
     }
+    if (url.pathname === "/v1/messenger/builder" && req.method === "POST") {
+      // Phase 13 O8b: the panel a teammate builds a tour or a tooltip with, on the customer's site. It's
+      // Relay's own frame: only its origin is answered, never the site's.
+      assert(origin === url.origin, "FORBIDDEN", "Cross-site request refused.", 403);
+      // As large as a draft may be (50,000), and what's round it.
+      const p = await readBody(req, 60_000);
+      const w = typeof p.workspaceId === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(p.workspaceId) ? p.workspaceId : "";
+      assert(w, "BOOT_INVALID", "Workspace is required.");
+      const token = /^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "")?.[1] ?? "";
+      return json(
+        await tenant(env.connect, w, async (db) => {
+          if (p.action === "open") return openBuilder(db, w, { code: String(p.code ?? ""), origin: String(p.origin ?? "") });
+          if (p.action === "read") return readBuilder(db, w, token);
+          if (p.action === "save") return saveBuilder(db, w, token, p);
+          if (p.action === "end") return endBuilder(db, w, token);
+          throw new DomainError("INVALID_OUTBOUND", "Say open, read, save or end.", 400);
+        }),
+      );
+    }
     if (url.pathname.startsWith("/v1/agent/")) {
       assert(
         (req.method === "GET" &&
@@ -1846,6 +1866,7 @@ async function routeApi(
               "/v1/agent/events-settings",
               "/v1/agent/subscription-settings",
               "/v1/agent/outbound-message",
+              "/v1/agent/outbound-builder",
               "/v1/agent/outbound-settings",
               "/v1/agent/outbound-email",
               "/v1/agent/outbound-list",
@@ -2447,6 +2468,9 @@ async function routeApi(
         if (url.pathname === "/v1/agent/outbound-message")
           // Phase 13 O2: a message created, saved, sized, published (now or later), paused, resumed or archived.
           return json(await tenant(env.connect, workspace, (db) => changeOutboundMessage(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
+        if (url.pathname === "/v1/agent/outbound-builder")
+          // Phase 13 O8b: a link to build a tour or a tooltip on a page of an allowed website.
+          return json(await tenant(env.connect, workspace, (db) => startBuilding(db, workspace, principal, p)));
         if (url.pathname === "/v1/agent/outbound-settings")
           // Phase 13 O2: the cap across all outbound, quiet hours and the timezone.
           return json(await tenant(env.connect, workspace, (db) => changeOutboundSettings(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
