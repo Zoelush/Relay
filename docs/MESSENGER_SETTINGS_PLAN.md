@@ -33,6 +33,7 @@ Approved on 3 October 2026 ("Yes, go ahead"):
 
 | **M4: Intercom's layout and the brand's colours** (added 3 October 2026, on request) | The page laid out as Intercom's: Widget (Content, Appearance), Conversations, General, Install and Security tabs; sections that open one at a time, with Visitors/Users inside the ones that differ; the preview with its space, audience and theme beside them; "Save and set live". The messenger and launcher with no colour of their own: neutral surfaces, the brand's light and dark primary colours, readable text on them and readable links in them. |
 | **M5: Logo uploads** (added 3 October 2026, on request) | Upload the Home screen logo, the launcher logo and Home's background image (PNG, JPG or GIF up to 1 MB; no SVG) through the scanned upload path, served to the messenger from Relay only while live. Images set as addresses keep working until replaced. |
+| **M6: The launcher's icon** (added 24 December 2026, on request) | The ✦ replaced by a choice of four icons, the smiling R by default, and three ways to wear an uploaded logo: smiling, in a bubble, or on its own. Each has its resting, new message and open state, drawn once for the loader and Settings. |
 
 **Decisions for M4 and M5** (agreed 3 October 2026):
 - two steps, layout and colours first
@@ -42,4 +43,4 @@ Approved on 3 October 2026 ("Yes, go ahead"):
 
 **Decisions for M5** (agreed 3 October 2026): a store of the messenger's own (`brand_assets`, migration 0043) rather than knowledge files; customers served only live images, teammates also drafts; unused uploads tidied after a day on the brand's next upload, never one a version uses; the Home background image uploaded too.
 
-Handoffs: `docs/MESSENGER_SETTINGS_STEP1.md` (M1), `docs/MESSENGER_SETTINGS_STEP2.md` (M2), `docs/MESSENGER_SETTINGS_STEP3.md` (M3), `docs/MESSENGER_SETTINGS_STEP4.md` (M4), `docs/MESSENGER_SETTINGS_STEP5.md` (M5). The plan is complete.
+Handoffs: `docs/MESSENGER_SETTINGS_STEP1.md` (M1), `docs/MESSENGER_SETTINGS_STEP2.md` (M2), `docs/MESSENGER_SETTINGS_STEP3.md` (M3), `docs/MESSENGER_SETTINGS_STEP4.md` (M4), `docs/MESSENGER_SETTINGS_STEP5.md` (M5), `docs/MESSENGER_SETTINGS_STEP6.md` (M6). The plan is complete.

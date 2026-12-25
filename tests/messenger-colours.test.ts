@@ -113,11 +113,11 @@ test("brand colours: the launcher's stylesheet is in the brand's colour with rea
       ).text();
     assert.equal(
       await css("a"),
-      ":host{--relay-accent:#ffd21f;--relay-on-accent:#000000}",
+      `:host{--relay-accent:#ffd21f;--relay-on-accent:#000000;--relay-accent-text:${palette("#ffd21f").light.accentText}}`,
     );
     assert.equal(
       await css("b"),
-      ":host{--relay-accent:#1d4ed8;--relay-on-accent:#ffffff}",
+      ":host{--relay-accent:#1d4ed8;--relay-on-accent:#ffffff;--relay-accent-text:#1d4ed8}",
     );
     // An unknown workspace learns nothing.
     const other = await messengerAsset(

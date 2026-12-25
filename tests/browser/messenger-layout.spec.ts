@@ -64,6 +64,7 @@ test("the page is laid out as Intercom's; a pale yellow brand gets black text an
     "Brand",
     "Messenger theme and branding",
     "Teammate avatars",
+    "Launcher icon",
     "Launcher position",
   ]);
   await page
@@ -137,10 +138,9 @@ test("the page is laid out as Intercom's; a pale yellow brand gets black text an
   const start = frame.locator(".primary.start");
   await expect(start).toHaveCSS("background-color", YELLOW);
   await expect(start).toHaveCSS("color", BLACK);
-  await expect(frame.locator(".brand-mark")).toHaveCSS(
-    "color",
-    "rgb(128, 105, 16)",
-  );
+  // The header's mark is a small launcher, in the same colours (M6).
+  await expect(frame.locator(".brand-mark")).toHaveCSS("background-color", YELLOW);
+  await expect(frame.locator(".brand-mark")).toHaveCSS("color", BLACK);
   // No colour in the messenger is Relay's green.
   const greens = await frame.evaluate(() =>
     [...document.querySelectorAll("*")].filter((el) => {

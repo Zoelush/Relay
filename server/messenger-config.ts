@@ -1,4 +1,11 @@
 import { INTERFACE_LANGUAGES } from "../lib/messenger-languages";
+import {
+  DEFAULT_LAUNCHER,
+  LAUNCHER_ICONS,
+  LOGO_STYLES,
+  withLauncher,
+  type LauncherLook,
+} from "../lib/launcher";
 import { assert, DomainError, type Sql } from "./db";
 import { authorize } from "./policy";
 import { checkAssets, isAssetRef } from "./brand-assets";
@@ -124,13 +131,13 @@ export type Look = {
     text: "light" | "dark";
     fade: boolean;
   };
-  /** An image in the launcher instead of the ✦: uploaded ("asset:<id>", M5) or https. */
+  /** The brand's own launcher logo: uploaded ("asset:<id>", M5) or https. Shown when it's the icon. */
   launcherLogo: string;
   /** The launcher's distance from the side and bottom on computers and tablets, in pixels. */
   launcherSpacing: { side: number; bottom: number };
   /** Teammates' initials on Home, to put people behind the messenger. */
   showTeammates: boolean;
-};
+} & LauncherLook;
 export const DEFAULT_LOOK: Look = {
   darkColor: null,
   header: {
@@ -140,11 +147,12 @@ export const DEFAULT_LOOK: Look = {
     text: "light",
     fade: false,
   },
+  ...DEFAULT_LAUNCHER,
   launcherLogo: "",
   launcherSpacing: { side: 24, bottom: 24 },
   showTeammates: false,
 };
-/** A config from before M2 or M3 gets the defaults for what it lacks. */
+/** A config from before M2, M3 or M6 gets the defaults for what it lacks. */
 export const withLook = <T extends Partial<Extras>>(
   c: T,
 ): T & { look: Look; general: General } => ({
@@ -163,7 +171,7 @@ export const withLook = <T extends Partial<Extras>>(
         },
       }
     : {}),
-  look: c.look ?? DEFAULT_LOOK,
+  look: withLauncher(c.look ?? DEFAULT_LOOK),
   general: c.general ?? DEFAULT_GENERAL,
 });
 export type MessengerConfig = Messenger & Extras;
@@ -337,6 +345,16 @@ function validLook(input: unknown): Look {
   const launcherLogo = str(l.launcherLogo, 500, "the launcher logo address");
   if (launcherLogo && !https(launcherLogo) && !isAssetRef(launcherLogo))
     invalid("The launcher logo needs an https:// image address.");
+  const { launcherIcon, launcherLogoStyle, launcherLogoBacking } = withLauncher({
+    ...(l as Partial<LauncherLook>),
+    launcherLogo,
+  });
+  if (launcherIcon !== "logo" && !LAUNCHER_ICONS.includes(launcherIcon))
+    invalid("Choose one of the launcher icons, or your own logo.");
+  if (launcherIcon === "logo" && !launcherLogo)
+    invalid("Upload your launcher logo, or choose one of the launcher icons.");
+  if (!LOGO_STYLES.includes(launcherLogoStyle))
+    invalid("Choose how the launcher shows your logo: smiling, in a bubble or on its own.");
   const spacing = (l.launcherSpacing ?? {}) as Record<string, unknown>;
   const px = (v: unknown, what: string) => {
     const n = Number(v);
@@ -353,7 +371,10 @@ function validLook(input: unknown): Look {
       text: h.text as Look["header"]["text"],
       fade: h.fade === true,
     },
+    launcherIcon,
     launcherLogo,
+    launcherLogoStyle,
+    launcherLogoBacking: launcherLogoBacking !== false,
     launcherSpacing: {
       side: px(spacing.side, "side"),
       bottom: px(spacing.bottom, "bottom"),

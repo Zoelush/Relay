@@ -23,12 +23,12 @@ const sql = <T = any>(text: string, values: unknown[] = []) =>
     "demo",
     async (db) => (await db.query<T>(text, values)).rows,
   );
-async function appearance(page: Page) {
+async function appearance(page: Page, title = "Messenger theme and branding") {
   await page.goto(relay.hostOrigin + "/agent#settings/messenger");
   await expect(page.getByTestId("publish-state")).toBeVisible({
     timeout: 15000,
   });
-  await section(page, "Widget", "Messenger theme and branding", "Appearance");
+  await section(page, "Widget", title, "Appearance");
 }
 const png = (name: string) => ({
   name,
@@ -51,12 +51,14 @@ test("the Home logo, launcher logo and Home background are uploaded, shown in th
     .setInputFiles(png("logo.png"));
   const homeLogo = page.getByRole("img", { name: "Home screen logo preview" });
   await expect(homeLogo).toBeVisible({ timeout: 15000 });
+  await section(page, "Widget", "Launcher icon");
   await page
     .getByLabel("Upload the launcher logo")
     .setInputFiles(png("launcher.png"));
   await expect(
     page.getByRole("img", { name: "Launcher logo preview" }),
   ).toBeVisible({ timeout: 15000 });
+  await section(page, "Widget", "Messenger theme and branding");
   await page
     .getByLabel("Home background", { exact: true })
     .selectOption({ label: "An image" });
@@ -134,7 +136,7 @@ test("the Home logo, launcher logo and Home background are uploaded, shown in th
 test("an image that isn't what it says, or an SVG, is refused with the reason, and the live messenger is unchanged", async ({
   page,
 }) => {
-  await appearance(page);
+  await appearance(page, "Launcher icon");
   const versions = (
     await sql("SELECT count(*)::int AS n FROM messenger_versions")
   )[0].n;

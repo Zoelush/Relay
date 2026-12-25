@@ -866,7 +866,7 @@ export const ARTICLES: HelpArticle[] = [
       h2("The settings, tab by tab"),
       table(
         ["Tab", "What you set"],
-        ["**Widget**", "**Content**: the spaces (Home, Messages, Help), the welcome message, Home cards and where the launcher shows. **Appearance**: colours, logo, launcher position and light or dark."],
+        ["**Widget**", "**Content**: the spaces (Home, Messages, Help), the welcome message, Home cards and where the launcher shows. **Appearance**: colours, logo, the launcher's icon (one of Relay's, or your own logo) and position, and light or dark."],
         ["**Conversations**", "The start button's wording, reply times and office hours shown on Home, and conversation rules."],
         ["**General**", "Interface languages and the websites the messenger runs on."],
         ["**Install**", "The code to add to your site."],

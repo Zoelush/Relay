@@ -67,6 +67,7 @@ test("a customer's question is answered from the help center with its source, an
   // Zoe (Z1): her name and the AI label on her reply.
   await expect(reply.locator("small.ai-from")).toContainText("Zoe");
   await expect(reply.locator("small.ai-from")).toContainText("AI agent");
+  await expect(reply.locator(".ai-mark svg")).toBeVisible();
   // The source opens the article in the help center.
   const source = reply
     .getByRole("list", { name: "Sources" })

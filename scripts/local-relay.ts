@@ -2416,7 +2416,7 @@ export async function startLocalRelay(
     if (url.pathname.startsWith("/help-fonts/")) return staticResponse(req);
     // The messenger's own page and files, for Settings' live preview (messenger settings M2).
     if (
-      ["/messenger/frame.html", "/messenger/frame.js", "/messenger/frame.css"].includes(
+      ["/messenger/frame.html", "/messenger/frame.js", "/messenger/frame.css", "/messenger/launcher.css"].includes(
         url.pathname,
       )
     )

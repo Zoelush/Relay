@@ -110,6 +110,7 @@ import {
   messengerV3,
   readMessenger,
 } from "./messenger-config";
+import { launcherArt } from "../lib/launcher";
 
 /**
  * Messenger M3: a boot that fails identity verification is counted (brand, generic reason, hour)
@@ -156,8 +157,8 @@ export async function bootBrand(
   const agent = await bootIdentity(db, w, b.id, apiOrigin);
   if (agent) (settings as Record<string, unknown>).agent = agent;
   if (!messenger3 || !(await messengerV3(db, w)))
-    return { id: b.id, name: b.name, ...settings };
-  const m3 = messenger3 as { look?: { showTeammates?: boolean } };
+    return { id: b.id, name: b.name, ...settings, launcher: launcherArt() };
+  const m3 = messenger3 as { look?: { showTeammates?: boolean; launcherLogo?: unknown } };
   // Teammates on Home (messenger M2): up to three active teammates' first names and initials,
   // nothing else about them.
   const team = m3.look?.showTeammates
@@ -176,7 +177,7 @@ export async function bootBrand(
         };
       })
     : [];
-  return { id: b.id, name: b.name, ...settings, messenger3: { ...m3, team } };
+  return { id: b.id, name: b.name, ...settings, launcher: launcherArt(m3.look), messenger3: { ...m3, team } };
 }
 import { changeHealth, knowledgeHealth } from "./knowledge-health";
 import {

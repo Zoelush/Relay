@@ -37,18 +37,195 @@ button[data-position="left"] {
   inset-inline-start: var(--relay-side, 24px);
   inset-inline-end: auto;
 }
-button img {
-  width: 34px;
-  height: 34px;
-  object-fit: contain;
-  pointer-events: none;
-}
 button[data-shape="circle"] {
   border-radius: 50%;
 }
 button[hidden],
 iframe[hidden] {
   display: none !important;
+}
+/*
+ * Messenger settings M6: the launcher's picture (lib/launcher.ts), an icon or the brand's logo.
+ * `ink` is the readable colour, `cut` the brand's colour showing through it.
+ */
+.art {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+/* All positioned, so each is painted over the one before: the logo and the arrow over the face's white. */
+.art > * {
+  position: relative;
+  grid-area: 1 / 1;
+}
+.art svg {
+  overflow: visible;
+}
+.art svg * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.art *,
+.arrow {
+  transition:
+    transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1),
+    opacity 0.15s;
+}
+.icon {
+  width: 34px;
+  height: 34px;
+}
+.ink {
+  fill: currentColor;
+}
+.cut {
+  fill: var(--relay-accent, #3b3b42);
+}
+.line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.arrow {
+  width: 28px;
+  height: 28px;
+  opacity: 0;
+  transform: rotate(-90deg) scale(0.4);
+}
+.logo {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+/* A logo as a face: the button is the bubble, its tail on the side facing the page. */
+.face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.tail {
+  fill: var(--relay-accent, #3b3b42);
+}
+button[data-position="left"] .tail {
+  transform-box: view-box;
+  transform: scaleX(-1);
+}
+.disc {
+  fill: #ffffff;
+}
+.art[data-backing] {
+  color: var(--relay-accent-text, #3b3b42);
+}
+.smile {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.6;
+  stroke-linecap: round;
+}
+.laugh {
+  fill: currentColor;
+  opacity: 0;
+  transform: scale(0.8, 0.2);
+}
+.art .laugh {
+  transform-origin: top;
+}
+[data-style="bubble"] .logo {
+  width: 38px;
+  height: 31px;
+}
+[data-style="smiling"] .logo {
+  width: 35px;
+  height: 24px;
+  margin-bottom: 13px;
+}
+/* Pointed at. */
+button:hover .icon,
+button:hover .logo {
+  transform: rotate(-6deg) scale(1.05);
+}
+button:hover .grin,
+button[data-unread] .grin {
+  transform: scale(1.06, 1.3);
+}
+.art .grin {
+  transform-origin: top;
+}
+button:hover .upper {
+  transform: translateY(-1.5px);
+}
+button:hover .lower {
+  transform: translateY(1.2px);
+}
+button:hover .smile,
+button:hover .curve,
+button[data-unread] .curve {
+  transform: scale(1.12);
+}
+.ring {
+  stroke-dasharray: 100;
+}
+button:hover .ring {
+  animation: relay-draw 0.8s ease-out;
+}
+button:hover .lids,
+button[data-blink] .lids {
+  animation: relay-blink 0.28s;
+}
+/* Something unread: a logo's smile opens into a laugh. */
+button[data-unread] .smile {
+  opacity: 0;
+}
+button[data-unread] .laugh {
+  opacity: 1;
+  transform: none;
+}
+button[data-hop] .icon,
+button[data-hop] .logo {
+  animation: relay-hop 0.9s 2;
+}
+/* Open: the picture gives way to an arrow that closes the messenger. */
+button[aria-expanded="true"] :is(.icon, .logo, .smile, .laugh) {
+  opacity: 0;
+  transform: scale(0.4) rotate(40deg);
+  animation: none;
+}
+button[aria-expanded="true"] .arrow {
+  opacity: 1;
+  transform: none;
+}
+@keyframes relay-draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+}
+@keyframes relay-blink {
+  50% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes relay-hop {
+  30% {
+    transform: translateY(-6px) rotate(-7deg);
+  }
+  55% {
+    transform: none;
+  }
+  75% {
+    transform: translateY(-2.5px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .art *,
+  .arrow {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 .badge {
   position: absolute;

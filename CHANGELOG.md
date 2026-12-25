@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased: Choose the launcher's icon
+
+- **The launcher has an icon of its own.** The ✦ gives way to a smiling R in your brand's colour. It
+  smiles wider when people point at it, hops when a message arrives, and turns into an arrow while the
+  messenger is open.
+- **Choose another in Settings › Messenger › Widget › Appearance › Launcher icon** (behind
+  `messenger_v3`): Split smile, Open line, or Peek, whose eyes follow the pointer.
+- **Your logo can smile.** An uploaded logo becomes a face in a speech bubble, and its smile opens into
+  a laugh at a new message. Or show it in a plain speech bubble, or on its own as before.
+- **A logo you already had stays exactly as it was** until you choose otherwise.
+- **There is always an icon.** If a site can't load your logo, the smiling R stands in.
+- **The messenger's window matches its launcher.** Without a Home logo, the header shows your launcher's
+  icon or logo. Zoe has a smiling face of her own when you haven't given her a picture.
+- **The messenger's tabs have a matching set of icons:** Home, Messages, Tickets, News and Help.
+- **The preview is the launcher itself,** at rest, with a new message and open.
+- People who ask their device for less motion get still icons.
+
 ## Unreleased: Checklists
 
 - **Show people what to do first,** behind `outbound_checklist_v1` (off by default). A checklist has up

@@ -122,6 +122,8 @@
         const n = data.unread_count;
         conversationsUnread = n;
         paintBadge();
+        // A new message, not one already waiting when the page loaded: the icon hops.
+        if (lastUnread !== undefined && n > lastUnread) replay("hop");
         if (
           lastUnread !== undefined &&
           n > lastUnread &&
@@ -235,16 +237,9 @@
     host.hidden = false;
     button = document.createElement("button");
     button.type = "button";
-    // Messenger settings M2: a launcher logo instead of the ✦, and spacing from the edges. M5: an
-    // uploaded logo is served by Relay itself; any other address must be https.
+    // Messenger settings M6: the brand's launcher icon, or its own logo.
+    drawLauncher(epoch);
     const look = boot.brand.messenger3 && boot.brand.messenger3.look;
-    const logoUrl = (look && look.launcherLogo) || "";
-    if (/^https:\/\//.test(logoUrl) || logoUrl.startsWith(config.api + "/")) {
-      const logo = document.createElement("img");
-      logo.src = look.launcherLogo;
-      logo.alt = "";
-      button.append(logo);
-    } else button.textContent = "✦";
     if (look && look.launcherSpacing) {
       host.style.setProperty("--relay-side", Number(look.launcherSpacing.side) + "px");
       host.style.setProperty("--relay-bottom", Number(look.launcherSpacing.bottom) + "px");
@@ -277,10 +272,64 @@
       open(requested);
     } else due(epoch);
   }
+  /** One node of the launcher's picture (lib/launcher.ts), built without markup for sites that require Trusted Types. */
+  function draw([tag, attributes, ...children]) {
+    const node = /^(span|img)$/.test(tag)
+      ? document.createElement(tag)
+      : document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const name in attributes) node.setAttribute(name, attributes[name]);
+    node.append(...children.map(draw));
+    return node;
+  }
+  /**
+   * Messenger settings M6: the launcher's icon. A logo is an uploaded one served by Relay itself or
+   * an https address (M5); one that can't be shown gives way to Relay's icon, never an empty button.
+   */
+  function drawLauncher(epoch) {
+    const { art, fallback } = boot.brand.launcher;
+    const picture = draw(art);
+    button.prepend(picture);
+    const logo = picture.querySelector("img");
+    if (logo) {
+      const instead = () => picture.isConnected && picture.replaceWith(draw(fallback));
+      logo.addEventListener("error", instead);
+      const src = logo.getAttribute("src");
+      if (!/^https:\/\//.test(src) && !src.startsWith(config.api + "/")) instead();
+    }
+    const eyes = picture.querySelector(".eyes");
+    if (!eyes || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // The eyes follow the pointer, and blink when it moves again after a rest. Nothing is kept or sent.
+    let waiting = false,
+      moved = 0;
+    const follow = (event) => {
+      if (epoch !== generation) return removeEventListener("pointermove", follow);
+      if (waiting || opened || button.hidden) return;
+      waiting = true;
+      requestAnimationFrame((now) => {
+        waiting = false;
+        const box = button.getBoundingClientRect();
+        const x = event.clientX - box.x - box.width / 2,
+          y = event.clientY - box.y - box.height / 2,
+          far = Math.hypot(x, y) || 1,
+          reach = Math.min(3, far / 30) / far;
+        eyes.style.transform = `translate(${x * reach}px, ${y * reach * 0.8}px)`;
+        if (now - moved > 4000) replay("blink");
+        moved = now;
+      });
+    };
+    addEventListener("pointermove", follow, { passive: true });
+  }
+  /** Plays one of the launcher's animations from its start. */
+  function replay(name) {
+    button.removeAttribute("data-" + name);
+    void button.offsetWidth;
+    button.setAttribute("data-" + name, "");
+  }
   /** The launcher's badge: unread conversations, plus unread news items (O6a). */
   function paintBadge() {
     if (!badge) return;
     const total = conversationsUnread + newsUnread;
+    button.toggleAttribute("data-unread", total > 0);
     badge.textContent = total ? String(total) : "";
     button.setAttribute(
       "aria-label",

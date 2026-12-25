@@ -22,7 +22,7 @@ export const KEYWORDS: Record<string, string[]> = {
   attributes: ["fields", "custom fields", "conversation data"],
   "custom-objects": ["records", "orders", "data model"],
   "ticket-types": ["tickets", "states", "statuses"],
-  messenger: ["chat", "widget", "launcher", "live chat", "install", "snippet"],
+  messenger: ["chat", "widget", "launcher", "icon", "logo", "live chat", "install", "snippet"],
   portal: ["self-service", "requests", "custom domain"],
   email: ["mail", "forwarding", "inbox address", "domain", "dkim"],
   sms: ["text messages", "texts", "twilio", "phone"],

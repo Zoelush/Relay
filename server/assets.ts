@@ -39,7 +39,7 @@ export async function messengerAsset(
     const { light } = palette(b.settings.color);
     headers.set("content-type", "text/css");
     return new Response(
-      `:host{--relay-accent:${light.accent};--relay-on-accent:${light.onAccent}}`,
+      `:host{--relay-accent:${light.accent};--relay-on-accent:${light.onAccent};--relay-accent-text:${light.accentText}}`,
       { headers },
     );
   }

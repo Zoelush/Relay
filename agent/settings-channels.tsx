@@ -1,3 +1,5 @@
+import { DEFAULT_ICON } from "../lib/launcher";
+import { Launcher } from "./launcher";
 import { EmptyState } from "./empty";
 import { Globe } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -484,9 +486,13 @@ function MessengerEditor({
                 aria-label="Launcher preview"
                 role="img"
               >
-                <span
-                  data-shape={form.shape}
-                  style={{ background: form.color }}
+                <Launcher
+                  icon={DEFAULT_ICON}
+                  color={form.color}
+                  shape={form.shape}
+                  position={form.position}
+                  side={12}
+                  bottom={12}
                 />
               </div>
             </div>

@@ -21,7 +21,15 @@ import {
   type InstallStatus,
 } from "./messenger-install";
 import { INTERFACE_LANGUAGES as INTERFACE } from "../lib/messenger-languages";
-import { HEX, onColour, palette, type Palette } from "../lib/brand-colours";
+import { HEX, palette, type Palette } from "../lib/brand-colours";
+import {
+  DEFAULT_ICON,
+  LAUNCHER_ICONS,
+  LOGO_STYLES,
+  type LauncherIcon,
+  type LogoStyle,
+} from "../lib/launcher";
+import { Launcher, type LauncherState } from "./launcher";
 import { ImageField, imageSource } from "./messenger-assets";
 import type {
   AudienceConfig,
@@ -156,6 +164,17 @@ const AUDIENCES = [
   ["visitors", "Visitors", "People who aren't signed in."],
   ["users", "Users", "Signed-in customers whose identity is verified."],
 ] as const;
+const ICON: Record<LauncherIcon, [name: string, about: string]> = {
+  "smiling-r": ["Smiling R", "Relay's R, with a smile inside."],
+  "split-smile": ["Split smile", "A bubble cut in two by a smile."],
+  "open-line": ["Open line", "A light outline that draws itself."],
+  peek: ["Peek", "Eyes that follow the pointer."],
+};
+const LOGO_STYLE: Record<LogoStyle, [name: string, about: string]> = {
+  smiling: ["Smiling", "Your logo with a smile, which laughs at a new message."],
+  bubble: ["In a bubble", "Your logo in a speech bubble, bigger and calmer."],
+  plain: ["On its own", "Your logo straight on your brand colour."],
+};
 const SHOW: Record<AudienceConfig["launcher"]["show"], string> = {
   always: "On every page",
   only_matching: "Only on pages that match",
@@ -380,6 +399,35 @@ export function MessengerDrafts({
         ? view.tab
         : null;
   /** A section of the current area; opening it shows its space in the preview. */
+  /** One launcher to choose, drawn as customers would see it (messenger settings M6). */
+  const launcherChoice = (
+    name: string,
+    about: string,
+    checked: boolean,
+    look: { icon: LauncherIcon | "logo"; style?: LogoStyle },
+    pick: () => void,
+  ) => (
+    <label key={name} className="pg-launcher-choice">
+      <input
+        type="radio"
+        name={look.style && name !== "Your logo" ? "launcher-logo-style" : "launcher-icon"}
+        checked={checked}
+        onChange={pick}
+      />
+      <span className="pg-launcher-stage">
+        <Launcher
+          icon={look.icon}
+          logo={imageSource(form.look.launcherLogo)}
+          logoStyle={look.style}
+          backing={form.look.launcherLogoBacking}
+          color={form.color}
+          shape={form.shape}
+        />
+      </span>
+      <strong>{name}</strong>
+      <small className="pg-muted">{about}</small>
+    </label>
+  );
   const section = (
     id: string,
     title: string,
@@ -1084,14 +1132,6 @@ export function MessengerDrafts({
           value={form.logo}
           onChange={(v) => set("logo", v)}
         />
-        <ImageField
-          label="Launcher logo"
-          hint={`Shown in the launcher instead of ✦; 72 × 72 pixels with a transparent background works best. If your site sets a content security policy, add ${data.apiOrigin} to its img-src.`}
-          brandId={brand.id}
-          purpose="launcher_logo"
-          value={form.look.launcherLogo}
-          onChange={(v) => setLook({ launcherLogo: v })}
-        />
         <Field label="Home background">
           {(id) => (
             <select
@@ -1238,6 +1278,89 @@ export function MessengerDrafts({
           </small>
         </span>
       </label>,
+    ),
+    section(
+      "icon",
+      "Launcher icon",
+      form.look.launcherIcon === "logo"
+        ? `Your logo, ${LOGO_STYLE[form.look.launcherLogoStyle][0].toLowerCase()}`
+        : ICON[form.look.launcherIcon][0],
+      null,
+      <>
+        <div
+          className="pg-launcher-choices"
+          role="radiogroup"
+          aria-label="Launcher icon"
+        >
+          {LAUNCHER_ICONS.map((v) =>
+            launcherChoice(ICON[v][0], ICON[v][1], form.look.launcherIcon === v, { icon: v }, () =>
+              setLook({ launcherIcon: v }),
+            ),
+          )}
+          {form.look.launcherLogo &&
+            launcherChoice(
+              "Your logo",
+              "The logo you uploaded below.",
+              form.look.launcherIcon === "logo",
+              { icon: "logo", style: form.look.launcherLogoStyle },
+              () => setLook({ launcherIcon: "logo" }),
+            )}
+        </div>
+        <ImageField
+          label="Launcher logo"
+          hint={`Shown in the launcher instead of Relay's icons. A square image, 144 × 144 pixels or more, with a transparent background works best. If your site sets a content security policy, add ${data.apiOrigin} to its img-src.`}
+          brandId={brand.id}
+          purpose="launcher_logo"
+          value={form.look.launcherLogo}
+          onChange={(v) =>
+            setLook({
+              launcherLogo: v,
+              // Uploading a logo chooses it; removing the one in use goes back to Relay's icon.
+              ...(v
+                ? { launcherIcon: "logo" }
+                : form.look.launcherIcon === "logo"
+                  ? { launcherIcon: DEFAULT_ICON }
+                  : {}),
+            })
+          }
+        />
+        {form.look.launcherLogo && form.look.launcherIcon === "logo" && (
+          <>
+            <div
+              className="pg-launcher-choices"
+              role="radiogroup"
+              aria-label="How your logo looks"
+            >
+              {LOGO_STYLES.map((v) =>
+                launcherChoice(
+                  LOGO_STYLE[v][0],
+                  LOGO_STYLE[v][1],
+                  form.look.launcherLogoStyle === v,
+                  { icon: "logo", style: v },
+                  () => setLook({ launcherLogoStyle: v }),
+                ),
+              )}
+            </div>
+            {form.look.launcherLogoStyle !== "plain" && (
+              <label className="pg-settings-toggle">
+                <input
+                  type="checkbox"
+                  checked={form.look.launcherLogoBacking}
+                  onChange={(e) =>
+                    setLook({ launcherLogoBacking: e.target.checked })
+                  }
+                />
+                <span>
+                  <strong>White behind your logo</strong>
+                  <small className="pg-muted">
+                    Turn it off if your logo is white or very light.
+                  </small>
+                </span>
+              </label>
+            )}
+          </>
+        )}
+      </>,
     ),
     section(
       "position",
@@ -2155,7 +2278,7 @@ function Preview({
     helpLive,
   ]);
   const spacing = config.look.launcherSpacing;
-  const launcher = palette(config.color).light;
+  const [launcherState, setLauncherState] = useState<LauncherState>("resting");
   const radios = <T extends string>(
     label: string,
     value: T,
@@ -2225,27 +2348,35 @@ function Preview({
         src={`/messenger/frame.html?preview=1&parent=${encodeURIComponent(location.origin)}&channel=${channel}`}
         sandbox="allow-scripts allow-same-origin"
       />
+      <div className="pg-messenger-preview-head">
+        {radios(
+          "Preview launcher",
+          launcherState,
+          [
+            ["resting", "Resting"],
+            ["unread", "New message"],
+            ["open", "Open"],
+          ] as const,
+          setLauncherState,
+        )}
+      </div>
       <div
         className="pg-launcher-preview"
         aria-label="Launcher preview"
         role="img"
       >
-        <span
-          data-shape={config.shape}
-          style={{
-            background: launcher.accent,
-            color: onColour(launcher.accent),
-            bottom: Math.min(spacing.bottom, 60) / 2 + 6,
-            [config.position === "left" ? "left" : "right"]:
-              Math.min(spacing.side, 120) / 2 + 6,
-          }}
-        >
-          {imageSource(config.look.launcherLogo) ? (
-            <img src={imageSource(config.look.launcherLogo)} alt="" />
-          ) : (
-            "✦"
-          )}
-        </span>
+        <Launcher
+          icon={config.look.launcherIcon}
+          logo={imageSource(config.look.launcherLogo)}
+          logoStyle={config.look.launcherLogoStyle}
+          backing={config.look.launcherLogoBacking}
+          color={config.color}
+          shape={config.shape}
+          position={config.position}
+          side={Math.min(spacing.side, 120)}
+          bottom={Math.min(spacing.bottom, 120)}
+          state={launcherState}
+        />
       </div>
     </aside>
   );
