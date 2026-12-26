@@ -76,16 +76,17 @@ test("permissions matrix: every agent route and API operation, against every kin
     };
     const wrong: string[] = [];
     for (const route of Object.keys(ROUTE_POLICY).sort()) {
-      const needs = ROUTE_POLICY[route].needs;
+      const { needs, also } = ROUTE_POLICY[route];
       // The roles that decide it: the built-in ones, the restricted one, reading only, the one
       // with exactly this permission, and one with a different permission.
       const deciding = new Set(["owner", "admin", "agent", "outsourced", "none"]);
       if (needs !== "teammate") deciding.add("only_" + needs.replace(/\W/g, "_"));
+      if (also) deciding.add("only_" + also.replace(/\W/g, "_"));
       deciding.add(needs === "reports.view" ? "only_tickets_manage" : "only_reports_view");
       for (const role of deciding) {
-        const allowed = (needs === "teammate" || caps[role].includes(needs)) && !(role === "outsourced" && ROUTE_POLICY[route].restricted === false);
+        const allowed = (needs === "teammate" || caps[role].includes(needs)) && (!also || caps[role].includes(also)) && !(role === "outsourced" && ROUTE_POLICY[route].restricted === false);
         const status = await call(route, role);
-        if (allowed ? status === 403 : status !== 403) wrong.push(`${route} as ${role}: ${status} (needs ${needs})`);
+        if (allowed ? status === 403 : status !== 403) wrong.push(`${route} as ${role}: ${status} (needs ${needs}${also ? " and " + also : ""})`);
       }
     }
     assert.deepEqual(wrong, [], "every role is held to each route's permission");

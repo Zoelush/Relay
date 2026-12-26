@@ -332,6 +332,10 @@ export async function startLocalRelay(
     outboundSeriesFlag?: boolean;
     /** Outbound's links to workflows (phase 13 O9b), on unless turned off. */
     outboundWorkflowsFlag?: boolean;
+    /** Phase 13 O4d: recognising someone who comes from a campaign email. */
+    outboundRecogniseFlag?: boolean;
+    /** With `exampleOutbound`: a campaign draft to leads whose link opens the demo site (phase 13 O4d). */
+    exampleRecognise?: boolean;
     /** Phase 13 O9a: seed a live series with people at different points in it, and a draft (the dev server, and the O9a spec). */
     exampleSeries?: boolean;
     /** Phase 13 O8a: seed a live tour of the demo page for signed-in users, and a draft (the dev server, and the O8a spec). */
@@ -1017,6 +1021,11 @@ export async function startLocalRelay(
       await sql.query(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_workflows_v1'",
         [w, options.outboundWorkflowsFlag !== false],
+      );
+      // Recognising someone who comes from an email (phase 13, O4d).
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_recognise_v1'",
+        [w, options.outboundRecogniseFlag !== false],
       );
       // Tooltips (phase 13, O7a).
       await sql.query(
@@ -1817,6 +1826,27 @@ export async function startLocalRelay(
         goal: null,
       };
       await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','pro-news','email','Pro news','draft',$1,'owner','owner')", [JSON.stringify(email)]);
+      // O4d: and one to leads (Linus), whose link opens the demo site: write in the messenger there,
+      // and the inbox says whose email the visitor came from.
+      if (options.exampleRecognise) {
+        const toLeads = {
+          ...email,
+          audience: { ...email.audience, segmentId: null, rules: { match: "all", rules: [{ field: "role", op: "is", value: "lead" }] } },
+          content: {
+            ...email.content,
+            subject: "Your trial, and what to try first",
+            preheader: "Three reports worth a look",
+            doc: {
+              type: "doc",
+              content: [
+                paragraph({ type: "text", text: "Hi " }, { type: "variable", attrs: { name: "contact.first_name", fallback: "there" } }, { type: "text", text: "," }),
+                paragraph({ type: "text", text: "The Reports page is the best place to start. " }, { type: "text", text: "Open Reports", marks: [{ type: "link", attrs: { href: hostOrigin + "/reports" } }] }),
+              ],
+            },
+          },
+        };
+        await q.query("INSERT INTO outbound_messages(workspace_id,id,type,title,state,draft,created_by,updated_by) VALUES('demo','trial-tips','email','Trial tips','draft',$1,'owner','owner')", [JSON.stringify(toLeads)]);
+      }
       await q.query("INSERT INTO outbound_email_brands(workspace_id,brand_id,postal_address,default_template,updated_by) VALUES('demo','default','1 Demo Street, London','personal','owner') ON CONFLICT DO NOTHING");
     });
   handlers["whatsapp.receive"] = (job) => receiveWhatsAppJob(db.connect, whatsappEnv, job);
@@ -2765,6 +2795,7 @@ if (
     exampleVoice: true,
     examplePeople: true,
     exampleOutbound: true,
+    exampleRecognise: true,
     exampleAbTest: true,
     exampleNews: true,
     exampleSurveys: true,

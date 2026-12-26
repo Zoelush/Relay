@@ -240,6 +240,7 @@ import { dueTours, resumeTour, startTour, tourAbsent, tourAction } from "./outbo
 import { dueTooltips, tooltipAction, TOOLTIP_ACTIONS } from "./outbound-tooltips";
 import { answerSurvey, dismissSurvey, dueSurvey, exportSurvey, surveyAfterClose, surveyWords } from "./outbound-surveys";
 import { surveyPage } from "./survey-page";
+import { arrived, decideRecognition, signedIn } from "./recognition";
 import { changeOutboundEmail, trackClick, trackOpen, unsubscribe } from "./email-campaign";
 import { deviceOf } from "../lib/outbound";
 import { readReportingStatus, reportFlow, reportMetric, reportsOn, type AnalyticsStore } from "./analytics";
@@ -751,6 +752,8 @@ export async function bootMessenger(
                 : {},
             );
             let identity = visitor;
+            // Phase 13 O4d: from a campaign email's link: a suggestion for teammates, nothing more.
+            if (!verified && p.from !== undefined) await arrived(db, p.workspaceId, env.sessionSecret, p.from, b.id, visitor);
             if (verified) {
               identity = await getIdentity(
                 db,
@@ -759,6 +762,8 @@ export async function bootMessenger(
                 p.user.userId,
                 { name: p.user.name, email: p.user.email },
               );
+              // O4d: a device a teammate said was someone else's is separated from them first.
+              visitor.contactId = await signedIn(db, p.workspaceId, visitor, { contactId: identity.contactId, email: p.user.email });
               // A device already signed in as another user (who didn't log out) stays theirs:
               // this user boots with their own identity, and nothing of the other's merges into
               // it or shows to them. Only an anonymous visitor or a lead merges into a user.
@@ -1549,7 +1554,7 @@ async function routeApi(
     if (tracked) {
       const [, kind, w, token, n] = tracked;
       if (kind === "o" && req.method === "GET" && n === undefined) return trackOpen(env.connect, w, token);
-      if (kind === "c" && req.method === "GET" && n !== undefined) return trackClick(env.connect, w, token, Number(n));
+      if (kind === "c" && req.method === "GET" && n !== undefined) return trackClick(env.connect, env.sessionSecret, w, token, Number(n));
       if (kind === "u" && (req.method === "GET" || req.method === "POST") && n === undefined) return unsubscribe(env.connect, env.sessionSecret, w, token, req, url.origin);
       if (kind === "s" && (req.method === "GET" || req.method === "POST")) {
         const r = await surveyPage(env.connect, w, token, n === undefined ? null : Number(n), req, url.origin);
@@ -1710,6 +1715,7 @@ async function routeApi(
             "/v1/agent/people-tags",
             "/v1/agent/object-types",
             "/v1/agent/contact-block",
+            "/v1/agent/recognition",
             "/v1/agent/attribute-edit",
             "/v1/agent/content-tags",
             "/v1/agent/events-settings",
@@ -1864,6 +1870,7 @@ async function routeApi(
               "/v1/agent/people-tags",
               "/v1/agent/object-types",
               "/v1/agent/contact-block",
+              "/v1/agent/recognition",
               "/v1/agent/attribute-edit",
             "/v1/agent/content-tags",
               "/v1/agent/events-settings",
@@ -2505,6 +2512,12 @@ async function routeApi(
         if (url.pathname === "/v1/agent/contact-block")
           // Phase 01 P4a: a person blocked (their open conversations closed) or unblocked.
           return json(await tenant(env.connect, workspace, (db) => changeBlock(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));
+        if (url.pathname === "/v1/agent/recognition") {
+          // Phase 13 O4d: a visitor who came from an email is that person, isn't, or is separated again.
+          const result = await tenant(env.connect, workspace, (db) => decideRecognition(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p));
+          await env.notify?.(workspace, String(p.conversationId ?? ""));
+          return json(result);
+        }
         if (url.pathname === "/v1/agent/object-types")
           // Phase 01 P3: a custom object type, or one of its fields, made, changed or archived.
           return json(await tenant(env.connect, workspace, (db) => changeObjectTypes(db, workspace, principal, req.headers.get("idempotency-key") ?? "", p)));

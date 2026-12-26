@@ -84,6 +84,10 @@
     // No storage here: on this page only.
   }
   if (link) history.replaceState(history.state, "", location.href.slice(0, -link[0].length));
+  // Phase 13 O4d: from a campaign email's link, its token (taken out of the address at once), told to
+  // Relay when the messenger first starts. Nothing here depends on it.
+  let from = (/#relay-from=([\w.-]{20,1000})$/.exec(location.hash) || [])[1];
+  if (from) history.replaceState(history.state, "", location.href.slice(0, -("#relay-from=" + from).length));
   const emit = (name, detail) =>
     window.dispatchEvent(new CustomEvent("relay:" + name, { detail }));
   const fail = (error) =>
@@ -228,10 +232,12 @@
       deviceToken: device(),
       user: config.user,
       pageUrl: location.href,
+      ...(from ? { from } : {}),
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       locale:
         config.locale || document.documentElement.lang || navigator.language,
     });
+    from = undefined;
     if (epoch !== generation) return;
     boot = result;
     host = document.createElement("relay-launcher");

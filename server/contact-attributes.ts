@@ -215,6 +215,18 @@ export async function mergeContactAttributes(db: Sql, w: string, loserId: string
   await syncProfile(db, w, survivorId);
 }
 
+/** O4d: what a merge gave the survivor (`names`), taken away again where it's still the loser's value. */
+export async function unmergeContactAttributes(db: Sql, w: string, loserId: string, survivorId: string, names: string[]) {
+  if (!names.length) return;
+  await db.query(
+    `DELETE FROM contact_attribute_values s USING contact_attribute_values l, attribute_definitions d
+     WHERE s.workspace_id=$1 AND s.contact_id=$3 AND l.workspace_id=$1 AND l.contact_id=$2 AND l.attribute_id=s.attribute_id AND d.workspace_id=$1 AND d.id=s.attribute_id AND d.name=ANY($4::text[])
+      AND (s.text_value,s.number_value,s.bool_value,s.date_value) IS NOT DISTINCT FROM (l.text_value,l.number_value,l.bool_value,l.date_value)`,
+    [w, loserId, survivorId, names],
+  );
+  await syncProfile(db, w, survivorId);
+}
+
 /** `contacts.profile` rewritten from the typed values: kept readable for one release (see above). */
 async function syncProfile(db: Sql, w: string, contactId: string) {
   await db.query(`UPDATE contacts c SET profile=${contactAttributesJson("c")} WHERE c.workspace_id=$1 AND c.id=$2`, [w, contactId]);

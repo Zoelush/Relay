@@ -122,7 +122,7 @@ const PAIR = "the production workspace's record of the pair, kept and read only 
 export const NOT_COPIED: Record<string, string> = {
   ...Object.fromEntries(
     [
-      "import_map", "contacts", "contact_changes", "contact_attribute_values", "companies", "company_attribute_values", "contact_companies", "contact_tags", "company_tags", "object_records", "object_record_values", "object_record_links", "contact_emails", "contact_phones", "contact_events", "contact_merges",
+      "import_map", "contacts", "contact_changes", "contact_attribute_values", "companies", "company_attribute_values", "contact_companies", "contact_tags", "company_tags", "object_records", "object_record_values", "object_record_links", "contact_emails", "contact_phones", "contact_events", "contact_merges", "email_recognitions",
       "contact_subscriptions", "contact_subscription_changes", "identities", "identity_addresses",
       "identity_contact_mappings", "conversations", "conversation_parts", "conversation_part_images",
       "conversation_part_delivery_events", "conversation_participants", "conversation_reads", "copilot_summaries", "copilot_uses", "copilot_translations", "copilot_translating", "copilot_triage", "copilot_corrections", "conversation_tags",

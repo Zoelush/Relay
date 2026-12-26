@@ -21,6 +21,7 @@ export type Attribute = {
   /** P4b2: for a teammate attribute, the teammates it may be set to. */
   teammates?: { id: string; name: string }[];
 };
+type Recognition = { entryId: string; state: "suggested" | "confirmed"; name: string; email: string; message: string; at: string; by: string | null; canDecide: boolean };
 export type Context = {
   personalData: boolean;
   customer: null | {
@@ -36,6 +37,8 @@ export type Context = {
     canBlock?: boolean;
     name?: string;
     externalId?: string | null;
+    /** O4d: whom the campaign email this visitor came from was sent to (shown to who may see personal data). */
+    recognition?: Recognition | null;
     /** P1a: their custom data, by attribute name (shown to who may see personal data). */
     customAttributes?: Record<string, string | number | boolean>;
     /** P4b1: every customer attribute, with whether the inbox may edit it. */
@@ -303,6 +306,8 @@ export function ContextSidebar({
       <X size={15} aria-hidden="true" />
     </button>
   );
+  // Loaded again after something here changed who the customer is.
+  const [again, setAgain] = useState(0);
   const [data, setData] = useState<{
     id: string;
     context: Context;
@@ -321,7 +326,7 @@ export function ContextSidebar({
     return () => {
       live = false;
     };
-  }, [conversationId, refresh, onError]);
+  }, [conversationId, refresh, onError, again]);
   const c = data?.id === conversationId ? data.context : null;
   if (!c)
     return (
@@ -356,6 +361,9 @@ export function ContextSidebar({
                 {ROLE[customer.role] ?? customer.role}
               </span>
             </div>
+            {c.personalData && customer.recognition && (
+              <RecognitionNote key={customer.recognition.entryId + customer.recognition.state} conversationId={conversationId} recognition={customer.recognition} onChanged={() => setAgain((n) => n + 1)} />
+            )}
             <dl>
               {c.personalData ? (
                 <>
@@ -602,6 +610,71 @@ function AiAudit({ conversationId, refresh }: { conversationId: string; refresh:
         {copied ? "Copied" : "Copy log"}
       </button>
     </section>
+  );
+}
+
+/**
+ * O4d: a visitor who came from a campaign email. Nothing about them changes until a teammate says
+ * it's the person it was sent to; joined, they can be separated again.
+ */
+function RecognitionNote({ conversationId, recognition: r, onChanged }: { conversationId: string; recognition: Recognition; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const person = r.name || r.email || "someone";
+  const short = r.name.trim().split(/\s+/)[0] || "them";
+  const answer = async (action: "confirm" | "decline" | "separate") => {
+    setBusy(true);
+    setError("");
+    try {
+      await api("recognition", { action, conversationId, entryId: r.entryId });
+      onChanged();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "That couldn't be saved.");
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="pg-recognition" role="group" aria-label="Who this may be">
+      {r.state === "suggested" ? (
+        <>
+          <p>
+            Came from an email sent to <strong>{person}</strong>
+            {r.name && r.email ? ` (${r.email})` : ""}.
+          </p>
+          <p className="pg-muted">
+            {r.message ? `“${r.message}”, ` : ""}
+            {when(r.at)}. Emails get forwarded, so check it&apos;s them first.
+          </p>
+          {r.canDecide && (
+            <div className="pg-recognition-actions">
+              <button type="button" className="pg-recognition-yes" disabled={busy} onClick={() => void answer("confirm")}>
+                Yes, it&apos;s {short}
+              </button>
+              <button type="button" className="pg-link-button" aria-label={`No, it isn't ${short}`} disabled={busy} onClick={() => void answer("decline")}>
+                No
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <p className="pg-muted">
+            Recognised from an email{r.message ? ` (“${r.message}”)` : ""}
+            {r.by ? `, confirmed by ${r.by}` : ""}. They haven&apos;t signed in.
+          </p>
+          {r.canDecide && (
+            <button type="button" className="pg-link-button" disabled={busy} onClick={() => void answer("separate")}>
+              Not {short}? Separate them
+            </button>
+          )}
+        </>
+      )}
+      {error && (
+        <p role="alert" className="pg-attr-error">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 

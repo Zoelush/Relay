@@ -146,4 +146,4 @@ Run `npm run dev:relay`, then:
 - **Test sends** (teammates have no phone number in Relay).
 - **Media in WhatsApp templates** (headers and buttons), MMS, and writing templates from the editor (they stay in Settings › WhatsApp, with Meta's review).
 - **A number shared by two people:** someone who texted in before, as an unknown number, is a separate person in Relay until merged. A broadcast to the known person with that number is refused with the reason, as an email is.
-- **Point 8, the lead token** (`docs/OUTBOUND_STEP4.md`) still waits for a decision.
+- **Point 8, the lead token** (`docs/OUTBOUND_STEP4.md`): now O4d, `docs/OUTBOUND_STEP17.md`.

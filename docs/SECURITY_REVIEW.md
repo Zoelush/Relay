@@ -224,6 +224,13 @@ workspace, and the person must be a teammate there.
 - Roles change only within the acting manager's own permissions. F1 was the one place where "within"
   wasn't enough, because owners and admins hold the same capabilities.
 
+**A visitor who came from a campaign email** (`server/recognition.ts`, O4d)
+- The link's token signs nobody in. It's valid for 10 minutes, for one device an email, and only makes a
+  suggestion that a teammate answers (`arrived`, `decideRecognition`).
+- Joined, the device stays unverified, so it still sees only its own conversations.
+- If somebody else signs in on it, it's separated first (`signedIn`), so the person's record never becomes
+  a stranger's. `tests/outbound-recognition.test.ts` covers each.
+
 ## Inputs (ASVS V5 validation, V12 files, V13 API)
 
 **SQL**

@@ -453,7 +453,7 @@ export async function trackOpen(connect: Connect, w: string, token: string) {
 }
 
 /** `GET /v1/email/c/<w>/<token>/<n>`: the email's nth link, recorded as a click, then followed. */
-export async function trackClick(connect: Connect, w: string, token: string, index: number) {
+export async function trackClick(connect: Connect, secret: string, w: string, token: string, index: number) {
   return withEntry(
     connect,
     w,
@@ -464,7 +464,9 @@ export async function trackClick(connect: Connect, w: string, token: string, ind
       const href = Number.isInteger(index) ? links[index] : undefined;
       if (!href) return page(404, "This link isn't valid.");
       await db.query("UPDATE outbound_entries SET clicked_at=COALESCE(clicked_at,now()),seen_at=COALESCE(seen_at,now()) WHERE workspace_id=$1 AND id=$2", [w, e.id]);
-      return new Response(null, { status: 302, headers: { location: href, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+      // O4d: on one of the brand's websites, the messenger can say whose email the visitor came from.
+      const location = await (await import("./recognition")).recognisable(db, w, secret, e.id, def?.content.brandId ?? "", href);
+      return new Response(null, { status: 302, headers: { location, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
     },
     () => page(404, "This link isn't valid."),
   );
