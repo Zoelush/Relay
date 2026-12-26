@@ -85,6 +85,12 @@ export async function dispatchJobs(
   connect: Connect,
   w: string,
   send: (message: WorkMessage) => Promise<void>,
+  /**
+   * The sweep's alone (hosting H1): also offers again the jobs whose message was lost. Any other
+   * dispatch would repeat messages still on their way: they multiply, and a failed job is run again at
+   * once instead of after its pause.
+   */
+  options: { recover?: boolean } = {},
 ) {
   const jobs = await tenant(
     connect,
@@ -108,14 +114,16 @@ export async function dispatchJobs(
       ),
     );
   }
+  if (!options.recover) return;
   // A process may crash after a checkpoint or while holding a lease. Recovery reuses the same job ID.
+  // Silent for longer than any retry's pause (a minute at most), so its message really is gone.
   const recover = await tenant(
     connect,
     w,
     async (db) =>
       (
         await db.query<{ id: string; lane: Lane }>(
-          "SELECT id,lane FROM jobs WHERE workspace_id=$1 AND state IN ('queued','running') AND (lease_until IS NULL OR lease_until<now()) AND (not_before IS NULL OR not_before<=now()) ORDER BY created_at,id LIMIT 100",
+          "SELECT id,lane FROM jobs WHERE workspace_id=$1 AND state IN ('queued','running') AND (lease_until IS NULL OR lease_until<now()) AND greatest(updated_at,not_before)<now()-interval '2 minutes' ORDER BY created_at,id LIMIT 100",
           [w],
         )
       ).rows,
@@ -188,7 +196,8 @@ export async function runJob(
       async (db) =>
         (
           await db.query<{ state: string; leased: boolean; wait_ms: number | null }>(
-            `UPDATE jobs SET yielded_at=CASE WHEN lane='bulk' AND state='queued' AND (not_before IS NULL OR not_before<=now()) THEN coalesce(yielded_at,now()) ELSE yielded_at END
+            // Held back, it's offered again with a new message, so it isn't one the sweep should recover.
+            `UPDATE jobs SET updated_at=CASE WHEN state='queued' THEN now() ELSE updated_at END,yielded_at=CASE WHEN lane='bulk' AND state='queued' AND (not_before IS NULL OR not_before<=now()) THEN coalesce(yielded_at,now()) ELSE yielded_at END
              WHERE workspace_id=$1 AND id=$2
              RETURNING state,(lease_until>now()) AS leased,(extract(epoch FROM not_before-now())*1000)::int AS wait_ms`,
             [w, id],
@@ -197,10 +206,10 @@ export async function runJob(
     );
     if (row?.state === "queued" && !row.leased) {
       // Held back: its pace (`waitMs`) or giving way to interactive work (`yielded`). Offer it again then.
-      if (row.wait_ms !== null && row.wait_ms > 0) return { state: "queued", retry: true, waitMs: row.wait_ms };
-      return { state: "queued", retry: true, yielded: true, waitMs: YIELD_DELAY_MS };
+      if (row.wait_ms !== null && row.wait_ms > 0) return { state: "queued", retry: true, ran: false, kind: undefined, waitMs: row.wait_ms };
+      return { state: "queued", retry: true, ran: false, kind: undefined, yielded: true, waitMs: YIELD_DELAY_MS };
     }
-    return { state: row?.state ?? "missing", retry: row?.state === "running" };
+    return { state: row?.state ?? "missing", retry: row?.state === "running", ran: false, kind: undefined };
   }
   try {
     assert(
@@ -223,7 +232,7 @@ export async function runJob(
         [w, id, lease, state, JSON.stringify(outcome.result), waitMs],
       ),
     );
-    return { state, retry: !outcome.done, continued: !outcome.done, ...(waitMs ? { waitMs } : {}) };
+    return { state, retry: !outcome.done, ran: true, kind: job.kind, continued: !outcome.done, ...(waitMs ? { waitMs } : {}) };
   } catch (error) {
     const state = job.attempts >= 5 ? "dead_letter" : "queued";
     await tenant(connect, w, (db) =>
@@ -238,6 +247,6 @@ export async function runJob(
         ],
       ),
     );
-    return { state, retry: state === "queued" };
+    return { state, retry: state === "queued", ran: true, kind: job.kind };
   }
 }

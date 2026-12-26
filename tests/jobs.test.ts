@@ -150,3 +150,44 @@ test("outbox survives a failed publish and marks only successfully dispatched pa
     await db.close();
   }
 });
+
+test("a dispatch sends each job once; only the sweep offers one again, when its message must be gone", async () => {
+  const db = await testDatabase();
+  try {
+    await tenant(db.connect, "a", (sql) =>
+      seedFoundation(sql, "a", "owner", { origins: [], master: "a".repeat(32), identitySecret: new TextEncoder().encode("b".repeat(32)) }),
+    );
+    const add = () => tenant(db.connect, "a", (sql) => enqueueJob(sql, "a", "test", {}, {}));
+    const age = (id: string, set: string) => tenant(db.connect, "a", (sql) => sql.query(`UPDATE jobs SET ${set} WHERE workspace_id='a' AND id=$1`, [id]));
+    const sent = async (options?: { recover?: boolean }) => {
+      const ids: string[] = [];
+      await dispatchJobs(db.connect, "a", async (m) => void ("jobId" in m && ids.push(m.jobId)), options);
+      return ids;
+    };
+    await sent();
+    const [first, second] = [await add(), await add()];
+    assert.deepEqual((await sent()).sort(), [first, second].sort());
+    // On its way, or failed a moment ago and waiting out its pause: never sent a second time.
+    const failing = { test: async () => { throw new Error("Provider down"); } };
+    const tried = await runJob(db.connect, "a", first, failing);
+    assert.deepEqual([tried.state, tried.retry, tried.ran], ["queued", true, true]);
+    assert.deepEqual(await sent(), []);
+    assert.deepEqual(await sent({ recover: true }), [], "not even by the sweep, this soon");
+    // Lost: silent for longer than any pause. One that waits for its time isn't lost.
+    await age(first, "updated_at=now()-interval '3 minutes'");
+    await age(second, "updated_at=now()-interval '3 minutes',not_before=now()+interval '1 hour'");
+    assert.deepEqual(await sent({ recover: true }), [first]);
+    assert.deepEqual(await sent(), []);
+    // A runner that died holding it.
+    await age(first, "state='running',lease_until=now()-interval '1 minute',updated_at=now()-interval '3 minutes'");
+    assert.deepEqual(await sent({ recover: true }), [first]);
+    // A second message for a job already done ran nothing, so nobody is told anything.
+    assert.deepEqual([(await runJob(db.connect, "a", first, { test: async () => ({ done: true, result: {} }) })).ran, (await runJob(db.connect, "a", first, failing)).ran], [true, false]);
+    // Held back, it was offered again with a new message, so the sweep leaves it alone.
+    assert.equal((await runJob(db.connect, "a", second, failing)).ran, false);
+    await age(second, "not_before=NULL");
+    assert.deepEqual(await sent({ recover: true }), []);
+  } finally {
+    await db.close();
+  }
+});

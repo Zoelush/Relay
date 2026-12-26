@@ -106,3 +106,9 @@ export function turnOrder<T extends Waiting>(waiting: T[]): T[] {
   }
   return out;
 }
+
+/**
+ * Work that changes nothing a teammate's inbox shows (indexing, reporting's store): finishing it
+ * refreshes nobody's screen. Shared by the hosted queue and the local relay.
+ */
+export const QUIET_KINDS: ReadonlySet<string> = new Set(["knowledge.index", "knowledge.duplicates", "analytics.project"]);

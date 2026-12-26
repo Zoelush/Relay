@@ -1,12 +1,12 @@
 import { Client } from "pg";
-import { readFile, readdir, writeFile, mkdir } from "node:fs/promises";
-import { createHash } from "node:crypto";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
   importSnapshot,
   exportSnapshot,
   type LegacySnapshot,
 } from "../server/migration";
+import { migrate } from "./migrations";
 try {
   process.loadEnvFile(".dev.vars");
 } catch {}
@@ -27,54 +27,14 @@ try {
     "SELECT pg_advisory_lock(hashtextextended('relay:schema',0))",
   );
   if (["status", "up"].includes(action)) {
-    await client.query(
-      "CREATE TABLE IF NOT EXISTS relay_schema_migrations(workspace_id text NOT NULL DEFAULT '__schema__',name text NOT NULL,checksum text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(workspace_id,name)); ALTER TABLE relay_schema_migrations ENABLE ROW LEVEL SECURITY; ALTER TABLE relay_schema_migrations FORCE ROW LEVEL SECURITY;",
-    );
-    await client.query(
-      "DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM pg_policies WHERE tablename='relay_schema_migrations' AND policyname='tenant') THEN CREATE POLICY tenant ON relay_schema_migrations USING(workspace_id=current_setting('relay.workspace_id',true)) WITH CHECK(workspace_id=current_setting('relay.workspace_id',true)); END IF; END $$;",
-    );
-    await client.query(
-      "SELECT set_config('relay.workspace_id','__schema__',false)",
-    );
-    const applied = new Map(
-      (
-        await client.query<{ name: string; checksum: string }>(
-          "SELECT name,checksum FROM relay_schema_migrations WHERE workspace_id='__schema__'",
-        )
-      ).rows.map((r) => [r.name, r.checksum]),
-    );
-    const through = args.includes("--through")
-        ? option("--through")
-        : "0001_chat.sql",
-      files = (await readdir("db/postgres"))
-        .filter((x) => x.endsWith(".sql"))
-        .sort();
-    if (!files.includes(through))
-      throw new Error("Unknown --through migration.");
-    for (const file of files) {
-      const sql = await readFile("db/postgres/" + file, "utf8"),
-        checksum = createHash("sha256").update(sql).digest("hex");
-      if (applied.has(file) && applied.get(file) !== checksum)
-        throw new Error("An applied migration changed: " + file);
-      if (action === "status") {
-        console.log(file + ": " + (applied.has(file) ? "applied" : "pending"));
-        continue;
-      }
-      if (file > through || applied.has(file)) continue;
-      await client.query("BEGIN");
-      try {
-        await client.query(sql);
-        await client.query(
-          "INSERT INTO relay_schema_migrations(workspace_id,name,checksum) VALUES('__schema__',$1,$2)",
-          [file, checksum],
-        );
-        await client.query("COMMIT");
-        console.log("Applied " + file);
-      } catch (error) {
-        await client.query("ROLLBACK");
-        throw error;
-      }
-    }
+    // `up` stops at 0001 unless told how far (`--through 0144_…` or `--through latest`).
+    const states = await migrate(client, {
+      through: args.includes("--through") ? option("--through") : "0001_chat.sql",
+      dryRun: action === "status",
+      onApplied: (file) => console.log("Applied " + file),
+    });
+    if (action === "status")
+      for (const { file, applied } of states) console.log(file + ": " + (applied ? "applied" : "pending"));
   } else if (["import", "export"].includes(action)) {
     const workspace = args.includes("--workspace")
       ? option("--workspace")

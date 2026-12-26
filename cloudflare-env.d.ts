@@ -7,5 +7,7 @@ declare namespace Cloudflare {
     RELAY_API_ORIGIN?: string;
     RELAY_WORKSPACE_ID?: string;
     RELAY_BRIDGE_SECRET?: string;
+    RELAY_PLATFORM_SIGNIN?: string;
+    RELAY_API?: Fetcher;
   }
 }

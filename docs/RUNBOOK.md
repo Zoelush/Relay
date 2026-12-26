@@ -10,6 +10,13 @@ Each section says what was rehearsed locally, and what must be measured hosted b
 
 ## Deploys and migrations
 
+- **Before every deploy:** `npm run hosted:rehearsal` after the build, then `npm run deploy -- <name>
+  database`, `config` and `check` (`docs/HOSTING_STEP1.md`). `check` must say "Ready to deploy".
+- **Hyperdrive's caching stays off** (`--caching-disabled`). It keeps answers by the query's text, and
+  Relay tells workspaces apart by a setting on the transaction, so a kept answer could be another
+  workspace's. `check` refuses it.
+- **The Workers connect only as `relay_runtime`,** made by the `database` step. Never a role made in
+  Neon's console: those bypass row-level security.
 - **Order:** migrations first, then the Worker. Every migration is additive (`CLAUDE.md`), so the
   running code works with the new schema, and the new code never needs a column the old schema lacks.
 - **Each migration has its rollback** in `db/rollback/` (same name). Roll back the Worker first, then
@@ -65,8 +72,12 @@ inbox or the messenger stops answering.
 ## The lanes (S2)
 
 - **Queues:** `JOBS` (interactive), `JOBS_BACKGROUND` (at most 10 batches at once) and `JOBS_BULK`
-  (one job a batch, at most 3 at once), named by `RELAY_BACKGROUND_QUEUE_NAME` and
-  `RELAY_BULK_QUEUE_NAME`. Without them every lane shares `JOBS` and order comes from the claim alone.
+  (one job a batch, at most 3 at once): `relay-jobs`, `relay-background` and `relay-bulk`, with
+  `-staging` on staging's.
+- **A lost message** (a Worker that died) is sent again by the sweep once its job has been silent for two
+  minutes. Nothing else sends one again: that multiplied messages, and used up a failed job's tries.
+- **A sweep that fails** logs `workspace sweep` with a fingerprint and is tried again. If it keeps
+  failing, everything timed has stopped for that workspace: act on it at once.
 - **A held job** (giving way, or keeping its pace) is acked and sent again with a delay. It never uses
   up the queue's retries or reaches the dead-letter queue. A job in the dead-letter queue failed for
   real: read its `job_events`.
@@ -319,7 +330,7 @@ Not provisioned yet (`docs/LAUNCH_STEP1.md`).
   ```
 
   It needs `RELAY_OPERATOR_DATABASE_URL`, `RELAY_APP_DOMAIN`, `RELAY_IDENTITY_MASTER` and
-  `RELAY_CONNECTOR_KEY`.
+  `RELAY_CONNECTOR_KEY`. `npm run deploy -- <name> workspace …` takes the same options and sets them.
   - The owner's invitation is emailed within a minute (the sweep), works once, and lasts 7 days.
   - If it expires, invite again from the workspace's Settings › Teammates once someone is in. If
     nobody is in yet, make the invitation again with the same command and a new address, then tell
@@ -353,12 +364,10 @@ A Worker of its own on its own host (`docs/LAUNCH_STEP6.md`). Give it a host Rel
 as `status.<Relay's domain>`, so it stays up when Relay doesn't.
 
 - **To set it up:**
-  1. Set `RELAY_STATUS_HOST` and run `node scripts/worker-config.mjs`, which writes
-     `.wrangler/status-private.json`.
-  2. Deploy it with that config.
-  3. Make a secret of at least 32 random characters. Set it as `RELAY_STATUS_SECRET` on the status
-     Worker and on Relay's Worker (`wrangler secret put`).
-  4. Set `RELAY_STATUS_ORIGIN` (`https://<the status host>`) on Relay's Worker.
+  1. Set `RELAY_STATUS_HOST` in the deployment's `config.env` and run `npm run deploy -- <name> config`,
+     which writes `.wrangler/deploy-<name>/status.json` and sets `RELAY_STATUS_ORIGIN` on Relay's Worker.
+  2. Deploy both with those configs.
+  3. `npm run deploy -- <name> secrets` gives both the same `RELAY_STATUS_SECRET`.
 
   Without both the origin and the secret on Relay's Worker, nothing is pushed, and `/ops` says the
   status page isn't set up.

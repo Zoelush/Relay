@@ -1,3 +1,4 @@
+import { answeredHere } from "./no-redirect";
 /**
  * Instagram and Facebook Messenger's provider (phase 12, step E7; docs/OMNICHANNEL_STEP7.md):
  * Meta's Graph API (the Messenger Platform, and Instagram messaging through the linked Page),
@@ -63,7 +64,7 @@ export function graphMessaging(options: { fetch?: typeof fetch; base?: string } 
     },
     async download(url) {
       if (!META_CDN.test(url)) throw new MetaRejected("Not Meta's CDN.", 0);
-      const r = await f(url, { redirect: "error" });
+      const r = answeredHere(await f(url, { redirect: "manual" }));
       if (!r.ok) throw new Error(`The attachment couldn't be downloaded (${r.status}).`);
       return { bytes: new Uint8Array(await r.arrayBuffer()), mime: (r.headers.get("content-type") ?? "application/octet-stream").split(";")[0] };
     },

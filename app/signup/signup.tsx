@@ -1,3 +1,4 @@
 "use client";
+import { browserOnly } from "@/components/relay/browser-only";
 import { SignUp } from "../../agent/signup";
-export default SignUp;
+export default browserOnly(SignUp);

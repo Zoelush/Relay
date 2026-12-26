@@ -14,7 +14,7 @@ words with 90 days of history, and the incidents staff post. Decisions 25 to 29 
   imports only `lib/status.ts`, so it never touches Relay's database.
 - **`workers/status.ts`** is the Worker. It keeps its state in one Durable Object (`StatusObject`),
   which also orders writes, and caches the page and feed at the edge for a few seconds.
-  `scripts/worker-config.mjs` writes its config (`.wrangler/status-private.json`) when
+  `scripts/worker-config.mjs` writes its config (`.wrangler/deploy-<name>/status.json` since H1) when
   `RELAY_STATUS_HOST` is set.
 - **`server/status.ts`** is Relay's side: each part's state, the snapshot, and the push after the
   minute's check (`afterCheck` in `server/ops.ts`).

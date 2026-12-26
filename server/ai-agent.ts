@@ -1422,6 +1422,13 @@ async function decide(
     outcome = "escalated";
     reason = `${TRIGGERS.ai_unavailable}: it failed repeatedly, so she's handing new conversations to the team for a few minutes.`;
     body = "";
+  } else if (env.model.model === "unavailable" && env.model.keySource === "relay") {
+    // Hosting H1: no AI is set up here, neither Relay's nor the workspace's. Searching first would end in
+    // "I don't know", as if she had looked, and leave the customer with her.
+    trigger = "ai_unavailable";
+    outcome = "escalated";
+    reason = `${TRIGGERS.ai_unavailable}: no AI is set up for this workspace.`;
+    body = "";
   } else if (!searchable(input.question)) {
     outcome = "clarified";
     reason = "Nothing to search for (a greeting).";

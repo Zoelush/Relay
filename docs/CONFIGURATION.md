@@ -9,8 +9,9 @@ does a name listed here that nothing reads.
   committed, never printed.
 - **Variable:** a plain value in the Worker's config.
 - **Binding:** a Cloudflare resource the generated config attaches (`scripts/worker-config.mjs`).
-- **Build:** read by `node scripts/worker-config.mjs` from the environment or `.dev.vars` while it writes the
-  config. It isn't read at runtime.
+- **Build:** read from a deployment's own settings (`~/.relay-deploy/<staging or production>/config.env`,
+  `docs/HOSTING_STEP1.md`) while `npm run deploy` writes the config. It isn't read at runtime. The
+  variables above go in the same file, and the secrets in `secrets.env` beside it.
 
 Locally, `.dev.vars` holds what's needed, and `npm run dev:relay` sets the rest for the stand-ins.
 
@@ -135,6 +136,8 @@ The agent app, sign-in and the bridge to the API.
 | `RELAY_APP_DOMAIN` | Variable | For addresses | The same domain as the core Worker's. |
 | `RELAY_SIGNUP` | Variable | No | `"on"` serves sign-up on the bare domain. |
 | `RELAY_AGENT_INBOX_V1` | Variable | No | `"true"` renders the Postgres inbox instead of the legacy one. |
+| `RELAY_API` | Binding | Yes, hosted | The core Worker, called directly: Cloudflare doesn't let one Worker reach another at an address on the same domain. Without it, requests go to `RELAY_API_ORIGIN`. |
+| `RELAY_PLATFORM_SIGNIN` | Variable | Only on ChatGPT Sites | `"chatgpt"` trusts that platform's sign-in headers. **Never set it anywhere else:** without the platform in front, anyone could send them and be any teammate. Relay's own hosting never sets it. |
 | `RELAY_STORAGE_AUTHORITY` | Variable | No | `"postgres"` gives PostgreSQL write authority; legacy D1 writes stay on until then (`"d1"` unless set). |
 
 ## The status Worker (`relay-status`, `workers/status.ts`)
@@ -150,18 +153,24 @@ The agent app, sign-in and the bridge to the API.
 |---|---|---|---|
 | `IMAGES` | Binding | Yes | Cloudflare Images, to make previews of uploaded pictures. |
 
-## Building the config (`node scripts/worker-config.mjs`)
+## Building the config (`npm run deploy -- <staging or production> config`)
 
 | Name | Kind | Needed | What it does |
 |---|---|---|---|
 | `HYPERDRIVE_ID` | Build | Yes | The Hyperdrive configuration's id (32 hex characters). |
 | `ANALYTICS_HYPERDRIVE_ID` | Build | No | The analytical store's Hyperdrive id. |
-| `RELAY_PUBLIC_ORIGIN` | Build | Yes | Written as `PUBLIC_ORIGIN`. |
-| `RELAY_QUEUE_NAME` | Build | Yes | The interactive queue. |
-| `RELAY_DLQ_NAME` | Build | Yes | The dead-letter queue. |
-| `RELAY_BACKGROUND_QUEUE_NAME` | Build | No | The background lane's queue. |
-| `RELAY_BULK_QUEUE_NAME` | Build | No | The bulk lane's queue. |
+| `RELAY_ZONE` | Build | No | The domain in Cloudflare, when `RELAY_APP_DOMAIN` is a name inside it. |
+| `RELAY_VECTORIZE_INDEX` | Build | For Zoe | The Vectorize index's name. Binds `KNOWLEDGE_VECTORS` and `AI` together. |
 | `RELAY_WORKSPACE_KV_ID` | Build | Yes | The `WORKSPACE_REGISTRY` namespace. |
 | `RELAY_SCANNER_SERVICE` | Build | For uploads | The scanner Worker's name, bound as `SCANNER`. |
-| `RELAY_PREVIEW_SERVICE` | Build | For uploads | The preview Worker's name, bound as `IMAGE_PREVIEW`. |
 | `RELAY_STATUS_HOST` | Build | For the status page | The status page's host. The status Worker's config is written only with it. |
+
+## On the operator's computer (`npm run deploy`)
+
+Never given to a Worker. The secrets are in `secrets.env`.
+
+| Name | Kind | Needed | What it does |
+|---|---|---|---|
+| `RELAY_DEPLOY_DIR` | Variable | No | Where deployments' settings and keys are kept, instead of `~/.relay-deploy`. Set in the shell. |
+| `DATABASE_URL` | Secret | Yes | The database owner's direct address (not the pooled one), to prepare the database. |
+| `RELAY_OPERATOR_DATABASE_URL` | Secret | Yes | The runtime role's address, written by the database step. Hyperdrive is made with it, and `npm run workspace:create` uses it. |

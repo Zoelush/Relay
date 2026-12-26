@@ -150,7 +150,7 @@ import {
   type SyncEnvironment,
 } from "../server/knowledge-sync";
 import { runJob, waitingJobs, type JobHandler } from "../server/jobs";
-import { turnOrder, type Waiting } from "../server/job-lanes";
+import { QUIET_KINDS, turnOrder, type Waiting } from "../server/job-lanes";
 import { reindexSearch } from "../server/search";
 import { rebuildCustomerUnread } from "../server/unread";
 import { computeResponseMetrics } from "../server/business-time";
@@ -2072,12 +2072,7 @@ export async function startLocalRelay(
         await runJob(feeds ? quiet : db.connect, w, job.id, feeds ? quietHandlers : handlers);
         // Indexing knowledge and feeding reporting's store change nothing a teammate's inbox
         // shows: no workspace refresh.
-        if (
-          job.kind !== "knowledge.index" &&
-          job.kind !== "knowledge.duplicates" &&
-          job.kind !== "analytics.project"
-        )
-          await publishBatch(w, [""]);
+        if (!QUIET_KINDS.has(job.kind)) await publishBatch(w, [""]);
       }
       if (waiting.length) seen = await look([...swept, OPS_TENANT, SIGNUPS]);
       const now = Date.now();

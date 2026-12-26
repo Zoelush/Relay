@@ -63,6 +63,13 @@ export type IndexEnvironment = {
   embedders: EmbeddingPort[];
   vectors: VectorStorePort;
 };
+/** A deployment without the AI index: every use of it fails, as when the vector store is down (phase 17 S1). */
+export function unavailableIndex(embedder: Omit<EmbeddingPort, "embed">): IndexEnvironment {
+  const fail = async (): Promise<never> => {
+    throw new DomainError("INDEX_UNAVAILABLE", "The AI index isn't set up here.", 503);
+  };
+  return { embedders: [{ ...embedder, embed: fail }], vectors: { upsert: fail, remove: fail, get: fail, query: fail } };
+}
 
 /* ------------------------------------------------------------------------------------------ */
 /* Local and test implementations                                                              */

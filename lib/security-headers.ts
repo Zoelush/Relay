@@ -32,7 +32,7 @@ export const FRAMED_ON_PURPOSE: readonly string[] = ["embed"];
  * The app's other top-level paths (`app/`'s directories), each framed only by its own origin. A test
  * fails on a directory in neither list.
  */
-export const APP_PATHS: readonly string[] = ["api", "auth", "invite", "link", "messenger", "oauth", "signin", "signup", "welcome"];
+export const APP_PATHS: readonly string[] = ["agent", "api", "auth", "developers", "invite", "link", "messenger", "oauth", "signin", "signup", "welcome"];
 
 const framedOnPurpose = (pathname: string) => FRAMED_ON_PURPOSE.some((p) => pathname === "/" + p || pathname.startsWith("/" + p + "/"));
 

@@ -16,6 +16,9 @@ const managedLinux = readExecutionProfile() === "managed-linux";
 const localBindingConfig = {
   main: "vinext/server/fetch-handler",
   compatibility_flags: ["nodejs_compat"],
+  // This build is ChatGPT Sites' (and local development's, which stands in for it): the platform signs
+  // people in. Relay's own hosting is configured by scripts/worker-config.mjs, without it (H1).
+  vars: { RELAY_PLATFORM_SIGNIN: "chatgpt" },
   d1_databases: d1
     ? [
         {

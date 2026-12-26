@@ -86,6 +86,7 @@ import { runSync, scheduleDueSyncs } from "../server/knowledge-sync";
 import {
   runIndex,
   scheduleIndex,
+  unavailableIndex,
   vectorizeStore,
   workersAiEmbedder,
   type IndexEnvironment,
@@ -101,6 +102,7 @@ import { runCopilotSummary, runCopilotTriage } from "../server/copilot";
 import { runProviderTest } from "../server/ai-providers";
 import { runImport } from "../server/importer";
 import { failingModels } from "../server/ai-adapters";
+import { QUIET_KINDS } from "../server/job-lanes";
 import {
   claudeAnswerModel,
   claudeClassifier,
@@ -119,7 +121,7 @@ import { checkUsageAlerts } from "../server/usage-alerts";
 import { linksJob } from "../server/links";
 import { safeBrowsing } from "../server/link-reputation";
 import { DurableObject } from "cloudflare:workers";
-import { handleApi, isAgent, type ApiEnvironment } from "../server/api";
+import { errorFingerprint, handleApi, isAgent, type ApiEnvironment } from "../server/api";
 import { notifyUninstalled } from "../server/canvas";
 import { hyperdriveConnection } from "../server/postgres";
 import { RealtimeClient, fanOutSignal, admitCustomer, liveCustomerCap } from "../server/realtime";
@@ -144,7 +146,7 @@ import {
 } from "../server/jobs";
 import { attachmentScan } from "../server/attachments";
 import { r2Attachments, type StorageEnv } from "./storage";
-import { tenant } from "../server/db";
+import { DomainError, tenant } from "../server/db";
 import { wakeConversation } from "../server/conversations";
 import { reindexSearch } from "../server/search";
 import { rebuildCustomerUnread } from "../server/unread";
@@ -277,14 +279,21 @@ const knowledgeIndex = (env: Env): IndexEnvironment | undefined =>
       }
     : undefined;
 /**
- * The AI agent's models, when the index exists. Relay's AI is Claude with the deployment's key;
+ * The AI agent's models. Relay's AI is Claude with the deployment's key, when the index exists;
  * phase 16 C9d: a workspace with its own provider answers with that (its key sealed with
  * RELAY_CONNECTOR_KEY), so without Relay's key, only those workspaces' Zoe can answer.
+ *
+ * Always there (hosting H1): where AI isn't set up, its models fail, so a customer Zoe can't answer is
+ * handed to the team (S1) and copilot's jobs end quietly, rather than waiting on a job nothing runs.
  */
-const aiAgent = (env: Env): AiEnvironment | undefined => {
+const aiAgent = (env: Env): AiEnvironment => {
   const index = knowledgeIndex(env);
-  if (!index || !env.AI) return undefined;
-  const relay = env.ANTHROPIC_API_KEY
+  const none: WorkersAi & WorkersAiRerank = {
+    run: async () => {
+      throw new DomainError("MODEL_UNAVAILABLE", "Workers AI isn't set up here.", 503);
+    },
+  };
+  const relay = env.ANTHROPIC_API_KEY && index
     ? {
         model: claudeAnswerModel(env.ANTHROPIC_API_KEY),
         // Handover triggers (phase 08 A2a): Claude Haiku, with the same key.
@@ -298,8 +307,8 @@ const aiAgent = (env: Env): AiEnvironment | undefined => {
       };
   return {
     ...relay,
-    rerank: workersAiReranker(env.AI),
-    index,
+    rerank: workersAiReranker(env.AI ?? none),
+    index: index ?? unavailableIndex(workersAiEmbedder(none)),
     providers: env.RELAY_CONNECTOR_KEY ? { key: env.RELAY_CONNECTOR_KEY } : undefined,
   };
 };
@@ -414,7 +423,7 @@ function environment(env: Env, ctx?: ExecutionContext): ApiEnvironment {
     // Procedures (phase 09 D2) call connectors from the reply job.
     ai: (() => {
       const ai = aiAgent(env);
-      return ai && env.RELAY_CONNECTOR_KEY ? { ...ai, connectors: { key: env.RELAY_CONNECTOR_KEY } } : ai;
+      return env.RELAY_CONNECTOR_KEY ? { ...ai, connectors: { key: env.RELAY_CONNECTOR_KEY } } : ai;
     })(),
     sessionSecret: env.SESSION_SECRET,
     identityMaster: env.IDENTITY_MASTER,
@@ -798,22 +807,18 @@ const relayWorker = {
     if (runtime.knowledgeIndex)
       handlers["knowledge.index"] = (job) =>
         runIndex(runtime.connect, runtime.knowledgeIndex!, job);
-    // The AI agent (phase 08) answers customers, when its models are bound.
-    if (runtime.ai)
-      handlers["ai.reply"] = (job) =>
-        runAiReply(runtime.connect, runtime.ai!, job);
+    // The AI agent (phase 08) answers customers, or hands over when no model is set up.
+    handlers["ai.reply"] = (job) =>
+      runAiReply(runtime.connect, runtime.ai!, job);
     // Copilot's summary when a conversation is reassigned or handed over (phase 10 K2).
-    if (runtime.ai)
-      handlers["copilot.summary"] = (job) =>
-        runCopilotSummary(runtime.connect, runtime.ai!, job);
+    handlers["copilot.summary"] = (job) =>
+      runCopilotSummary(runtime.connect, runtime.ai!, job);
     // Copilot's title and topic once a conversation reaches the team (phase 10 K4).
-    if (runtime.ai)
-      handlers["copilot.triage"] = (job) =>
-        runCopilotTriage(runtime.connect, runtime.ai!, job);
+    handlers["copilot.triage"] = (job) =>
+      runCopilotTriage(runtime.connect, runtime.ai!, job);
     // A procedure resumed after a teammate's decision on a write (phase 09 D3).
-    if (runtime.ai)
-      handlers["procedure.resume"] = (job) =>
-        runProcedureResume(runtime.connect, runtime.ai!, job);
+    handlers["procedure.resume"] = (job) =>
+      runProcedureResume(runtime.connect, runtime.ai!, job);
     // A data connector's test console (phase 09 D1), when its key is set.
     if (runtime.connectors)
       handlers["connector.test"] = (job) =>
@@ -843,7 +848,7 @@ const relayWorker = {
           await scheduleInboxProjection(runtime.connect, work.workspace);
           await dispatchJobs(runtime.connect, work.workspace, async (m) => {
             await sendWork(env, m);
-          });
+          }, { recover: true });
           await drainConversationOutbox(
             runtime.connect,
             work.workspace,
@@ -903,7 +908,7 @@ const relayWorker = {
           if ((await checkOperations(runtime.connect, runtime.ops)).checked) {
             await dispatchJobs(runtime.connect, OPS_TENANT, async (m) => {
               await sendWork(env, m);
-            });
+            }, { recover: true });
             // Phase 17 L3a: the status page's snapshot, once a minute with the check.
             await afterCheck(runtime.connect, runtime.ops);
           }
@@ -967,12 +972,15 @@ const relayWorker = {
           work.jobId,
           handlers,
         );
-        await env.RELAY_HUB.getByName(work.workspace).jobChanged(work.jobId);
-        await scheduleInboxProjection(runtime.connect, work.workspace);
-        await dispatchJobs(runtime.connect, work.workspace, async (m) => {
-          await sendWork(env, m);
-        });
-        await env.RELAY_HUB.getByName(work.workspace).notify("");
+        // A message whose job another one ran, or that's held back, changed nothing: nobody is told.
+        if (result.ran) {
+          await env.RELAY_HUB.getByName(work.workspace).jobChanged(work.jobId);
+          await scheduleInboxProjection(runtime.connect, work.workspace);
+          await dispatchJobs(runtime.connect, work.workspace, async (m) => {
+            await sendWork(env, m);
+          });
+          if (!result.kind || !QUIET_KINDS.has(result.kind)) await env.RELAY_HUB.getByName(work.workspace).notify("");
+        }
         if (result.state === "dead_letter") {
           await env.JOBS_DLQ.send(work);
           message.ack();
@@ -988,7 +996,9 @@ const relayWorker = {
         } else if (result.retry)
           message.retry({ delaySeconds: Math.min(60, 2 ** message.attempts) });
         else message.ack();
-      } catch {
+      } catch (e) {
+        // Tried again, and never silently: a sweep that always fails would stop everything timed.
+        console.error("sweep" in work ? "workspace sweep" : "job message", { workspace: work.workspace, attempt: message.attempts }, errorFingerprint(e));
         message.retry({ delaySeconds: 30 });
       }
     }
@@ -1021,7 +1031,7 @@ const relayWorker = {
           await pruneSignups(connect);
           await dispatchJobs(connect, SIGNUPS, async (m) => {
             await sendWork(env, m);
-          });
+          }, { recover: true });
         }
         for (const w of await addressedSince(hyperdriveConnection(env.HYPERDRIVE), new Date(Date.now() - 86_400_000))) {
           const key = "workspace:" + w;

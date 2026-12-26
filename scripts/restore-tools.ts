@@ -9,8 +9,9 @@ import getBinaries from "../node_modules/embedded-postgres/dist/binary.js";
  * Phase 17 O3 (docs/OBSERVABILITY_PLAN.md, decision 13; docs/OBSERVABILITY_STEP3.md): physical
  * backup and restore with the PostgreSQL server alone, the way `pg_basebackup` and a WAL archive work.
  *
- * - `archiveFlags` turns on WAL archiving (`archive_command` copies each finished segment; a segment
- *   is finished at least every `archive_timeout`).
+ * - `archiveFlags` turns on WAL archiving (`archive_command` copies each finished segment and names it only
+ *   once it's whole, so a restore never reads half a file; a segment is finished at least every
+ *   `archive_timeout`).
  * - `baseBackup` is the low-level API: `pg_backup_start`, a copy of the data directory (less the
  *   live WAL and the postmaster's own files), `pg_backup_stop`, whose label is written into the copy.
  * - `restoreCluster` copies a base backup to a new directory, asks for recovery (`recovery.signal`,
@@ -22,7 +23,7 @@ import getBinaries from "../node_modules/embedded-postgres/dist/binary.js";
 export const archiveFlags = (archive: string, timeoutSeconds = 60) => [
   "-c", "wal_level=replica",
   "-c", "archive_mode=on",
-  "-c", `archive_command=test ! -f '${archive}/%f' && cp '%p' '${archive}/%f'`,
+  "-c", `archive_command=test ! -f '${archive}/%f' && cp '%p' '${archive}/%f.part' && mv '${archive}/%f.part' '${archive}/%f'`,
   "-c", `archive_timeout=${timeoutSeconds}`,
 ];
 
