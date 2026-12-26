@@ -10,6 +10,7 @@ import { actionsEnabled, pinnedVersion, runConnector, type ConnectorEnvironment 
 import { facts as aiFacts } from "./ai-escalation";
 import { verificationOf, verified } from "./procedures";
 import {
+  ACTIONS,
   MAX_NODES,
   TRIGGERS,
   customerFacing,
@@ -24,6 +25,7 @@ import {
 } from "../lib/workflow-definition";
 import type { Definition as ConnectorDefinition } from "../lib/connector-definition";
 import { featureOn } from "./plans";
+import type { Person } from "./workflow-openings";
 
 /**
  * The workflow engine (phase 11, step W1; docs/WORKFLOWS_STEP1.md), behind `workflows_v1`.
@@ -266,12 +268,11 @@ export async function factsFor(
   );
   const contact = (
     await db.query<{ role: string | null; profile: Record<string, unknown> | null; kind: string | null }>(
-      `SELECT k.role,k.profile,i.kind FROM conversations c
-       LEFT JOIN identities i ON i.workspace_id=c.workspace_id AND i.id=c.primary_identity_id
-       LEFT JOIN identity_contact_mappings m ON m.workspace_id=c.workspace_id AND m.identity_id=c.primary_identity_id
+      `SELECT k.role,k.profile,i.kind FROM identities i
+       LEFT JOIN identity_contact_mappings m ON m.workspace_id=i.workspace_id AND m.identity_id=i.id
        LEFT JOIN contacts k ON k.workspace_id=m.workspace_id AND k.id=m.contact_id
-       WHERE c.workspace_id=$1 AND c.id=$2`,
-      [w, c.id],
+       WHERE i.workspace_id=$1 AND i.id=$2`,
+      [w, c.primary_identity_id],
     )
   ).rows[0];
   const emails = (
@@ -438,7 +439,7 @@ const RUN = `r.id,r.workflow_id,r.workflow_version,r.conversation_id,r.trigger,r
   FROM workflow_runs r JOIN workflows w ON w.workspace_id=r.workspace_id AND w.id=r.workflow_id
   JOIN workflow_versions v ON v.workspace_id=r.workspace_id AND v.workflow_id=r.workflow_id AND v.version=r.workflow_version`;
 
-async function log(
+export async function log(
   db: Sql,
   w: string,
   runId: string,
@@ -543,9 +544,12 @@ async function answerIfFree(db: Sql, w: string, c: Conversation, jobId: string) 
 export async function startWorkflows(connect: Connect, job: Job, env: WorkflowEnvironment = {}) {
   const w = job.workspace_id;
   const p = job.payload as {
-    conversationId: string;
+    /** O9b: null for someone a page visit or a segment found, whose open conversation (if any) is found here. */
+    conversationId: string | null;
+    person?: Person;
+    workflowIds?: string[];
     trigger: Trigger;
-    options: { tagId?: string; attributeId?: string; key?: string; url?: string };
+    options: { tagId?: string; attributeId?: string; key?: string; url?: string; segmentId?: string };
     partId: string | null;
     source: Source;
     causedBy: string | null;
@@ -558,7 +562,14 @@ export async function startWorkflows(connect: Connect, job: Job, env: WorkflowEn
   };
   const started = await tenant(connect, w, async (db) => {
     if (!(await workflowsEnabled(db, w))) return [];
-    const c = await conversation(db, w, p.conversationId);
+    const links = await import("./workflow-openings");
+    const conversationId = p.conversationId ?? (p.person ? await links.openConversation(db, w, p.person) : null);
+    if (!conversationId) {
+      // O9b: a workflow set to may start one with them.
+      if (p.person) await links.startForPerson(db, w, p.person, p);
+      return [];
+    }
+    const c = await conversation(db, w, conversationId);
     const chain = p.causedBy
       ? await (async () => {
           const r = (await db.query<{ workflow_id: string; chain: string[] }>("SELECT workflow_id,chain FROM workflow_runs WHERE workspace_id=$1 AND id=$2", [w, p.causedBy]))
@@ -566,15 +577,7 @@ export async function startWorkflows(connect: Connect, job: Job, env: WorkflowEn
           return r ? [...r.chain, r.workflow_id] : [];
         })()
       : [];
-    const candidates = (
-      await db.query<{ id: string; name: string; live_version: number; definition: Definition }>(
-        `SELECT w.id,w.name,w.live_version,v.definition FROM workflows w
-         JOIN workflow_versions v ON v.workspace_id=w.workspace_id AND v.workflow_id=w.id AND v.version=w.live_version
-         WHERE w.workspace_id=$1 AND w.trigger=$2 AND NOT w.archived AND (w.state='live' OR w.id=$3)
-         ORDER BY w.priority,w.created_at,w.id`,
-        [w, p.trigger, p.workflowId ?? ""],
-      )
-    ).rows.filter((x) => (p.workflowId ? x.id === p.workflowId : true));
+    const candidates = await links.candidatesFor(db, w, p.trigger, p.workflowId, p.workflowIds);
     const recent = (
       await db.query<{ n: number }>(
         "SELECT count(*)::int AS n FROM workflow_runs WHERE workspace_id=$1 AND conversation_id=$2 AND status<>'skipped' AND started_at>now()-interval '1 hour'",
@@ -599,13 +602,12 @@ export async function startWorkflows(connect: Connect, job: Job, env: WorkflowEn
     for (const wf of candidates) {
       const def = wf.definition;
       const o = def.trigger.options ?? {};
-      if (o.tagId && o.tagId !== p.options.tagId) continue;
-      if (o.attributeId && o.attributeId !== p.options.attributeId) continue;
-      if (o.key && o.key !== p.options.key) continue;
-      if (o.url && !String(p.options.url ?? "").includes(o.url)) continue;
+      if (!links.optionsMatch(o, p.options)) continue;
       const facts = await factsFor(db, w, c, { source: p.source, partId: p.partId, data: p.data });
       const who = await evaluate(db, w, def.when, facts);
       if (!who.result) continue;
+      // O9b: one that starts conversations is once for each person, wherever they had it.
+      if (o.open && (await links.linksOn(db, w)) && (await links.hadAlready(db, w, wf.id, c.primary_identity_id, o.open.repeatDays))) continue;
       const id = crypto.randomUUID();
       const facing = customerFacing(def);
       const skip =
@@ -869,6 +871,11 @@ export async function runWorkflow(connect: Connect, w: string, runId: string, re
               ? go(chosen.path, "branch", `They chose “${chosen.label}”`, { answer })
               : go(next.other, "branch", "They typed instead of choosing", { answer });
           }
+          const held = await (await import("./workflow-openings")).mayStillSay(db, w, c, `run:${run.id}:${run.nodes}`);
+          if (held) {
+            timedOut = true;
+            return go(next.timedOut, "branch", "Not asked: they haven't answered yet", { reason: held });
+          }
           const asked = await say("ask", next.text, { options: next.buttons.map((b) => b.label) });
           await log(db, w, runId, {
             path: path.id,
@@ -1092,6 +1099,13 @@ async function act(
   const actor = { type: "workflow" as const, workflowId: run.workflow_id, runId: run.id, name: run.name };
   const key = `wf:${run.id}:${run.nodes}`;
   const cmd = (p: Record<string, unknown>) => command(db, w, actor, key, { conversationId: c.id, ...p } as never);
+  // O9b: in a conversation a workflow started, until they answer: what it says is outbound, and it stays closed.
+  const { mayStillSay, unanswered } = await import("./workflow-openings");
+  if (step.type === "message" || step.type === "reply_time" || step.type === "collect") {
+    const held = await mayStillSay(db, w, c, `run:${run.id}:${run.nodes}`);
+    if (held) return { label: ACTIONS[step.type].label, result: "not sent", detail: { reason: held } };
+  } else if ((step.type === "email" || step.type === "reopen" || step.type === "snooze") && (await unanswered(db, w, c)))
+    return { label: ACTIONS[step.type].label, result: "skipped", detail: { reason: "They haven't answered yet: the conversation stays closed until they do." } };
   switch (step.type) {
     case "tag_add":
     case "tag_remove":
@@ -1222,6 +1236,14 @@ async function act(
         detail: { part: asked.partId, until },
         wait: { state: { kind: "reply", mode: "collect", partId: asked.partId, attempt: 1 }, until },
       };
+    }
+    case "series_start": {
+      // Phase 13 O9b: by the series' own rules; when it doesn't start, the workflow goes on.
+      const { linksOn } = await import("./workflow-openings");
+      const { startSeries } = await import("./outbound-series");
+      const contactId = (await db.query<{ contact_id: string }>("SELECT contact_id FROM identity_contact_mappings WHERE workspace_id=$1 AND identity_id=$2", [w, c.primary_identity_id])).rows[0]?.contact_id;
+      const r = !(await linksOn(db, w)) ? { reason: "Starting series from workflows is off." } : contactId ? await startSeries(db, w, String(o.seriesId), contactId) : { reason: "They're not in People." };
+      return "reason" in r ? { label: "Start a series", result: "not started", detail: { reason: r.reason } } : { label: `Started the series “${r.name}”`, result: "ok" };
     }
     case "wait": {
       const until = new Date(Date.now() + Number(o.seconds) * 1000).toISOString();

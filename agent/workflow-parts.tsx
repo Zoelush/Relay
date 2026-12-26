@@ -28,6 +28,11 @@ export type Options = {
   attributes: (Named & { type: string; options: unknown })[];
   slaPolicies: Named[];
   ticketTypes: Named[];
+  /** O9b: whether segments, new conversations and series are offered to workflows, and which. */
+  links: boolean;
+  segments: Named[];
+  subscriptions: Named[];
+  series: Named[];
   /** W3: published read connectors, with the inputs to give and the outputs to keep. */
   connectors: (Named & { inputs: { name: string; label: string; required: boolean }[]; outputs: { name: string; label: string }[] })[];
 };
@@ -173,6 +178,8 @@ export function describeStep(s: Step, o: Options): string {
       return `Create a “${nameIn(o.ticketTypes, v.typeId, "ticket type")}” ticket`;
     case "human_handover":
       return v.teamId ? `Hand to the team ${nameIn(o.teams, v.teamId, "team")}` : "Hand to the team";
+    case "series_start":
+      return `Start the series “${nameIn(o.series, v.seriesId, "series")}”`;
     case "wait":
       return `Wait ${seconds(Number(v.seconds) || 0)}`;
     case "message":
@@ -217,14 +224,16 @@ export function newStep(type: ActionType, o: Options): Step {
                     ? { text: "", into: "email", timeoutSeconds: 86_400 }
                   : type === "ticket_create"
                     ? { typeId: first(o.ticketTypes) }
-                    : {};
+                    : type === "series_start"
+                      ? { seriesId: first(o.series) }
+                      : {};
   return { id: crypto.randomUUID(), type, options };
 }
 
 /* ------------------------------------------------------------------------------------------ */
 /* Pickers                                                                                     */
 
-function Pick({
+export function Pick({
   label,
   value,
   onChange,
@@ -541,6 +550,15 @@ function StepFields({ step, o, onChange, label }: { step: Step; o: Options; onCh
       );
     case "human_handover":
       return <Pick label={`${label}, team`} value={v.teamId} onChange={(x) => set("teamId", x)} list={o.teams} none="Its current team" />;
+    case "series_start":
+      return (
+        <>
+          <Pick label={`${label}, series`} value={v.seriesId} onChange={(x) => set("seriesId", x)} list={o.series} />
+          <p className="pg-muted pg-wf-hint">
+            {o.series.length ? "It starts only if it's live, they match who it's for, and they haven't been through it (unless it lets people go through again). If not, the workflow carries on, and the run log says why." : "No series yet: make one in Outbound."}
+          </p>
+        </>
+      );
     case "message":
       return <textarea aria-label={`${label}, message`} rows={3} maxLength={2000} placeholder="What the customer reads" value={String(v.text ?? "")} onChange={(e) => set("text", e.target.value)} />;
     case "reply_time":
@@ -638,7 +656,7 @@ export function StepsEditor({ steps, onChange, o, max }: { steps: Step[]; onChan
           onChange={(e) => e.target.value && onChange([...steps, newStep(e.target.value as ActionType, o)])}
         >
           <option value="">Add a step…</option>
-          {(Object.keys(ACTIONS) as ActionType[]).map((t) => (
+          {(Object.keys(ACTIONS) as ActionType[]).filter((t) => t !== "series_start" || o.links).map((t) => (
             <option key={t} value={t}>
               {ACTIONS[t].label}
             </option>

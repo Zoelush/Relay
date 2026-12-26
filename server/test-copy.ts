@@ -139,7 +139,7 @@ export const NOT_COPIED: Record<string, string> = {
       "jobs", "job_events", "outbox", "idempotency_receipts", "inbox_counters", "inbox_filter_sets",
       "inbox_filter_members", "inbox_projection_dirty", "inbox_views", "inbox_view_folders",
       "inbox_view_memberships", "ticket_counters", "workflow_runs", "workflow_run_steps", "workflow_ticks",
-      "workflow_alerts", "outbound_messages", "outbound_message_tags", "outbound_versions", "import_runs", "import_admins", "outbound_entries", "outbound_occurrences", "outbound_test_sends", "outbound_lists", "outbound_list_members", "outbound_news_views", "outbound_checklist_tasks", "outbound_tour_steps", "outbound_builder_sessions", "outbound_series", "outbound_series_versions", "outbound_series_members", "outbound_series_steps", "survey_responses", "survey_answers",
+      "workflow_alerts", "outbound_messages", "outbound_message_tags", "outbound_versions", "import_runs", "import_admins", "outbound_entries", "outbound_occurrences", "outbound_test_sends", "outbound_lists", "outbound_list_members", "outbound_news_views", "outbound_checklist_tasks", "outbound_tour_steps", "outbound_builder_sessions", "outbound_series", "outbound_series_versions", "outbound_series_members", "outbound_series_steps", "segment_watches", "segment_watch_members", "survey_responses", "survey_answers",
       "outbound_contact_locks", "bulk_operations", "bulk_items", "knowledge_index_dirty",
       "knowledge_index_generations", "knowledge_chunks", "knowledge_chunk_vectors", "knowledge_search",
       "knowledge_revisions", "knowledge_duplicate_runs", "knowledge_duplicate_pairs",

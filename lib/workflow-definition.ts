@@ -120,7 +120,18 @@ export const TRIGGERS = {
   page_visit: {
     label: "The customer visits a page",
     customer: true,
-    firedBy: "The customer's messenger, when they open a page (whose address contains what you set) while they have a conversation that isn't closed. Once per page per conversation.",
+    firedBy: "The customer's messenger, when they open a page (whose address contains what you set) while they have a conversation that isn't closed, or, if you let it, to start one. Once per page per conversation.",
+  },
+  // Phase 13 O9b: people joining and leaving segments.
+  segment_entered: {
+    label: "Someone joins a segment",
+    customer: true,
+    firedBy: "Relay, within about five minutes of someone starting to match the segment. People already in it when the workflow goes live, or because its rules were edited, don't count.",
+  },
+  segment_left: {
+    label: "Someone leaves a segment",
+    customer: true,
+    firedBy: "Relay, within about five minutes of someone no longer matching the segment. Editing its rules doesn't count.",
   },
   webhook: {
     label: "Another system calls its webhook",
@@ -136,11 +147,9 @@ export const TRIGGERS = {
 export type Trigger = keyof typeof TRIGGERS;
 /**
  * Triggers phase 11 asks for that need later phases; a workflow can't use them yet.
- * TODO(phase 13): segment entry or exit, and a page visit starting a conversation (proactive
- * messages). TODO(phase 14): event received.
+ * TODO(phase 14): event received.
  */
 export const LATER_TRIGGERS: Record<string, string> = {
-  segment_changed: "phase 13",
   event_received: "phase 14",
 };
 
@@ -216,10 +225,11 @@ export const ACTIONS = {
   collect: { label: "Collect a reply", needs: ["text", "into"] },
   // Phase 12 E4: an email to the customer's address, whatever channel the conversation is on.
   email: { label: "Send an email", needs: ["subject", "text"] },
+  // Phase 13 O9b: by the series' own rules (live, who it's for, once). Its messages are the series'.
+  series_start: { label: "Start a series", needs: ["seriesId"] },
 } as const;
 /**
- * TODO(phase 13): start an outbound series. TODO(phase 15): notify a Slack channel, send a
- * webhook. TODO(phase 01): reply buttons from custom objects.
+ * TODO(phase 15): notify a Slack channel, send a webhook. TODO(phase 01): reply buttons from custom objects.
  */
 export type ActionType = keyof typeof ACTIONS;
 /** Steps that talk to the customer: handing to Zoe counts, since she then answers them. */
@@ -263,7 +273,17 @@ export type TriggerOptions = {
   at?: string;
   timezone?: string;
   weekday?: number;
+  /** O9b: segment_entered, segment_left: which segment (predefined, or saved). */
+  segmentId?: string;
+  /**
+   * O9b: for someone with no conversation that isn't closed, it starts one with its first message.
+   * That counts as an outbound message of this subscription. Once each, or again after `repeatDays`.
+   */
+  open?: { subscriptionTypeId: string; quietHours: boolean; repeatDays: number | null };
 };
+/** O9b: the triggers that may find someone with no conversation, so may start one. */
+export const OPENING_TRIGGERS: ReadonlySet<Trigger> = new Set(["page_visit", "segment_entered", "segment_left"]);
+export const SEGMENT_TRIGGERS: ReadonlySet<Trigger> = new Set(["segment_entered", "segment_left"]);
 export type Definition = {
   trigger: { type: Trigger; options: TriggerOptions };
   /** Who it runs for: checked when it triggers (empty: everyone). */
@@ -288,6 +308,25 @@ export const blankDefinition = (trigger: Trigger = "first_message"): Definition 
 export function customerFacing(def: Definition) {
   return def.paths.some((p) => p.next.type === "buttons" || p.next.type === "zoe" || p.steps.some((s) => CUSTOMER_STEPS.has(s.type)));
 }
+
+/** O9b: steps that say something in the conversation at once, so one started for it is never empty. */
+const SAYS: ReadonlySet<ActionType> = new Set(["message", "reply_time", "collect"]);
+/** O9b: whether, whichever way it goes, the first thing it does is say something to them. */
+export function opensWithMessage(def: Definition) {
+  const says = (id: string, seen: ReadonlySet<string>): boolean => {
+    const p = def.paths.find((x) => x.id === id);
+    if (!p || seen.has(id)) return false;
+    if (p.steps.length) return SAYS.has(p.steps[0].type);
+    if (p.next.type === "buttons") return true;
+    if (p.next.type !== "goto" && p.next.type !== "branch") return false;
+    const on = new Set([...seen, id]);
+    return outlets(p).every((o) => says(o.target, on));
+  };
+  return !!def.paths.length && says(def.paths[0].id, new Set());
+}
+/** O9b: whether it uses anything `outbound_workflows_v1` brings. */
+export const linksToOutbound = (def: Definition) =>
+  SEGMENT_TRIGGERS.has(def.trigger.type) || !!def.trigger.options.open || def.paths.some((p) => p.steps.some((s) => s.type === "series_start"));
 
 /* ------------------------------------------------------------------------------------------ */
 /* Checking                                                                                    */
@@ -383,6 +422,13 @@ export function validate(raw: unknown): Definition {
   const options: Definition["trigger"]["options"] = {};
   for (const k of ["tagId", "attributeId", "key"] as const) if (typeof o[k] === "string" && o[k]) options[k] = String(o[k]).slice(0, 100);
   if (type === "page_visit" && typeof o.url === "string" && o.url.trim()) options.url = o.url.trim().slice(0, 300);
+  if (SEGMENT_TRIGGERS.has(type as Trigger) && typeof o.segmentId === "string" && o.segmentId) options.segmentId = o.segmentId.slice(0, 100);
+  if (OPENING_TRIGGERS.has(type as Trigger) && o.open && typeof o.open === "object") {
+    const x = o.open as Record<string, unknown>;
+    const days = x.repeatDays ?? null;
+    if (days !== null && !(Number.isInteger(days) && (days as number) >= 1 && (days as number) <= 365)) fail("Let it start again for someone after 1 to 365 days.");
+    options.open = { subscriptionTypeId: typeof x.subscriptionTypeId === "string" ? x.subscriptionTypeId.slice(0, 100) : "", quietHours: x.quietHours !== false, repeatDays: days as number | null };
+  }
   if (type === "unresponsive" || type === "sla_before_breach") {
     const m = Number(o.minutes ?? (type === "unresponsive" ? 60 : 30));
     if (!Number.isInteger(m) || m < 1 || m > 30 * 1440) fail("Set the time in whole minutes, up to 30 days.");
@@ -579,6 +625,11 @@ export function problems(def: Definition): string[] {
   }
   for (const p of def.paths) if (seen.has(p.id) && !ends.has(p.id)) out.push(`Path ${p.id} never reaches an end.`);
   if (def.trigger.type === "contact_attribute_changed" && !def.trigger.options.key) out.push("Choose which customer attribute fires it.");
+  if (SEGMENT_TRIGGERS.has(def.trigger.type) && !def.trigger.options.segmentId) out.push("Choose the segment that fires it.");
+  if (def.trigger.options.open) {
+    if (!def.trigger.options.open.subscriptionTypeId) out.push("Choose the subscription its new conversations are sent under.");
+    if (!opensWithMessage(def)) out.push("To start a conversation, the first thing it does (whichever way it goes) must be a message or a question to them.");
+  }
   for (const p of def.paths) if (p.next.type === "workflow" && !p.next.workflowId) out.push(`Path ${p.id}: choose the reusable workflow to pass to.`);
   return out;
 }

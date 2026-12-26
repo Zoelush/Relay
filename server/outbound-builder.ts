@@ -48,7 +48,7 @@ export const builderChoices = async (db: Sql, w: string) => ({ builder: (await b
 type Message = { id: string; title: string; type: string; state: string; draft: OutboundDefinition; draft_revision: number; draft_by: string | null };
 const messageOf = async (db: Sql, w: string, id: string, lock = false) => {
   const m = (
-    await db.query<Message>(`SELECT id,title,type,state,draft,draft_revision,draft_by FROM outbound_messages WHERE workspace_id=$1 AND id=$2 AND state<>'archived' AND series_id IS NULL${lock ? " FOR UPDATE" : ""}`, [w, id])
+    await db.query<Message>(`SELECT id,title,type,state,draft,draft_revision,draft_by FROM outbound_messages WHERE workspace_id=$1 AND id=$2 AND state<>'archived' AND series_id IS NULL AND workflow_id IS NULL${lock ? " FOR UPDATE" : ""}`, [w, id])
   ).rows[0];
   assert(m, "OUTBOUND_NOT_FOUND", "That message isn't available.", 404);
   const on = m.type === "tour" ? await toursOn(db, w) : m.type === "tooltip" ? await tooltipsOn(db, w) : false;

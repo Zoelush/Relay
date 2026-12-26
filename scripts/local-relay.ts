@@ -330,6 +330,8 @@ export async function startLocalRelay(
     outboundBuilderFlag?: boolean;
     /** Series (phase 13 O9a), on unless turned off. */
     outboundSeriesFlag?: boolean;
+    /** Outbound's links to workflows (phase 13 O9b), on unless turned off. */
+    outboundWorkflowsFlag?: boolean;
     /** Phase 13 O9a: seed a live series with people at different points in it, and a draft (the dev server, and the O9a spec). */
     exampleSeries?: boolean;
     /** Phase 13 O8a: seed a live tour of the demo page for signed-in users, and a draft (the dev server, and the O8a spec). */
@@ -1011,6 +1013,11 @@ export async function startLocalRelay(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_series_v1'",
         [w, options.outboundSeriesFlag !== false],
       );
+      // Outbound's links to workflows (phase 13, O9b).
+      await sql.query(
+        "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_workflows_v1'",
+        [w, options.outboundWorkflowsFlag !== false],
+      );
       // Tooltips (phase 13, O7a).
       await sql.query(
         "UPDATE workspace_features SET enabled=$2 WHERE workspace_id=$1 AND name='outbound_tooltip_v1'",
@@ -1653,6 +1660,18 @@ export async function startLocalRelay(
             exit,
           ],
         });
+        // O9b: two drafts that link workflows to it, so opening the demo sets nothing off: one starts a
+        // conversation on the Reports page, one greets whoever joins "Pro users" and starts the series.
+        if (options.exampleWorkflow && options.workflows !== false && options.outboundWorkflowsFlag !== false) {
+          const once = { subscriptionTypeId: "product-tips", quietHours: true, repeatDays: null };
+          const workflow = (key: string, name: string, trigger: Record<string, unknown>, steps: Record<string, unknown>[]) =>
+            changeWorkflow(q, "demo", "local-owner", `local-seed-workflow-${key}`, { action: "create", name, definition: { trigger, when: { match: "all", items: [] }, paths: [{ id: "A", label: "Start", steps, next: { type: "end" } }] } });
+          await workflow("reports", "Example: offer help on the Reports page", { type: "page_visit", options: { url: "/reports", open: { ...once, repeatDays: 30 } } }, [{ id: "seed-ask", type: "message", options: { text: "Looking for a report? Tell me what you need, and I'll point you to it." } }]);
+          await workflow("pro", "Example: welcome new Pro users", { type: "segment_entered", options: { segmentId: "pro-users", open: once } }, [
+            { id: "seed-hi", type: "message", options: { text: "Welcome to Pro! Reply here whenever you need us." } },
+            { id: "seed-series", type: "series_start", options: { seriesId: id } },
+          ]);
+        }
       }
       // O7b: a checklist for signed-in users: a task done by its event, one with an article, one with a page.
       if (options.exampleChecklists && options.outboundChecklistFlag !== false) {

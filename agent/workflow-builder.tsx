@@ -41,11 +41,13 @@ import {
 import { api, InboxError } from "./api";
 import { same, useHistory } from "./canvas-history";
 import { ago } from "./zoe-labels";
-import { describeGroup, describeStep, Duration, GroupEditor, StepsEditor, type Options } from "./workflow-parts";
+import { describeGroup, describeStep, Duration, GroupEditor, Pick, StepsEditor, type Options } from "./workflow-parts";
 import { AlertBanners, type Alert } from "./workflow-runs";
 import { timezones } from "./settings-ui";
 import {
   LATER_TRIGGERS,
+  OPENING_TRIGGERS,
+  SEGMENT_TRIGGERS,
   MAX_PATHS,
   MAX_STEPS,
   TRIGGERS,
@@ -371,7 +373,7 @@ function Editor({ initial, onBack, onRuns }: { initial: Detail; onBack: () => vo
         measured: measured.trigger,
         deletable: false,
         selected: selected === "trigger",
-        data: { label: TRIGGERS[def.trigger.type]?.label ?? "Choose a trigger", who: describeGroup(def.when, o), estimate: estimateLine } satisfies TriggerData,
+        data: { label: triggerLabel(def, o), who: describeGroup(def.when, o), estimate: estimateLine } satisfies TriggerData,
         ariaLabel: "Trigger",
       },
       ...def.paths.map((p, i) => ({
@@ -785,6 +787,61 @@ function Section({ title, children, hint }: { title: string; children: ReactNode
   );
 }
 
+/** The trigger as its card says it: a segment by its name. */
+const triggerLabel = (def: Definition, o: Options) => {
+  const t = def.trigger;
+  const segment = SEGMENT_TRIGGERS.has(t.type) && o.segments.find((x) => x.id === t.options.segmentId)?.name;
+  return segment ? `Someone ${t.type === "segment_entered" ? "joins" : "leaves"} “${segment}”` : (TRIGGERS[t.type]?.label ?? "Choose a trigger");
+};
+
+/** O9b: what happens for someone with no open conversation: nothing, or it starts one, as an outbound message. */
+function OpeningPanel({ def, o, onChange }: { def: Definition; o: Options; onChange: (d: Definition, group?: string | null) => void }) {
+  const t = def.trigger;
+  const open = t.options.open;
+  const set = (x: typeof open, group: string | null = null) => {
+    const { open: _, ...rest } = t.options;
+    void _;
+    onChange({ ...def, trigger: { ...t, options: x ? { ...rest, open: x } : rest } }, group);
+  };
+  return (
+    <Section title="If they have no open conversation">
+      <select
+        aria-label="If they have no open conversation"
+        value={open ? "start" : "skip"}
+        onChange={(e) => set(e.target.value === "start" ? { subscriptionTypeId: o.subscriptions[0]?.id ?? "", quietHours: true, repeatDays: null } : undefined)}
+      >
+        <option value="skip">Don&apos;t run</option>
+        <option value="start">Start one with its first message</option>
+      </select>
+      {open && (
+        <>
+          <p className="pg-muted pg-wf-hint">
+            This counts as an outbound message. The conversation stays closed until they reply. If their subscription, quiet hours or your message limits stop it, the workflow doesn&apos;t start, and the run log says why.
+          </p>
+          <label className="pg-settings-field">
+            <span className="pg-settings-label">Subscription</span>
+            <Pick label="Subscription" value={open.subscriptionTypeId} onChange={(subscriptionTypeId) => set({ ...open, subscriptionTypeId })} list={o.subscriptions} />
+          </label>
+          <label className="pg-settings-toggle">
+            <input type="checkbox" checked={open.quietHours} onChange={(e) => set({ ...open, quietHours: e.target.checked })} /> Respect quiet hours
+          </label>
+          <label className="pg-settings-toggle">
+            <input type="checkbox" checked={open.repeatDays !== null} onChange={(e) => set({ ...open, repeatDays: e.target.checked ? 30 : null })} /> Let it run again for the same person
+          </label>
+          {open.repeatDays !== null ? (
+            <label className="pg-settings-field">
+              <span className="pg-settings-label">Days before it can run again</span>
+              <input type="number" min={1} max={365} value={open.repeatDays || ""} onChange={(e) => set({ ...open, repeatDays: Math.round(Number(e.target.value)) }, "trigger-repeat")} />
+            </label>
+          ) : (
+            <p className="pg-muted pg-wf-hint">Each person gets it once.</p>
+          )}
+        </>
+      )}
+    </Section>
+  );
+}
+
 function TriggerPanel({
   def,
   o,
@@ -815,7 +872,7 @@ function TriggerPanel({
     <>
       <Section title="Trigger" hint={TRIGGERS[t.type]?.firedBy}>
         <select aria-label="What starts it" value={t.type} onChange={(e) => setTrigger(e.target.value as Trigger)}>
-          {(Object.keys(TRIGGERS) as Trigger[]).map((k) => (
+          {(Object.keys(TRIGGERS) as Trigger[]).filter((k) => o.links || !SEGMENT_TRIGGERS.has(k) || k === t.type).map((k) => (
             <option key={k} value={k}>
               {TRIGGERS[k].label}
             </option>
@@ -851,6 +908,7 @@ function TriggerPanel({
         {t.type === "contact_attribute_changed" && (
           <input aria-label="Which customer attribute" placeholder="plan" value={t.options.key ?? ""} onChange={(e) => setOption("key", e.target.value)} />
         )}
+        {SEGMENT_TRIGGERS.has(t.type) && <Pick label="Which segment" value={t.options.segmentId} onChange={(segmentId) => setMore({ segmentId: segmentId || undefined })} list={o.segments} />}
         {t.type === "page_visit" && (
           <input
             aria-label="Page address contains"
@@ -902,15 +960,18 @@ function TriggerPanel({
           <p className="pg-muted pg-wf-hint">For this trigger, only the highest-priority customer-facing workflow that matches runs; background workflows all run.</p>
         )}
       </Section>
+      {OPENING_TRIGGERS.has(t.type) && (o.links || t.options.open) && <OpeningPanel def={def} o={o} onChange={onChange} />}
       <Section title="Who it runs for">
         <GroupEditor group={def.when} onChange={(when: Group) => onChange({ ...def, when }, "when")} o={o} label="Who it runs for" />
         <p className="pg-wf-estimate" role="status">
-          {estimate
+          {SEGMENT_TRIGGERS.has(t.type)
+            ? "Checked for each person as they join or leave the segment."
+            : estimate
             ? estimate.sample
               ? `It would have run for ${estimate.assumed.length ? "at most " : ""}${estimate.matched} of the last ${estimate.sample} conversations (${Math.round((estimate.matched / estimate.sample) * 100)}%) from the past ${estimate.days} days.`
               : `There are no conversations from the past ${estimate.days} days to estimate from.`
             : estimateError || "Estimating…"}
-          {estimate && estimate.assumed.length > 0 && (
+          {!SEGMENT_TRIGGERS.has(t.type) && estimate && estimate.assumed.length > 0 && (
             <span className="pg-muted"> {estimate.assumed.join(", ")} depend on the moment a run starts, so they&apos;re taken to hold.</span>
           )}
         </p>

@@ -33,7 +33,7 @@ Branch `workflows/w4-runlog-alerts-templates`. Plan: `docs/WORKFLOWS_PLAN.md`. B
 - **The customer visits a page:**
   - **What fires it:** the messenger reports the page (it already did, for Zoe's rules). A live workflow fires for the customer's conversation that isn't closed, when the address contains what's set. Once per page per conversation.
   - **"The page they're on"** is a new condition.
-  - **Not yet:** a visit with no conversation doesn't start one. That's proactive messaging (phase 13).
+  - **With no conversation:** nothing, unless the workflow is set to start one (phase 13 O9b, `docs/OUTBOUND_STEP16.md`).
 - **Another system calls its webhook:**
   - **The call:** `POST /v1/hooks/<workspace>/workflows/<id>`, with the workflow's secret as a bearer token and an `Idempotency-Key` (a retry answers the same and starts nothing new).
   - **The body** names `conversationId`, or a customer by `userId` or `email` (their latest conversation that isn't closed). Its flat `data` (strings, numbers, booleans) is kept with the run for the new condition "The webhook's data".

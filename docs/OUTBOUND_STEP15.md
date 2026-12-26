@@ -36,7 +36,7 @@ A series is a planned path of messages that each person goes through at their ow
 - 50 blocks. A path only goes forward, so nobody can go round for ever.
 - Not in a series: news, tooltips and checklists, which people open themselves, and A/B tests of one message (use a split).
 - An event from before the series first went live starts nothing, even if Relay is told of it later.
-- Links to workflows (starting a series from one, triggers for joining and leaving a segment, a page visit starting a conversation) are O9b.
+- Links to workflows (starting a series from one, triggers for joining and leaving a segment, a page visit starting a conversation) are O9b (`docs/OUTBOUND_STEP16.md`).
 
 ## How it works
 

@@ -136,8 +136,8 @@ export type OutboundDefinition = {
   /** O4b: `listId`, an uploaded list of people (a CSV): the audience is in it AND the segment AND the rules. */
   audience: { segmentId: string | null; rules: SegmentDefinition; sendTime: SendTimeRule[]; listId?: string | null };
   delivery: {
-    /** O9a: "series": only for whoever its series puts in it (never set by hand: `outboundProblems` refuses it). */
-    mode: "once" | "ongoing" | "event" | "recurring" | "close" | "series";
+    /** O9a: "series": only for whoever its series puts in it; O9b: "workflow": whoever its workflow starts a conversation with (neither is set by hand: `outboundProblems` refuses them). */
+    mode: "once" | "ongoing" | "event" | "recurring" | "close" | "series" | "workflow";
     event?: { name: string; delayMinutes: number };
     every?: { unit: "day" | "week"; at: string; weekday?: number };
   };

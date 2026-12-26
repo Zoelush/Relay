@@ -520,6 +520,19 @@ they are. Decided:
 **O9a** (done locally, 25 December 2026: `docs/OUTBOUND_STEP15.md`): flag `outbound_series_v1`, migration
 0142.
 
-**O9b** comes next, planned before it starts.
+**O9b** (done locally, 25 December 2026: `docs/OUTBOUND_STEP16.md`): flag `outbound_workflows_v1`,
+migration 0143. Decided on 25 December 2026:
 
-Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a), `docs/OUTBOUND_STEP9.md` (O6b), `docs/OUTBOUND_STEP10.md` (O6c), `docs/OUTBOUND_STEP11.md` (O7a), `docs/OUTBOUND_STEP12.md` (O7b), `docs/OUTBOUND_STEP13.md` (O8a), `docs/OUTBOUND_STEP14.md` (O8b), `docs/OUTBOUND_STEP15.md` (O9a).
+1. **Someone has no open conversation.** Relay starts one only if the workflow sends them a message, and it
+   stays closed until they reply, as with outbound chats. A workflow that only does internal things doesn't
+   run for them.
+2. **Starting a conversation counts as an outbound message.** A subscription type is chosen on the trigger.
+   Unsubscribes, quiet hours and message limits apply, and the workflow doesn't start if they block it. Each
+   person gets it once per workflow, unless repeats are allowed after a number of days.
+3. **Only real changes to a segment count.** People already in it when the workflow goes live don't set it
+   off, and neither does editing its rules. Joining or leaving is noticed within about five minutes.
+4. **The series keeps its own rules.** "Start a series" works only if it's live, the person matches and they
+   haven't been through it (unless it allows repeats). Otherwise the workflow carries on and its log says
+   why. A series gets a new way in: "Only when a workflow starts it".
+
+Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a), `docs/OUTBOUND_STEP9.md` (O6b), `docs/OUTBOUND_STEP10.md` (O6c), `docs/OUTBOUND_STEP11.md` (O7a), `docs/OUTBOUND_STEP12.md` (O7b), `docs/OUTBOUND_STEP13.md` (O8a), `docs/OUTBOUND_STEP14.md` (O8b), `docs/OUTBOUND_STEP15.md` (O9a), `docs/OUTBOUND_STEP16.md` (O9b).

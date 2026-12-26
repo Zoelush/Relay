@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased: Workflows that start conversations
+
+- **Run a workflow when someone joins or leaves a segment,** behind `outbound_workflows_v1` (off by
+  default). It's noticed within about five minutes, and only real changes count.
+- **Let a workflow start the conversation** when someone opens a page, or joins or leaves a segment, and has
+  none open. The messenger opens on it, and it stays closed for your team until they reply.
+- **It counts as an outbound message,** so unsubscribes, quiet hours and message limits apply. Each person
+  gets it once, or again after the days you choose.
+- **Start a series from a workflow,** with a new step, and make series that only a workflow can start.
+- **The run log says why not:** who a workflow didn't start for, and what stopped it.
+
 ## Unreleased: Series
 
 - **Plan a path of messages once, and each person goes through it by themselves,** behind

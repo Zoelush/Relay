@@ -534,7 +534,7 @@ function Editor({ initial, choices, onBack }: { initial: SeriesDetail; choices: 
         measured: measured.entry,
         deletable: false,
         selected: selected === "entry",
-        data: { starts: def.entry.on === "event" ? (def.entry.event ? `When “${def.entry.event}” happens` : "When an event happens") : "People who match", who: whoWords(def, choices, dir), estimate, flagged: flagged.has(null) } satisfies EntryData,
+        data: { starts: def.entry.on === "event" ? (def.entry.event ? `When “${def.entry.event}” happens` : "When an event happens") : def.entry.on === "workflow" ? "When a workflow starts it" : "People who match", who: whoWords(def, choices, dir), estimate, flagged: flagged.has(null) } satisfies EntryData,
         ariaLabel: "Who enters",
       },
       ...def.blocks.map((b) => ({
@@ -956,11 +956,13 @@ function EntryPanel({ def, choices, dir, estimate, onChange, onAdd }: { def: Ser
       <Section title="Who enters">
         <label className="pg-settings-field">
           <span className="pg-settings-label">People enter</span>
-          <select value={def.entry.on} onChange={(e) => entry(e.target.value === "event" ? { on: "event", event: choices.events[0] ?? null } : { on: "audience", event: null })}>
+          <select value={def.entry.on} onChange={(e) => entry(e.target.value === "event" ? { on: "event", event: choices.events[0] ?? null } : { on: e.target.value === "workflow" ? "workflow" : "audience", event: null })}>
             <option value="audience">As soon as they match</option>
             <option value="event">When an event happens, if they match</option>
+            {(choices.workflows || def.entry.on === "workflow") && <option value="workflow">Only when a workflow starts it, if they match</option>}
           </select>
         </label>
+        {def.entry.on === "workflow" && <p className="pg-muted pg-wf-hint">Add the step “Start a series” to a workflow, and choose this one.</p>}
         {def.entry.on === "event" && <EventSelect label="Event" value={def.entry.event ?? ""} events={choices.events} onChange={(event) => entry({ event: event || null })} />}
         <label className="pg-settings-field">
           <span className="pg-settings-label">Segment</span>

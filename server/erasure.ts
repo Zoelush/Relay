@@ -31,7 +31,7 @@ export type Step = { table: string; how: "delete" | "scrub"; sql: string };
 const PARTS = "(SELECT id FROM conversation_parts WHERE workspace_id=$1 AND (conversation_id=ANY($4) OR id=ANY($7)))";
 const ATTACHMENTS = "(SELECT id FROM attachments WHERE workspace_id=$1 AND (conversation_id=ANY($4) OR owner_identity_id=ANY($3)))";
 const DELIVERIES = "(SELECT id FROM channel_deliveries WHERE workspace_id=$1 AND (conversation_id=ANY($4) OR identity_id=ANY($3) OR lower(address)=ANY($5) OR part_id=ANY($7)))";
-const RUNS = "(SELECT id FROM workflow_runs WHERE workspace_id=$1 AND (conversation_id=ANY($4) OR trigger_data::text ILIKE ANY($6)))";
+const RUNS = "(SELECT id FROM workflow_runs WHERE workspace_id=$1 AND (conversation_id=ANY($4) OR contact_id=ANY($2) OR trigger_data::text ILIKE ANY($6)))";
 const JOBS = "(SELECT id FROM jobs WHERE workspace_id=$1 AND (owner_identity_id=ANY($3) OR payload::text ILIKE ANY($6) OR result::text ILIKE ANY($6)))";
 // Zoe's answers in their conversations, and to their own messages in someone else's.
 const ANSWERS = "(SELECT id FROM ai_answers WHERE workspace_id=$1 AND (conversation_id=ANY($4) OR question_part_id=ANY($7) OR reply_part_id=ANY($7)))";
@@ -142,6 +142,8 @@ export const ERASURE: Step[] = [
   // O9a: their times through series, with each step and why they went that way.
   del("outbound_series_steps", "member_id IN (SELECT id FROM outbound_series_members WHERE workspace_id=$1 AND contact_id=ANY($2))"),
   del("outbound_series_members", "contact_id=ANY($2)"),
+  // O9b: the watched segments they were in at the last look.
+  del("segment_watch_members", "contact_id=ANY($2)"),
   // Files and messages, then the conversations.
   del("attachments", `id IN ${ATTACHMENTS}`),
   del("conversation_parts", "conversation_id=ANY($4) OR id=ANY($7)"),
@@ -233,7 +235,7 @@ export const NO_PERSONAL_DATA: Record<string, string> = {
       "inbox_view_folders", "inbox_views", "knowledge_chunk_vectors", "knowledge_chunks", "knowledge_duplicate_dismissals", "knowledge_duplicate_pairs",
       "knowledge_files", "knowledge_locales", "knowledge_records", "knowledge_revisions", "knowledge_search", "knowledge_source_pages", "knowledge_sources",
       "macros", "messenger_drafts", "messenger_versions", "meta_pages", "outbound_messages", "article_tags", "outbound_message_tags", "import_connections", "import_runs", "import_admins", "outbound_settings", "outbound_email_brands", "outbound_lists", "outbound_versions", "outbound_series", "outbound_series_versions", "portal_domains",
-      "portal_settings", "role_capabilities", "roles", "security_settings", "segments", "sla_policies", "sms_accounts", "sms_numbers", "sms_prices",
+      "portal_settings", "role_capabilities", "roles", "security_settings", "segments", "segment_watches", "sla_policies", "sms_accounts", "sms_numbers", "sms_prices",
       "sso_connections", "sso_domains", "sso_role_mappings", "subscription_types", "tags", "teams", "ticket_states", "ticket_transitions",
       "ticket_type_attributes", "ticket_types", "voice_agents", "voice_settings", "webhook_subscriptions", "whatsapp_numbers", "whatsapp_templates",
       "workflow_versions", "workflows", "workspace", "workspace_features", "oauth_apps", "oauth_app_versions", "app_submissions", "app_listings", "app_suspensions", "retention_settings", "redaction_rules", "link_policies", "support_grants", "support_logins", "support_sessions", "workspace_plans", "seat_changes", "usage_limits", "usage_settings", "usage_alerts",

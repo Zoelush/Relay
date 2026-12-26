@@ -48,7 +48,7 @@ export async function liveMessages(db: Sql, w: string, now: Date, id?: string): 
     await db.query<{ id: string; title: string; version: number; definition: OutboundDefinition; effective_at: Date; series_id: string | null }>(
       `SELECT m.id,m.title,m.series_id,v.version,v.definition,v.effective_at FROM outbound_messages m
        JOIN LATERAL (SELECT version,definition,effective_at FROM outbound_versions v WHERE v.workspace_id=m.workspace_id AND v.message_id=m.id AND v.effective_at<=$2 ORDER BY version DESC LIMIT 1) v ON true
-       WHERE m.workspace_id=$1 AND m.state='live' AND ($3::text IS NULL OR m.id=$3)
+       WHERE m.workspace_id=$1 AND m.state='live' AND m.workflow_id IS NULL AND ($3::text IS NULL OR m.id=$3)
          AND (m.series_id IS NULL OR EXISTS (SELECT 1 FROM outbound_series s WHERE s.workspace_id=m.workspace_id AND s.id=m.series_id AND s.state='live')) ORDER BY m.created_at,m.id`,
       [w, now.toISOString(), id ?? null],
     )
@@ -281,6 +281,11 @@ export async function tries(db: Sql, w: string, contactId: string, live: Live[],
  * ongoing messages they match now. Send-time rules are checked against the page.
  */
 export async function dueInApp(db: Sql, w: string, session: { identityId: string; brandId: string }, ctx: Omit<PageContext, "openConversation">, now = new Date()) {
+  // O9b: a conversation a workflow started for them, not opened yet.
+  if (await outboundOn(db, w)) {
+    const started = await (await import("./workflow-openings")).startedForThem(db, w, session);
+    if (started.length) return started;
+  }
   const p = await prepare(db, w, session.identityId, "chat", ctx, now);
   if (!p) return [];
   for (const t of await tries(db, w, p.contactId, p.live, now)) {
@@ -688,7 +693,7 @@ export async function readOutbound(db: Sql, w: string, principal: string) {
   const s = await settingsOf(db, w);
   const messages = (
     await db.query<{ id: string; title: string; type: string; state: string; live_version: number | null; updated_at: Date; draft: OutboundDefinition }>(
-      "SELECT id,title,type,state,live_version,updated_at,draft FROM outbound_messages WHERE workspace_id=$1 AND state<>'archived' AND series_id IS NULL ORDER BY updated_at DESC,id",
+      "SELECT id,title,type,state,live_version,updated_at,draft FROM outbound_messages WHERE workspace_id=$1 AND state<>'archived' AND series_id IS NULL AND workflow_id IS NULL ORDER BY updated_at DESC,id",
       [w],
     )
   ).rows;
@@ -729,6 +734,8 @@ export async function readOutbound(db: Sql, w: string, principal: string) {
       broadcasts: await (await import("./outbound-broadcasts")).broadcastChoices(db, w),
       // O9a: whether series can be made.
       series: await featureOn(db, w, SERIES_FLAG),
+      // O9b: whether workflows can start series.
+      workflows: (await featureOn(db, w, "workflows_v1")) && (await featureOn(db, w, "outbound_workflows_v1")),
       // O5: whether A/B tests can be added.
       abTests: await featureOn(db, w, AB_FLAG),
       // P2a: only segments of people can be an audience.
@@ -747,7 +754,7 @@ export async function readOutboundMessage(db: Sql, w: string, principal: string,
   await managed(db, w, principal);
   const m = (
     await db.query<{ id: string; title: string; type: string; state: string; live_version: number | null; draft: OutboundDefinition; draft_revision: number }>(
-      "SELECT id,title,type,state,live_version,draft,draft_revision FROM outbound_messages WHERE workspace_id=$1 AND id=$2 AND series_id IS NULL",
+      "SELECT id,title,type,state,live_version,draft,draft_revision FROM outbound_messages WHERE workspace_id=$1 AND id=$2 AND series_id IS NULL AND workflow_id IS NULL",
       [w, id],
     )
   ).rows[0];
@@ -857,7 +864,7 @@ export async function changeOutboundMessage(db: Sql, w: string, principal: strin
       return readOutboundMessage(db, w, principal, id);
     }
     const id = String(p.id ?? "");
-    const m = (await db.query<{ state: string; type: string; draft: OutboundDefinition; live_version: number | null; draft_revision: number; draft_by: string | null }>("SELECT state,type,draft,live_version,draft_revision,draft_by FROM outbound_messages WHERE workspace_id=$1 AND id=$2 AND series_id IS NULL FOR UPDATE", [w, id])).rows[0];
+    const m = (await db.query<{ state: string; type: string; draft: OutboundDefinition; live_version: number | null; draft_revision: number; draft_by: string | null }>("SELECT state,type,draft,live_version,draft_revision,draft_by FROM outbound_messages WHERE workspace_id=$1 AND id=$2 AND series_id IS NULL AND workflow_id IS NULL FOR UPDATE", [w, id])).rows[0];
     assert(m && m.state !== "archived", "OUTBOUND_NOT_FOUND", "That message isn't available.", 404);
     if (p.action === "save") {
       const def = (p.definition ?? m.draft) as OutboundDefinition;

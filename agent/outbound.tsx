@@ -88,6 +88,8 @@ export type Choices = {
   surveyEmail?: boolean;
   /** O7a: whether tooltips can be made. */
   tooltips?: boolean;
+  /** O9b: whether workflows can start series. */
+  workflows?: boolean;
   /** O7b: whether checklists can be made, and the help articles their tasks can open. */
   checklists?: boolean;
   articles?: { id: string; title: string }[];

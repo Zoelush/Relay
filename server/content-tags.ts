@@ -48,7 +48,7 @@ export async function untagArticle(db: Sql, w: string, recordId: string, tagId: 
 /** An outbound message tagged. */
 export async function tagOutbound(db: Sql, w: string, messageId: string, tagId: string, by: string) {
   await tagFor(db, w, tagId, true);
-  assert((await db.query("SELECT 1 FROM outbound_messages WHERE workspace_id=$1 AND id=$2 AND series_id IS NULL", [w, messageId])).rows.length, "OUTBOUND_NOT_FOUND", "That message isn't available.", 404);
+  assert((await db.query("SELECT 1 FROM outbound_messages WHERE workspace_id=$1 AND id=$2 AND series_id IS NULL AND workflow_id IS NULL", [w, messageId])).rows.length, "OUTBOUND_NOT_FOUND", "That message isn't available.", 404);
   await db.query("INSERT INTO outbound_message_tags(workspace_id,message_id,tag_id,created_by) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING", [w, messageId, tagId, by]);
 }
 /** A tag taken off an outbound message. */

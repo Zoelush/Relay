@@ -371,12 +371,16 @@
     );
   }
   // Phase 13 O2: what outbound has for this person on this page. A chat opens the messenger on it.
-  function due(epoch) {
+  function due(epoch, again) {
     if (!boot) return;
     const reports = newsReports;
-    api("due", { pageUrl: location.href, open: opened, tour: touring() }, boot.token)
+    clearTimeout(againTimer);
+    api("due", { pageUrl: location.href, open: opened, tour: touring(), ...(again ? { again } : {}) }, boot.token)
       .then((r) => {
         if (epoch !== generation) return;
+        // O9b: a workflow may be starting a conversation for this page. Asked again soon, and once later, to open on it.
+        const tries = r && r.again ? 1 : again === 1 && !(r && r.outbound && r.outbound[0]) ? 2 : 0;
+        if (tries) againTimer = setTimeout(() => due(epoch, tries), tries * 2000);
         showBanner(r && r.banners && r.banners[0]);
         showSurvey(r && r.surveys && r.surveys[0]);
         showTips((r && r.tooltips) || []);
@@ -743,7 +747,7 @@
     );
     return launcher.show === "only_matching" ? hit : !hit;
   }
-  let navigationTimer;
+  let navigationTimer, againTimer;
   function context() {
     if (button && !custom && !opened) {
       button.hidden = !launcherShown();
