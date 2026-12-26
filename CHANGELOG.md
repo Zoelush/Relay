@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: See who came from an email
+
+- **Know whose email brought a visitor,** behind `outbound_recognise_v1` (off by default). When someone clicks
+  a campaign email and writes to you on your website, the conversation says who the email was sent to.
+- **You decide.** Choose "Yes, it's Dana" to join them to Dana's record, or "No". The visitor isn't told, and
+  nothing changes until you answer.
+- **Safe with forwarded emails.** Only the first device from each email is suggested, it never sees Dana's
+  other conversations, and it's separated from her if somebody else signs in there.
+- **Changed your mind?** Separate them again at any time.
+
 ## Unreleased: Workflows that start conversations
 
 - **Run a workflow when someone joins or leaves a segment,** behind `outbound_workflows_v1` (off by

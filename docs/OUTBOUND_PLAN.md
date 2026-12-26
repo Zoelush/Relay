@@ -105,7 +105,7 @@ Each step ships the usual: migration and rollback, seed, unit tests, an end-to-e
       domains excluded from click tracking ("universal links"). This account has only banners, so no email
       or post editor was opened (opening "New message" makes a draft).
 
-## O4a: email campaigns (decided 18 December 2026; done locally, `docs/OUTBOUND_STEP4.md`, except point 8, which waits for a decision)
+## O4a: email campaigns (decided 18 December 2026; done locally, `docs/OUTBOUND_STEP4.md`; point 8 is O4d, below)
 
 **What's there:** the engine (`admit`, caps, quiet hours, holdout, goals, versions), subscription types with
 the signed preference page (`/v1/preferences/<token>`), and E3's sending: `channel_deliveries`, sent only by
@@ -535,4 +535,14 @@ migration 0143. Decided on 25 December 2026:
    haven't been through it (unless it allows repeats). Otherwise the workflow carries on and its log says
    why. A series gets a new way in: "Only when a workflow starts it".
 
-Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a), `docs/OUTBOUND_STEP9.md` (O6b), `docs/OUTBOUND_STEP10.md` (O6c), `docs/OUTBOUND_STEP11.md` (O7a), `docs/OUTBOUND_STEP12.md` (O7b), `docs/OUTBOUND_STEP13.md` (O8a), `docs/OUTBOUND_STEP14.md` (O8b), `docs/OUTBOUND_STEP15.md` (O9a), `docs/OUTBOUND_STEP16.md` (O9b).
+## O4d: recognising someone who comes from an email (decided 26 December 2026; done locally, `docs/OUTBOUND_STEP17.md`)
+
+O4a's point 8, changed. Agreed:
+1. **Relay suggests and a teammate confirms.** The visitor sees nothing, and nothing changes until then.
+2. **The link is limited:** 10 minutes, the brand's allowed websites, the first device from each email, and
+   never a device already tied to a known person.
+3. **"Yes" can be undone,** the device still counts as not signed in, and if someone else signs in there it's
+   separated from the person first.
+4. **It covers signed-up users too,** not only leads.
+
+Handoffs: `docs/OUTBOUND_STEP1.md` (O1), `docs/OUTBOUND_STEP2.md` (O2), `docs/OUTBOUND_STEP3.md` (O3), `docs/OUTBOUND_STEP4.md` (O4a), `docs/OUTBOUND_STEP5.md` (O4b), `docs/OUTBOUND_STEP6.md` (O4c), `docs/OUTBOUND_STEP7.md` (O5), `docs/OUTBOUND_STEP8.md` (O6a), `docs/OUTBOUND_STEP9.md` (O6b), `docs/OUTBOUND_STEP10.md` (O6c), `docs/OUTBOUND_STEP11.md` (O7a), `docs/OUTBOUND_STEP12.md` (O7b), `docs/OUTBOUND_STEP13.md` (O8a), `docs/OUTBOUND_STEP14.md` (O8b), `docs/OUTBOUND_STEP15.md` (O9a), `docs/OUTBOUND_STEP16.md` (O9b), `docs/OUTBOUND_STEP17.md` (O4d).

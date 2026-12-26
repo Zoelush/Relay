@@ -141,4 +141,4 @@ Run `npm run dev:relay`, then:
 - Images and video, news labels and several newsfeeds, comments, and notifying by email.
 - Placing or hiding the News tab in Settings › Messenger.
 - Surveys: O6b, planned next.
-- **Point 8, the lead token** (`docs/OUTBOUND_STEP4.md`), still waits for a decision.
+- **Point 8, the lead token** (`docs/OUTBOUND_STEP4.md`): now O4d, `docs/OUTBOUND_STEP17.md`.

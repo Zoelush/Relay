@@ -1,4 +1,4 @@
-import { mergeContactAttributes, replaceContactAttributes } from "./contact-attributes";
+import { mergeContactAttributes, replaceContactAttributes, unmergeContactAttributes } from "./contact-attributes";
 import { assert, digest, type Sql } from "./db";
 import { capabilities } from "./policy";
 import { wrapIdentityKey } from "./identity";
@@ -162,7 +162,7 @@ export async function seedFoundation(
     "custom_objects_v1",
     "import_v1",
     "outbound_v1",
-    "outbound_email_v1", "outbound_post_v1", "outbound_broadcast_v1", "outbound_ab_v1", "outbound_news_v1", "outbound_survey_v1", "outbound_survey_email_v1", "outbound_tooltip_v1", "outbound_checklist_v1", "outbound_tour_v1", "outbound_builder_v1", "outbound_series_v1", "outbound_workflows_v1",
+    "outbound_email_v1", "outbound_post_v1", "outbound_broadcast_v1", "outbound_ab_v1", "outbound_news_v1", "outbound_survey_v1", "outbound_survey_email_v1", "outbound_tooltip_v1", "outbound_checklist_v1", "outbound_tour_v1", "outbound_builder_v1", "outbound_series_v1", "outbound_workflows_v1", "outbound_recognise_v1",
     "reports_v1",
     "developer_api_v1",
     "security_v1",
@@ -290,6 +290,8 @@ export async function mergeVisitorIdentity(
   workspace: string,
   identityId: string,
   survivor: string,
+  /** O4d: a teammate said this visitor is someone Relay emailed (`server/recognition.ts`), a lead included. */
+  opts: { recognised?: boolean } = {},
 ) {
   const mapping = (
     await db.query<{ contact_id: string; version: number }>(
@@ -315,7 +317,7 @@ export async function mergeVisitorIdentity(
   const a = rows.find((r) => r.id === loser)!,
     b = rows.find((r) => r.id === survivor)!;
   assert(
-    a.role !== "user" && b.role === "user",
+    (a.role !== "user" && b.role === "user") || (opts.recognised && a.role === "visitor" && b.role === "lead"),
     "MERGE_NOT_ALLOWED",
     "Only anonymous/lead identity can merge into a verified user.",
     409,
@@ -408,6 +410,39 @@ export async function mergeLeadByEmail(db: Sql, workspace: string, identityId: s
   const merge = await mergeVisitorIdentity(db, workspace, identityId, users[0].id);
   if (merge) await recordAudit(db, workspace, "contact.lead_merged_by_email", { type: "contact", id: users[0].id }, { lead: lead.contact_id, merge });
   return merge;
+}
+
+/**
+ * O4d: a device taken off someone it was joined to by mistake, however much has changed since
+ * (`reverseContactMerge` refuses then). The visitor is their own contact again, with the device, its
+ * conversations and the events the merge moved; what the merge gave the person is taken away where it's
+ * still as given, and everything else about them stays. Opt-outs stay on both. Returns the visitor.
+ */
+export async function separateMerge(db: Sql, workspace: string, mergeId: string) {
+  const merge = (
+    await db.query<{
+      loser_id: string;
+      survivor_id: string;
+      reversed_at: string | null;
+      changes: { identityId: string; survivorBefore: { profile: Record<string, unknown> }; survivorProfileAfter: Record<string, unknown>; companiesAdded?: string[]; tagsAdded?: string[]; eventsMoved?: string[] };
+    }>("SELECT loser_id,survivor_id,reversed_at,changes FROM contact_merges WHERE workspace_id=$1 AND id=$2 FOR UPDATE", [workspace, mergeId])
+  ).rows[0];
+  assert(merge, "MERGE_NOT_FOUND", "Merge unavailable.", 404);
+  const { loser_id: visitor, survivor_id: person, changes } = merge;
+  if (merge.reversed_at) return visitor;
+  await db.query("SELECT 1 FROM identity_contact_mappings WHERE workspace_id=$1 AND identity_id=$2 FOR UPDATE", [workspace, changes.identityId]);
+  await db.query("SELECT 1 FROM contacts WHERE workspace_id=$1 AND id=ANY($2::text[]) ORDER BY id FOR UPDATE", [workspace, [visitor, person]]);
+  await db.query("UPDATE identity_contact_mappings SET contact_id=$3,version=version+1 WHERE workspace_id=$1 AND identity_id=$2", [workspace, changes.identityId, visitor]);
+  await db.query("UPDATE contacts SET merged_into_contact_id=NULL,version=version+1 WHERE workspace_id=$1 AND id=$2", [workspace, visitor]);
+  const had = changes.survivorBefore.profile ?? {};
+  await unmergeContactAttributes(db, workspace, visitor, person, Object.keys(changes.survivorProfileAfter ?? {}).filter((k) => !(k in had)));
+  await unmergeCompanies(db, workspace, person, changes.companiesAdded);
+  await unmergeTags(db, workspace, person, changes.tagsAdded);
+  if (changes.eventsMoved?.length) await db.query("UPDATE contact_events SET contact_id=$2 WHERE workspace_id=$1 AND id=ANY($3::text[])", [workspace, visitor, changes.eventsMoved]);
+  await db.query("UPDATE contacts SET version=version+1 WHERE workspace_id=$1 AND id=$2", [workspace, person]);
+  await db.query("UPDATE contact_merges SET reversed_at=now(),changes=changes||'{\"separated\":true}' WHERE workspace_id=$1 AND id=$2", [workspace, mergeId]);
+  await refreshIdentityUnread(db, workspace, changes.identityId);
+  return visitor;
 }
 
 /** No time limit: retained loser rows and the changelog make reversal non-destructive. */

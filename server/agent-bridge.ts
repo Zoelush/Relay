@@ -253,6 +253,7 @@ const routes = {
     "people-tags",
     "object-types",
     "contact-block",
+    "recognition",
     "attribute-edit",
     "content-tags",
     "events-settings",

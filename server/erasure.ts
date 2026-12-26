@@ -197,6 +197,7 @@ export const ERASURE: Step[] = [
   del("messenger_sessions", "identity_id=ANY($3)"),
   del("portal_sessions", "identity_id=ANY($3)"),
   del("portal_handoffs", "identity_id=ANY($3)"),
+  del("email_recognitions", "contact_id=ANY($2) OR identity_id=ANY($3)"),
   del("identity_contact_mappings", "identity_id=ANY($3) OR contact_id=ANY($2)"),
   del("identities", "id=ANY($3)"),
   del("contact_merges", "loser_id=ANY($2) OR survivor_id=ANY($2)"),

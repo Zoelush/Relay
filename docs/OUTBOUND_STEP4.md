@@ -2,7 +2,7 @@
 
 Branch `phase-13/o4a-email`. Plan: `docs/OUTBOUND_PLAN.md` (O4a, decisions of 18 December 2026). Behind `outbound_email_v1`, with `outbound_v1`, `segments_v1`, `channels_v1` and `channel_email_v1`; off by default, and on for the local relay. Migration `0131_outbound_email`.
 
-**Point 8 of the plan (a lead identified on the site by a token in a campaign link) isn't built.** It changes how the messenger ties a device to a person, which has its own merge and audit rules: merging a visitor needs the survivor to be a user, remapping a device outside the merge machinery would break the merge's invariants, and a forwarded link would show a lead's conversations to whoever opens it. It waits for a decision.
+**Point 8 of the plan (a lead identified on the site by a token in a campaign link) isn't built.** It changes how the messenger ties a device to a person, which has its own merge and audit rules: merging a visitor needs the survivor to be a user, remapping a device outside the merge machinery would break the merge's invariants, and a forwarded link would show a lead's conversations to whoever opens it. It was decided again on 26 December 2026 and is step O4d, `docs/OUTBOUND_STEP17.md`: Relay suggests who it may be, and a teammate confirms.
 
 ## What it does
 
@@ -78,7 +78,7 @@ Run `npm run dev:relay`, then:
 
 ## Not included
 
-- **Point 8, the lead token** (see above).
+- **Point 8, the lead token:** built differently in O4d (`docs/OUTBOUND_STEP17.md`).
 - **The sender's photo** in the Personal template: teammates have no photo yet, so their initial stands in.
 - **Delivered, bounced and unsubscribed in Reports:** they're in the message's numbers; the projection carries the entry's status (a bounce shows as suppressed) but not those three times.
 - **Custom HTML templates, a visual designer, A/B subject lines (O5), and sending from outside the brand's verified domain,** as planned.

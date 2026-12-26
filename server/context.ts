@@ -10,6 +10,7 @@ import { companiesOf } from "./companies";
 import { objectsForSidebar } from "./custom-objects";
 import { attributeFields, withTeammates } from "./attribute-edits";
 import { companyTagsOf, contactTagsOf } from "./people-tags";
+import { recognitionOf } from "./recognition";
 
 /** Recent conversations shown for the customer, besides the open one. */
 const RECENT_LIMIT = 5;
@@ -164,6 +165,8 @@ export async function conversationContext(
                 externalId: contact.external_id,
                 emails: await list("contact_emails", "email"),
                 phones: await list("contact_phones", "phone"),
+                // O4d: whom the email this visitor came from was sent to, for a teammate to say if it's them.
+                recognition: await recognitionOf(db, w, principal, c.primary_identity_id, contact.id),
                 // P1a: their custom data, from the typed store — personal data, like the rest of this block.
                 customAttributes: contact.profile,
                 // P4b1: every customer attribute, with whether the inbox may edit it.

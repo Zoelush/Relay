@@ -131,6 +131,9 @@ export const EXPLICIT_ACTIONS = {
   "link.opened_despite_warning": { label: "Malicious link opened after a warning", area: "Security" },
   "conversation.merged_across_people": { label: "Conversations of different people merged", area: "Customer records" },
   "contact.lead_merged_by_email": { label: "Lead merged into a user by email", area: "Customer records" },
+  // Phase 13 O4d.
+  "contact.recognised_from_email": { label: "Visitor joined to the person an email was sent to", area: "Customer records" },
+  "contact.separated_from_email": { label: "Visitor separated from the person an email was sent to", area: "Customer records" },
   // Phase 01 P1b.
   "company.deleted": { label: "Company deleted", area: "Customer records" },
   // Phase 01 P3.

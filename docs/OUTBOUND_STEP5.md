@@ -132,4 +132,4 @@ Run `npm run dev:relay`, then:
 
 - **Images in posts, reactions and a news space (O6), creating contacts from a list, and lists shared between messages,** as planned.
 - **Posts in Reports:** the reply rate there still counts chats only. A post's numbers are in its own page, and the projection carries its entries as for any type.
-- **Point 8, the lead token** (`docs/OUTBOUND_STEP4.md`) still waits for a decision.
+- **Point 8, the lead token** (`docs/OUTBOUND_STEP4.md`): now O4d, `docs/OUTBOUND_STEP17.md`.

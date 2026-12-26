@@ -117,4 +117,4 @@ Run `npm run dev:relay`, then:
 - More than two versions, or testing anything but content (decided).
 - Switching to the winner automatically, "test on a share, then send the winner", and sequential testing that can stop early.
 - Opens, clicks or reads as the measure: the goal decides.
-- **Point 8, the lead token** (`docs/OUTBOUND_STEP4.md`), still waits for a decision.
+- **Point 8, the lead token** (`docs/OUTBOUND_STEP4.md`): now O4d, `docs/OUTBOUND_STEP17.md`.

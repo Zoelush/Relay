@@ -8,9 +8,10 @@ import type { Capability } from "../../server/policy";
  *
  * A new route fails the matrix until it has a line here. `body` is a request that gets past
  * validation, for routes that check what's asked before who's asking. `restricted: false`: a
- * restricted role is refused it even though the permission is one it may have.
+ * restricted role is refused it even though the permission is one it may have. `also`: a second
+ * permission the route needs as well; a role with only one of the two is refused.
  */
-export type RoutePolicy = { needs: Capability | "teammate"; body?: Record<string, unknown>; restricted?: false };
+export type RoutePolicy = { needs: Capability | "teammate"; also?: Capability; body?: Record<string, unknown>; restricted?: false };
 export const ROUTE_POLICY: Record<string, RoutePolicy> = {
   "GET account": { needs: "teammate" },
   "GET ai-answers": { needs: "teammate" },
@@ -196,6 +197,7 @@ export const ROUTE_POLICY: Record<string, RoutePolicy> = {
   "POST people-tags": { needs: "contacts.personal_data" },
   "POST object-types": { needs: "workspace.manage" },
   "POST contact-block": { needs: "conversations.manage", body: { blocked: true } },
+  "POST recognition": { needs: "conversations.manage", also: "contacts.personal_data", body: { action: "decline" } },
   "POST attribute-edit": { needs: "contacts.personal_data", body: { name: "plan" } },
   "POST content-tags": { needs: "knowledge.manage", body: { kind: "article" } },
   "POST portal-settings": { needs: "workspace.manage" },
