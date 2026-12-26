@@ -273,6 +273,8 @@ async function stepEffect(
       f["conversation.ai_state"] = "escalated";
       if (o.teamId) f["conversation.team"] = String(o.teamId);
       return did("Would hand to the team");
+    case "series_start":
+      return did(`Would start the series “${await name("outbound_series", o.seriesId)}”, if it's live and they match who it's for`);
     case "wait":
       return did(`Would wait ${words(Number(o.seconds))}`, "wait");
     case "wait_office_hours": {

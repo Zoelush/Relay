@@ -32,7 +32,7 @@ type Row = {
 type Named = { id: string; name: string };
 type TemplateInfo = { id: string; name: string; category: string; description: string; slots: { key: string; kind: "tag" | "team"; label: string }[] };
 type List = {
-  triggers: { trigger: Trigger; label: string; customer: boolean; firedBy: string; workflows: Row[] }[];
+  triggers: { trigger: Trigger; offered: boolean; label: string; customer: boolean; firedBy: string; workflows: Row[] }[];
   alerts: Alert[];
   templates: TemplateInfo[];
   choices: { tags: Named[]; teams: Named[] };
@@ -189,6 +189,7 @@ export function Workflows({
               <CreateForm
                 templates={list.templates}
                 choices={list.choices}
+                triggers={list.triggers.filter((t) => t.offered).map((t) => t.trigger)}
                 onCancel={() => setCreating(false)}
                 onCreated={(id) => {
                   setCreating(false);
@@ -310,10 +311,13 @@ export function Workflows({
 function CreateForm({
   templates,
   choices,
+  triggers,
   onCancel,
   onCreated,
 }: {
   templates: TemplateInfo[];
+  /** Those offered here (O9b: segments only when outbound's links are on). */
+  triggers: Trigger[];
   choices: { tags: Named[]; teams: Named[] };
   onCancel: () => void;
   onCreated: (id: string) => void;
@@ -375,7 +379,7 @@ function CreateForm({
         <label className="pg-settings-field">
           <span>When</span>
           <select value={trigger} onChange={(e) => setTrigger(e.target.value as Trigger)}>
-            {(Object.keys(TRIGGERS) as Trigger[]).map((k) => (
+            {triggers.map((k) => (
               <option key={k} value={k}>
                 {TRIGGERS[k].label}
               </option>

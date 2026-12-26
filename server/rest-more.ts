@@ -426,12 +426,12 @@ export const MORE_HANDLERS: Record<string, (x: Context) => Promise<unknown>> = {
 
   async listOutboundMessages(x) {
     assert(await outboundOn(x.db, x.w), "NOT_FOUND", "Outbound isn't enabled for this workspace.", 404);
-    const rows = (await x.db.query<OutboundRow>(`${OUTBOUND} WHERE m.workspace_id=$1 AND m.series_id IS NULL GROUP BY m.id,m.workspace_id ORDER BY m.updated_at DESC,m.id`, [x.w])).rows;
+    const rows = (await x.db.query<OutboundRow>(`${OUTBOUND} WHERE m.workspace_id=$1 AND m.series_id IS NULL AND m.workflow_id IS NULL GROUP BY m.id,m.workspace_id ORDER BY m.updated_at DESC,m.id`, [x.w])).rows;
     return listOf(rows.map(outboundOut), null);
   },
   async getOutboundMessage(x) {
     assert(await outboundOn(x.db, x.w), "NOT_FOUND", "Outbound isn't enabled for this workspace.", 404);
-    const m = (await x.db.query<OutboundRow>(`${OUTBOUND} WHERE m.workspace_id=$1 AND m.series_id IS NULL AND m.id=$2 GROUP BY m.id,m.workspace_id`, [x.w, String(x.params.id)])).rows[0];
+    const m = (await x.db.query<OutboundRow>(`${OUTBOUND} WHERE m.workspace_id=$1 AND m.series_id IS NULL AND m.workflow_id IS NULL AND m.id=$2 GROUP BY m.id,m.workspace_id`, [x.w, String(x.params.id)])).rows[0];
     assert(m, "NOT_FOUND", "No such outbound message.", 404);
     return outboundOut(m);
   },

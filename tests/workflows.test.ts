@@ -29,7 +29,7 @@ test("a workflow's definition: checked in shape on save, and for its graph befor
   });
   assert.deepEqual(problems(ok), []);
   const refuse = (def: unknown, message: RegExp) => assert.throws(() => validate(def), (e) => e instanceof DefinitionError && message.test(e.message));
-  refuse({ trigger: { type: "segment_changed" }, paths: [path("A", [], { type: "end" })] }, /arrives with phase 13/);
+  refuse({ trigger: { type: "event_received" }, paths: [path("A", [], { type: "end" })] }, /arrives with phase 14/);
   refuse({ trigger: { type: "nope" }, paths: [path("A", [], { type: "end" })] }, /Choose what starts/);
   refuse(
     { trigger: { type: "first_message" }, when: { match: "all", items: [{ field: "topic", op: "is", value: "billing" }] }, paths: [path("A", [], { type: "end" })] },

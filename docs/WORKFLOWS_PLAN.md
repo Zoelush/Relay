@@ -66,7 +66,7 @@ Brief: `docs/BUILD_PHASES.md` phase 11. Phase 10 (the agent copilot) was skipped
    - **Firing once:** time and browsing triggers fire once per occurrence, enforced by a unique `trigger_key`.
      - A schedule runs for every conversation that isn't closed and that "who it runs for" lets through, 500 at a time.
      - The timed check runs once a minute from the sweep, as a job.
-   - **A page visit** fires only for a conversation that isn't closed. Starting one is proactive messaging (phase 13).
+   - **A page visit** fires only for a conversation that isn't closed. Since phase 13 O9b, it may start one, if the workflow is set to (`docs/OUTBOUND_STEP16.md`).
    - **A webhook:** a per-workflow secret (hash only, shown once), an idempotency key required, and one 401 for every refusal.
    - **A reusable workflow** is passed to as a way on: the run ends, and the reusable one runs in the same chain.
    - **Templates ask for their tags and teams** when created. "Topic" and "sentiment" templates use words in the message until those conditions exist.

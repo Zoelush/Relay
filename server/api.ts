@@ -4282,7 +4282,9 @@ async function routeApi(
           // O7a: the tooltips for this page's elements (the loader finds them, or says it couldn't).
           // O8a: tours that would start here by themselves, unless something else is opening or they're in one.
           const tours = p.tour === true || p.open === true || outbound.length || posts.length || surveys.length ? [] : await dueTours(db, s.workspace, s, ctx);
-          return { outbound, banners: await dueBanner(db, s.workspace, s, ctx), posts, news, surveys, tooltips: await dueTooltips(db, s.workspace, s, ctx), tours };
+          // Phase 11 W4 and phase 13 O9b: page-visit workflows, on every page. One may start a conversation: the messenger asks again in a moment (`again`), to open on it.
+          const opening = !p.again && (await pageVisited(db, s.workspace, s, pageUrl(p.pageUrl)));
+          return { ...(opening && !outbound.length ? { again: true } : {}), outbound, banners: await dueBanner(db, s.workspace, s, ctx), posts, news, surveys, tooltips: await dueTooltips(db, s.workspace, s, ctx), tours };
         });
         if (result.outbound.length) await env.notify?.(s.workspace, "");
         return json(result);
@@ -4361,8 +4363,6 @@ async function routeApi(
                   "UPDATE messenger_sessions SET page_url=$3,version=version+1 WHERE workspace_id=$1 AND id=$2",
                   [s.workspace, s.sessionId, pageUrl(p.pageUrl)],
                 );
-                // Phase 11 W4: a page-visit workflow may fire for their open conversation.
-                await pageVisited(db, s.workspace, s, pageUrl(p.pageUrl));
                 return { ok: true };
               },
             ),

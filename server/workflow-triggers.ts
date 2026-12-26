@@ -1,7 +1,7 @@
 import { assert, DomainError, once, tenant, type Connect, type Sql } from "./db";
 import { enqueueJob, type Job } from "./jobs";
 import { workflowsEnabled } from "./workflow-engine";
-import type { Definition, TriggerOptions } from "../lib/workflow-definition";
+import { SEGMENT_TRIGGERS, type Definition, type TriggerOptions } from "../lib/workflow-definition";
 
 /**
  * Triggers from outside the timeline (phase 11, step W4; docs/WORKFLOWS_STEP4.md):
@@ -12,7 +12,8 @@ import type { Definition, TriggerOptions } from "../lib/workflow-definition";
  *   occurrence fires a workflow once per conversation (`trigger_key`: the scheduled time, the
  *   message not answered, the SLA target).
  * - **Browsing:** the messenger reports the page the customer opens (`pageVisited`); a live
- *   workflow fires for their conversation that isn't closed, once per page.
+ *   workflow fires for their conversation that isn't closed, once per page. O9b: without one, a
+ *   workflow set to may start one (`server/workflow-openings.ts`, with segments).
  * - **A webhook:** another system calls the workflow's own address with its secret and an
  *   idempotency key (`receiveWebhook`), naming a conversation or a customer.
  */
@@ -84,8 +85,10 @@ export async function checkTimedWorkflows(connect: Connect, w: string, now = Dat
     const fresh = (await db.query("INSERT INTO workflow_ticks(workspace_id,minute) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING minute", [w, minute])).rows.length;
     await db.query("DELETE FROM workflow_ticks WHERE workspace_id=$1 AND minute<$2", [w, new Date(now - 3_600_000).toISOString()]);
     if (!fresh) return false;
+    // O9b: one watching a segment that's paused, archived or changed starts afresh when it's live again.
+    await db.query("UPDATE workflows SET watch_segment=NULL WHERE workspace_id=$1 AND watch_segment IS NOT NULL AND (state<>'live' OR archived OR NOT (trigger=ANY($2::text[])))", [w, [...SEGMENT_TRIGGERS]]);
     const any = (
-      await db.query("SELECT 1 FROM workflows WHERE workspace_id=$1 AND state='live' AND NOT archived AND trigger=ANY($2::text[]) LIMIT 1", [w, [...TIMED]])
+      await db.query("SELECT 1 FROM workflows WHERE workspace_id=$1 AND state='live' AND NOT archived AND trigger=ANY($2::text[]) LIMIT 1", [w, [...TIMED, ...SEGMENT_TRIGGERS]])
     ).rows.length;
     if (any) await enqueueJob(db, w, "workflow.timed", { at: minute }, {});
     return any > 0;
@@ -169,33 +172,44 @@ export async function runTimedWorkflows(connect: Connect, job: Job) {
     }
     return n;
   });
-  return { done: true, result: { queued } };
+  // Phase 13 O9b: who has joined and left the segments workflows watch.
+  const changes = await (await import("./workflow-openings")).watchSegments(connect, w, new Date(now));
+  return { done: true, result: { queued, changes } };
 }
 
 /* ------------------------------------------------------------------------------------------ */
 /* Browsing                                                                                    */
 
-/** The messenger reported a page: live page-visit workflows fire for the customer's open conversation. */
+/**
+ * The messenger reported a page: live page-visit workflows fire for the customer's open conversation.
+ * True when they have none and one may be started for them, which the messenger then asks for.
+ */
 export async function pageVisited(db: Sql, w: string, s: { identityId: string; brandId: string }, url: string | null) {
-  if (!url || !(await workflowsEnabled(db, w))) return;
-  const listening = (await db.query("SELECT 1 FROM workflows WHERE workspace_id=$1 AND state='live' AND NOT archived AND trigger='page_visit' LIMIT 1", [w])).rows.length;
-  if (!listening) return;
-  // TODO(phase 13): a visit without a conversation starts one (proactive messages, outbound).
-  const c = (
-    await db.query<{ id: string }>(
-      `SELECT id FROM conversations WHERE workspace_id=$1 AND primary_identity_id=$2 AND brand_id=$3 AND status<>'closed'
-         AND visibility='customer' AND merged_into_id IS NULL ORDER BY updated_at DESC LIMIT 1`,
-      [w, s.identityId, s.brandId],
+  if (!url || !(await workflowsEnabled(db, w))) return false;
+  const listening = (
+    await db.query<{ url: string | null; opens: boolean }>(
+      `SELECT v.definition->'trigger'->'options'->>'url' AS url,(v.definition->'trigger'->'options') ? 'open' AS opens FROM workflows w
+       JOIN workflow_versions v ON v.workspace_id=w.workspace_id AND v.workflow_id=w.id AND v.version=w.live_version
+       WHERE w.workspace_id=$1 AND w.state='live' AND NOT w.archived AND w.trigger='page_visit'`,
+      [w],
     )
-  ).rows[0];
-  if (!c) return;
+  ).rows;
+  if (!listening.length) return false;
+  const contactId = (await db.query<{ contact_id: string }>("SELECT contact_id FROM identity_contact_mappings WHERE workspace_id=$1 AND identity_id=$2", [w, s.identityId])).rows[0]?.contact_id;
+  if (!contactId) return false;
+  const person = { contactId, identityId: s.identityId, brandId: s.brandId };
+  const { linksOn, openConversation } = await import("./workflow-openings");
+  const conversationId = await openConversation(db, w, person);
+  // Phase 13 O9b: without one, a workflow set to may start one (`startForPerson`).
+  if (!conversationId && !(listening.some((x) => x.opens && (!x.url || url.includes(x.url))) && (await linksOn(db, w)))) return false;
   await enqueueJob(
     db,
     w,
     "workflow.start",
-    { conversationId: c.id, trigger: "page_visit", options: { url }, partId: null, source: "customer", causedBy: null, key: `page:${url.slice(0, 300)}`, data: { url } },
+    { conversationId, person, trigger: "page_visit", options: { url }, partId: null, source: "customer", causedBy: null, key: `page:${url.slice(0, 300)}`, data: { url } },
     {},
   );
+  return !conversationId;
 }
 
 /* ------------------------------------------------------------------------------------------ */

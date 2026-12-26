@@ -3,6 +3,7 @@ import { authorize } from "./policy";
 import { startManual, workflowsEnabled } from "./workflow-engine";
 import { actionsEnabled } from "./connectors";
 import { newHookSecret } from "./workflow-triggers";
+import { PREDEFINED } from "../lib/segments";
 import { TEMPLATES, fromTemplate } from "../lib/workflow-templates";
 import type { Definition as ConnectorDefinition } from "../lib/connector-definition";
 import {
@@ -12,13 +13,19 @@ import {
   checkLayout,
   customerFacing,
   DefinitionError,
+  linksToOutbound,
   problems,
+  SEGMENT_TRIGGERS,
   validate,
   type Definition,
   type Group,
   type Layout,
   type Trigger,
 } from "../lib/workflow-definition";
+
+// O9b: asked when needed: outbound's modules reach this one again while loading.
+const linksOn = async (db: Sql, w: string) => (await import("./workflow-openings")).linksOn(db, w);
+const seriesOn = async (db: Sql, w: string) => (await import("./outbound-series")).seriesOn(db, w);
 
 /**
  * Workflows' API (phase 11, step W1; docs/WORKFLOWS_STEP1.md), behind `workflows_v1`, for those who
@@ -97,6 +104,23 @@ export async function workflowReferences(db: Sql, w: string, def: Definition, se
   const types = await ids("SELECT id FROM ticket_types WHERE workspace_id=$1");
   let connectors: Awaited<ReturnType<typeof callable>> | undefined;
   const o = def.trigger.options;
+  // Phase 13 O9b: what links it to outbound.
+  if (linksToOutbound(def)) {
+    if (!(await linksOn(db, w))) out.push("It uses segments, new conversations or series, which aren't turned on for workflows in this workspace.");
+    if (o.segmentId && !PREDEFINED.some((s) => s.id === o.segmentId)) {
+      const s = (await db.query<{ target: string }>("SELECT target FROM segments WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL", [w, o.segmentId])).rows[0];
+      if (!s) out.push("The trigger's segment doesn't exist (or is archived).");
+      else if (s.target !== "contacts") out.push("The trigger's segment is of companies: choose a segment of people.");
+    }
+    if (o.open?.subscriptionTypeId) {
+      const t = (await db.query<{ channel: string }>("SELECT channel FROM subscription_types WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL", [w, o.open.subscriptionTypeId])).rows[0];
+      if (t?.channel !== "in_app") out.push("The subscription its new conversations are sent under isn't available (it must be an in-app one).");
+    }
+    for (const p of def.paths)
+      for (const [i, s] of p.steps.entries())
+        if (s.type === "series_start" && !(await db.query("SELECT 1 FROM outbound_series WHERE workspace_id=$1 AND id=$2 AND state<>'archived'", [w, String(s.options.seriesId)])).rows.length)
+          out.push(`Path ${p.id}, step ${i + 1}: its series doesn't exist (or is archived).`);
+  }
   if (o.tagId && !tags.has(o.tagId)) out.push("The trigger's tag doesn't exist (or is archived).");
   if (o.attributeId && !attributes.has(o.attributeId)) out.push("The trigger's attribute doesn't exist.");
   const conditions = (g: Group, where: string) => {
@@ -163,6 +187,7 @@ export async function readWorkflows(db: Sql, w: string, principal: string) {
     ).rows.map((r) => [r.workflow_id, r]),
   );
   const alerts = await alertsOf(db, w);
+  const links = await linksOn(db, w);
   const view = (r: Row) => {
     const n = counts.get(r.id);
     return {
@@ -180,7 +205,9 @@ export async function readWorkflows(db: Sql, w: string, principal: string) {
     };
   };
   return {
-    triggers: (Object.keys(TRIGGERS) as Trigger[]).map((t) => ({
+    triggers: (Object.keys(TRIGGERS) as Trigger[]).filter((t) => links || !SEGMENT_TRIGGERS.has(t) || rows.some((r) => r.trigger === t)).map((t) => ({
+      // O9b: turned off again, those there are still listed, but no new one is offered.
+      offered: links || !SEGMENT_TRIGGERS.has(t),
       trigger: t,
       label: TRIGGERS[t].label,
       customer: TRIGGERS[t].customer,
@@ -202,7 +229,13 @@ export async function readWorkflows(db: Sql, w: string, principal: string) {
 /** What the builder's pickers offer: this workspace's tags, teams, teammates and so on. */
 async function options(db: Sql, w: string) {
   const list = async <T = { id: string; name: string }>(sql: string) => (await db.query<T & object>(sql, [w])).rows;
+  const links = await linksOn(db, w);
   return {
+    // O9b: whether segments, new conversations and series are offered, and which. A series says its state when it isn't live.
+    links,
+    segments: links ? [...PREDEFINED.map((s) => ({ id: s.id, name: s.name })), ...(await list("SELECT id,name FROM segments WHERE workspace_id=$1 AND target='contacts' AND archived_at IS NULL ORDER BY lower(name),id"))] : [],
+    subscriptions: links ? await list("SELECT id,name FROM subscription_types WHERE workspace_id=$1 AND channel='in_app' AND archived_at IS NULL ORDER BY lower(name),id") : [],
+    series: links && (await seriesOn(db, w)) ? await list("SELECT id,name||CASE WHEN state='live' THEN '' ELSE ' ('||state||')' END AS name FROM outbound_series WHERE workspace_id=$1 AND state<>'archived' ORDER BY lower(name),id") : [],
     tags: await list("SELECT id,name FROM tags WHERE workspace_id=$1 AND archived_at IS NULL ORDER BY lower(name),id"),
     teams: await list("SELECT id,name FROM teams WHERE workspace_id=$1 ORDER BY lower(name),id"),
     teammates: await list("SELECT id,name FROM teammates WHERE workspace_id=$1 ORDER BY lower(name),id"),
@@ -469,7 +502,10 @@ type RunRow = {
   ended_at: string | null;
   duration_ms: number | null;
   wait_until: string | null;
+  person: string | null;
 };
+/** O9b: who one that didn't start was for, when they have no conversation. */
+const PERSON = "(SELECT k.name FROM contacts k WHERE k.workspace_id=r.workspace_id AND k.id=r.contact_id) AS person";
 const iso = (v: string | null) => (v ? new Date(v).toISOString() : null);
 const runView = (r: RunRow) => ({
   id: r.id,
@@ -488,6 +524,7 @@ const runView = (r: RunRow) => ({
   endedAt: iso(r.ended_at),
   durationMs: r.duration_ms,
   waitUntil: iso(r.wait_until),
+  person: r.person,
 });
 
 /** Runs, newest first, filtered by workflow, conversation and status. */
@@ -511,7 +548,7 @@ export async function readRuns(
   }
   const rows = (
     await db.query<RunRow>(
-      `SELECT r.id,r.workflow_id,w.name,r.workflow_version,r.conversation_id,r.trigger,r.source,r.status,r.path,r.reason,r.error,r.steps,r.started_at,r.ended_at,r.duration_ms,r.wait_until
+      `SELECT r.id,r.workflow_id,w.name,r.workflow_version,r.conversation_id,r.trigger,r.source,r.status,r.path,r.reason,r.error,r.steps,r.started_at,r.ended_at,r.duration_ms,r.wait_until,${PERSON}
        FROM workflow_runs r JOIN workflows w ON w.workspace_id=r.workspace_id AND w.id=r.workflow_id
        WHERE ${where.join(" AND ")} ORDER BY r.started_at DESC,r.id DESC LIMIT 51`,
       values,
@@ -531,7 +568,7 @@ export async function readRun(db: Sql, w: string, principal: string, id: string)
   await access(db, w, principal);
   const r = (
     await db.query<RunRow>(
-      `SELECT r.id,r.workflow_id,w.name,r.workflow_version,r.conversation_id,r.trigger,r.source,r.status,r.path,r.reason,r.error,r.steps,r.started_at,r.ended_at,r.duration_ms,r.wait_until
+      `SELECT r.id,r.workflow_id,w.name,r.workflow_version,r.conversation_id,r.trigger,r.source,r.status,r.path,r.reason,r.error,r.steps,r.started_at,r.ended_at,r.duration_ms,r.wait_until,${PERSON}
        FROM workflow_runs r JOIN workflows w ON w.workspace_id=r.workspace_id AND w.id=r.workflow_id WHERE r.workspace_id=$1 AND r.id=$2`,
       [w, id],
     )

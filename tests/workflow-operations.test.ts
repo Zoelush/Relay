@@ -48,7 +48,7 @@ test("templates are complete workflows once their slots are filled; schedules fi
   refuse({ type: "schedule", options: { at: "25:00" } }, /HH:MM/);
   refuse({ type: "schedule", options: { timezone: "Mars/Olympus" } }, /time zone/);
   refuse({ type: "sla_before_breach", options: { minutes: 0 } }, /whole minutes/);
-  refuse({ type: "segment_changed" }, /arrives with phase 13/);
+  refuse({ type: "event_received" }, /arrives with phase 14/);
   assert.deepEqual(problems(validate({ trigger: { type: "first_message" }, paths: [path("A", [], { type: "workflow", workflowId: "" })] })), [
     "Path A: choose the reusable workflow to pass to.",
   ]);

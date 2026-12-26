@@ -13,8 +13,8 @@ import { isGroup, segmentProblems, type SegmentDefinition } from "./segments";
  * - **Split:** by chance, in percentages that add up to 100. The same person always goes the same way.
  * - **Exit:** the end.
  *
- * Who enters: whoever matches (`on: "audience"`), or whoever matches when an event happens. A path
- * only goes forward, so nobody can go round for ever.
+ * Who enters: whoever matches (`on: "audience"`), whoever matches when an event happens, or (O9b)
+ * whoever matches when a workflow starts it, which a workflow may do with any series. A path only goes forward, so nobody can go round for ever.
  */
 export const SERIES_TYPES = ["chat", "banner", "post", "email", "sms", "whatsapp", "survey", "tour"] as const satisfies readonly OutboundType[];
 export type SeriesMessageType = (typeof SERIES_TYPES)[number];
@@ -54,7 +54,7 @@ export type SeriesBlock =
   | (Named & { kind: "exit" });
 export type BlockKind = SeriesBlock["kind"];
 export type SeriesDefinition = {
-  entry: { on: "audience" | "event"; event: string | null; segmentId: string | null; rules: SegmentDefinition };
+  entry: { on: "audience" | "event" | "workflow"; event: string | null; segmentId: string | null; rules: SegmentDefinition };
   /** They leave as soon as they stop matching who it's for. */
   leaveWhenNoMatch: boolean;
   /** Null: once. Else again, this many days after they last left. */
@@ -272,7 +272,7 @@ export function readDefinition(raw: unknown): SeriesDefinition {
   if (new Set(messages).size !== messages.length) no("Each message needs its own id.");
   const goal = d.goal ? obj(d.goal) : null;
   return {
-    entry: { on: entry.on === "event" ? "event" : "audience", event: text(entry.event, 100) || null, segmentId: text(entry.segmentId, 100) || null, rules: group(entry.rules) },
+    entry: { on: entry.on === "event" || entry.on === "workflow" ? entry.on : "audience", event: text(entry.event, 100) || null, segmentId: text(entry.segmentId, 100) || null, rules: group(entry.rules) },
     leaveWhenNoMatch: d.leaveWhenNoMatch !== false,
     repeatDays: d.repeatDays === null || d.repeatDays === undefined ? null : number(d.repeatDays),
     goal: goal ? { event: text(goal.event, 100), days: number(goal.days) } : null,

@@ -19,6 +19,8 @@ type Run = {
   workflow: string;
   version: number;
   conversationId: string | null;
+  /** O9b: who one that didn't start was for, when they have no conversation. */
+  person: string | null;
   trigger: string;
   source: string;
   status: string;
@@ -245,6 +247,7 @@ export function RunLog({
                 {open.run.durationMs !== null ? ` in ${open.run.durationMs} ms` : ""}
               </p>
             </div>
+            {!open.run.conversationId && open.run.person && <p className="pg-muted">For {open.run.person}, who has no open conversation.</p>}
             {open.run.conversationId && onConversation && (
               <button type="button" className="pg-zoe-secondary" onClick={() => onConversation(open.run.conversationId!)}>
                 <ExternalLink size={14} aria-hidden="true" /> Conversation

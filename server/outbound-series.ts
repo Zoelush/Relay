@@ -74,6 +74,25 @@ async function enterSeries(db: Sql, w: string, s: Live, contactId: string, now: 
   );
 }
 
+/**
+ * O9b: a workflow starts it for someone, by the series' own rules: live, they match who it's for, and they
+ * haven't been through it (unless it lets people go through again). Else why not, in words.
+ */
+export async function startSeries(db: Sql, w: string, seriesId: string, contactId: string, now = new Date()): Promise<{ name: string } | { reason: string }> {
+  if (!(await seriesOn(db, w))) return { reason: "Series are off." };
+  const row = (await db.query<{ name: string }>("SELECT name FROM outbound_series WHERE workspace_id=$1 AND id=$2 AND state<>'archived'", [w, seriesId])).rows[0];
+  if (!row) return { reason: "That series isn't there any more." };
+  const s = (await liveSeries(db, w)).find((x) => x.id === seriesId);
+  if (!s) return { reason: `“${row.name}” isn't live.` };
+  await db.query("INSERT INTO outbound_contact_locks(workspace_id,contact_id) VALUES($1,$2) ON CONFLICT DO NOTHING", [w, contactId]);
+  await db.query("SELECT 1 FROM outbound_contact_locks WHERE workspace_id=$1 AND contact_id=$2 FOR UPDATE", [w, contactId]);
+  if (!(await db.query(`SELECT 1 FROM contacts c WHERE c.workspace_id=$1 AND c.id=$2 AND ${mayEnter("$3", "$4", s.def.repeatDays)} AND $4::text IS NOT NULL`, [w, contactId, s.id, now.toISOString()])).rows.length)
+    return { reason: `They're in “${row.name}”, or have been through it.` };
+  if (!(await inAudience(db, w, audience(s.def), contactId, now.getTime()))) return { reason: `They don't match who “${row.name}” is for.` };
+  await enterSeries(db, w, s, contactId, now);
+  return { name: row.name };
+}
+
 /* ------------------------------------------------------------------------------------------ */
 /* Going on                                                                                     */
 
