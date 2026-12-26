@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: Ready for Relay's own hosting
+
+- **Relay can move off ChatGPT Sites,** onto its own Cloudflare account with its database in London. Nothing
+  is deployed yet (`docs/HOSTING_PLAN.md`).
+- **One command prepares a deployment:** its keys, its database, its settings, and a check that says what
+  isn't ready (`npm run deploy`).
+- **A rehearsal on your own computer** of a new customer's first day, on Cloudflare's runtime
+  (`npm run hosted:rehearsal`). It found seven faults, all fixed.
+- **Fixed:** a message or webhook that failed to send is now tried again after a pause each time, not five
+  times at once.
+- **Fixed:** the conversation list keeps up in a busy workspace.
+- **Fixed:** without AI set up, a customer waiting for Zoe is handed to your team.
+
 ## Unreleased: See who came from an email
 
 - **Know whose email brought a visitor,** behind `outbound_recognise_v1` (off by default). When someone clicks

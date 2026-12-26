@@ -29,9 +29,10 @@ In order, where order matters. The people named in the rota sign off each.
 
 **Provisioning** (`docs/CONFIGURATION.md` lists every name)
 3. **PostgreSQL** (Neon, eu-west-2) and Hyperdrive, with the runtime role (non-owner, `NOBYPASSRLS`)
-   and the restore role (`db/roles/relay_restore.sql`). Measure Neon's branch restore (RUNBOOK ›
+   and the restore role: `npm run deploy -- <name> database` (`docs/HOSTING_STEP1.md`). Hyperdrive's
+   caching must be off, which `npm run deploy -- <name> check` verifies. Measure Neon's branch restore (RUNBOOK ›
    "Backups and restores").
-4. **Queues, KV and Durable Objects** from `node scripts/worker-config.mjs`. Check the four rate
+4. **Queues, KV and Durable Objects** as `npm run deploy -- <name> config` names them. Check the four rate
    limiting bindings (RUNBOOK › "The security review's fixes (L4b)").
 5. **R2 buckets, the scanner and the preview Worker** for uploads, with **object versioning** on the
    clean bucket (left to launch by O3).
@@ -40,7 +41,7 @@ In order, where order matters. The people named in the rota sign off each.
    - Cloudflare Email Routing for the inbound domain;
    - Amazon SES with its configuration set, and the SNS subscription to `/v1/hooks/ses`;
    - DKIM for Relay's sending domain.
-8. **Secrets** with `wrangler secret put`, never in config. Generate the 32-character ones fresh.
+8. **Secrets** with `npm run deploy -- <name> keys` and `secrets`, never in config.
    Then run `npm run security:bundles` after the production build.
 
 **People and process**
@@ -60,6 +61,7 @@ In order, where order matters. The people named in the rota sign off each.
 
 ## Where things are
 
+- **Putting it online, step by step:** `docs/HOSTING_PLAN.md`, `docs/HOSTING_STEP1.md`.
 - **Plan and decisions:** `docs/LAUNCH_PLAN.md` (decisions 1 to 47).
 - **Each step:** `docs/LAUNCH_STEP1.md` to `docs/LAUNCH_STEP10.md`.
 - **Operating it hosted:** `docs/RUNBOOK.md`.

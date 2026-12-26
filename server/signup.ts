@@ -1,3 +1,4 @@
+import { answeredHere } from "./no-redirect";
 import { assert, DomainError, tenant, type Connect, type Sql } from "./db";
 import { enqueueJob } from "./jobs";
 import { seal } from "./connectors";
@@ -51,7 +52,7 @@ export function turnstile(siteKey: string, secret: string, send: typeof fetch = 
       if (typeof token !== "string" || !token || token.length > 2048) return false;
       const form = new URLSearchParams({ secret, response: token });
       if (ip) form.set("remoteip", ip);
-      const r = await send("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form, redirect: "error", signal: AbortSignal.timeout(10_000) });
+      const r = answeredHere(await send("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form, redirect: "manual", signal: AbortSignal.timeout(10_000) }));
       if (!r.ok) throw new DomainError("UNAVAILABLE", "Sign-up's check isn't answering. Try again in a minute.", 503);
       return ((await r.json()) as { success?: boolean }).success === true;
     },

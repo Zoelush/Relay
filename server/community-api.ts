@@ -1,3 +1,4 @@
+import { answeredHere } from "./no-redirect";
 /**
  * Slack's and Discord's providers (phase 12, step E8; docs/OMNICHANNEL_STEP8.md), behind ports:
  * Slack's Web API and Discord's REST API, each with the workspace's bot token. Tests and the local
@@ -63,7 +64,7 @@ export function slackWebApi(options: { fetch?: typeof fetch; base?: string } = {
     },
     async download(token, url) {
       if (!/^https:\/\/files\.slack\.com\//.test(url)) throw new CommunityRejected("Not Slack's file host.", "bad_url");
-      const r = await f(url, { headers: { authorization: `Bearer ${token}` }, redirect: "error" });
+      const r = answeredHere(await f(url, { headers: { authorization: `Bearer ${token}` }, redirect: "manual" }));
       if (!r.ok) throw new Error(`The file couldn't be downloaded (${r.status}).`);
       return { bytes: new Uint8Array(await r.arrayBuffer()), mime: (r.headers.get("content-type") ?? "application/octet-stream").split(";")[0] };
     },

@@ -71,7 +71,7 @@ test("the Worker binds a shared limit for every prefix, and the generated config
     const name = `RELAY_${prefix.toUpperCase()}_LIMIT`;
     assert.match(worker, new RegExp(`${name}\\?: RateLimitBinding`), name + " is in the Worker's Env");
     assert.match(worker, new RegExp(`${prefix}: env\\.${name}`), name + " is passed to sharedRateLimiter");
-    assert.match(config, new RegExp(`name: "${name}", namespace_id: "\\d+", simple: \\{ limit: \\d+, period: (10|60) \\}`), name + " is in the config");
+    assert.match(config, new RegExp(`name: "${name}", namespace_id: String\\(limits \\+ \\d\\), simple: \\{ limit: \\d+, period: (10|60) \\}`), name + " is in the config");
   }
   // The isolate's memory lives across requests: made once, outside environment().
   assert.match(worker, /^const memoryLimits = memoryRateLimiter\(\);$/m);

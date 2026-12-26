@@ -1,3 +1,4 @@
+import { answeredHere } from "./no-redirect";
 import { assert, DomainError, once, tenant, type Connect, type Sql } from "./db";
 import { enqueueJob, type Job } from "./jobs";
 import { authorize } from "./policy";
@@ -417,7 +418,7 @@ export async function receiveCommunityJob(connect: Connect, env: CommunityEnviro
               ? await env.slack.download(token, f.url)
               : null
             : await (async () => {
-                const r = await fetch(f.url, { redirect: "error" });
+                const r = answeredHere(await fetch(f.url, { redirect: "manual" }));
                 return r.ok ? { bytes: new Uint8Array(await r.arrayBuffer()), mime: (r.headers.get("content-type") ?? "").split(";")[0] } : null;
               })();
         if (!got || !KEPT.has(got.mime) || !got.bytes.length || got.bytes.length > MAX_ATTACHMENT_BYTES) continue;

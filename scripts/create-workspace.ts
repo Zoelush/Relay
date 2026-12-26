@@ -4,11 +4,13 @@
  * This is how workspaces are made at launch; self-serve sign-up (L1b) stays off until turned on.
  *
  *   npm run workspace:create -- --address acme --name "Acme" --owner-email owner@acme.example \
- *     [--owner-name "Ada"] [--website https://acme.example] [--plan starter|pro|enterprise] --as <your name>
+ *     [--owner-name "Ada"] [--website https://acme.example] [--plan starter|pro|enterprise] [--show-link] --as <your name>
  *
  * Deployed: RELAY_OPERATOR_DATABASE_URL (a role row-level security applies to: each step sets its
  * tenant, as the app does), RELAY_APP_DOMAIN, RELAY_IDENTITY_MASTER and RELAY_CONNECTOR_KEY (to seal
- * the emailed link; the sweep sends it). Locally: --local work/local-relay while the local relay is
+ * the emailed link; the sweep sends it): `npm run deploy -- staging workspace …` sets them from the
+ * deployment's own folder. `--show-link` shows the owner's link instead of emailing it, for a deployment
+ * that can't send email yet: hand it over yourself. Locally: --local work/local-relay while the local relay is
  * stopped; without the connector key the link is printed instead of emailed, for local use only.
  */
 import { resolve } from "node:path";
@@ -48,10 +50,11 @@ async function main() {
   // Locally, the relay's own keys and domain (work/local-relay/local-secrets.json); deployed, the environment's.
   const keys = local ? (JSON.parse(await readFile(resolve(local, "local-secrets.json"), "utf8")) as { identity: string; connector?: string }) : null;
   const identityMaster = keys?.identity ?? process.env.RELAY_IDENTITY_MASTER ?? "";
-  const key = keys?.connector ?? process.env.RELAY_CONNECTOR_KEY;
+  const showLink = args.includes("--show-link");
+  const key = showLink ? undefined : (keys?.connector ?? process.env.RELAY_CONNECTOR_KEY);
   const appDomain = local ? `relay.localhost:${process.env.RELAY_LOCAL_HOST_PORT ?? 8789}` : (process.env.RELAY_APP_DOMAIN ?? "");
   if (!identityMaster) throw new DomainError("CONFIGURATION", "Set RELAY_IDENTITY_MASTER.", 400);
-  if (!local && !key) throw new DomainError("CONFIGURATION", "Set RELAY_CONNECTOR_KEY, so the owner's link is emailed rather than shown.", 400);
+  if (!local && !key && !showLink) throw new DomainError("CONFIGURATION", "Set RELAY_CONNECTOR_KEY, so the owner's link is emailed rather than shown.", 400);
   const { connect, close } = await connection(local);
   try {
     const made = await createWorkspace(connect, { identityMaster, key, appDomain }, {
@@ -66,6 +69,7 @@ async function main() {
     console.log(`Made ${made.workspace} at ${made.origin}.`);
     if (made.invitation.emailed) console.log("The owner's invitation is queued and will be emailed by the sweep (it works once, for 7 days).");
     // Only locally, without the key: there is no other way to reach the owner's link.
+    else if (showLink) console.log(`Not emailed. The owner's link (it works once, for 7 days; anyone with it becomes the owner):\n${made.invitation.link}`);
     else console.log(`Not emailed (no connector key). The owner's link, for local use only: ${made.invitation.link}`);
   } finally {
     await close();

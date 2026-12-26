@@ -183,6 +183,10 @@ stuffing across many accounts was the gap.
 - The body digest is in the proof.
 - The secret must be at least 32 characters (`server/agent-bridge.ts:323`).
 - A write a cookie signs in checks its origin first (L4a, `tests/write-origins.test.ts`).
+- ChatGPT Sites' sign-in headers are read only by `server/platform-signin.ts`, and only where
+  `RELAY_PLATFORM_SIGNIN=chatgpt` (H1). Anywhere else anyone could send them and be any teammate.
+  `tests/hosting.test.ts` fails on another reader, and `npm run hosted:rehearsal` sends forged ones.
+- A redirect in answer to a signed proof or a token is refused (`answeredHere`, `server/no-redirect.ts`).
 
 **Allowlists**
 - Matched in PostgreSQL with `<<=` (`networkAllowed`, `server/allowlists.ts:46`). A list with no

@@ -217,6 +217,15 @@ operators use is in `OPERATOR_ONLY` with the doc that explains it: a new area or
 (a test fails otherwise; L4c2a and L4c2b wrote the articles L4c1 planned, `docs/LAUNCH_STEP11.md`, `STEP12.md`). Every name a Worker or host reads is in `docs/CONFIGURATION.md` with its kind, and secrets are marked: a new
 one is added there (the same test). Incidents and on-call are `docs/RUNBOOK.md` › "Incidents and on-call"; only an urgent
 operations alert's opening pages (`RELAY_PAGER_EMAIL`), never a warning or a resolving.
+Hosting (`docs/HOSTING_PLAN.md`; H1, `docs/HOSTING_STEP1.md`, no migration): Relay's own Cloudflare account and Neon, staging then
+production, prepared by `npm run deploy -- <name> <step>` from `~/.relay-deploy` (never keys in a checkout, never printed); nothing
+is deployed without the user's yes. `npm run hosted:rehearsal` (after a build) runs both Workers in Cloudflare's runtime on a real
+PostgreSQL as `relay_runtime`: run it when a change touches a Worker, the bridge, a page of `app/`, the queues or a grant, since the
+local relay is Node with a superuser and hides those faults. Deployed code never uses `redirect: "error"` (workerd throws): it's
+`"manual"` inside `answeredHere`. A page that reads the browser as it draws is wrapped in `browserOnly`. ChatGPT Sites' sign-in
+headers are read only by `server/platform-signin.ts`, never set `RELAY_PLATFORM_SIGNIN` off that platform. Only the sweep passes
+`recover` to `dispatchJobs`; a message that `ran` nothing announces nothing. Hyperdrive's caching stays off. The app host reaches the
+API through `apiFetch` (its binding), never a bare `fetch`.
 
 ## Build plan
 
@@ -566,7 +575,7 @@ Knowledge's pages drawn as the panel's drawer).
 - The app was built on ChatGPT Sites. The deployed app runs on that
   hosting with D1 bound as `DB` (`.openai/hosting.json`) and platform
   sign-in (`app/chatgpt-auth.ts`). There is no authored `wrangler.toml`;
-  `vite.config.ts` and `scripts/worker-config.mjs` generate Worker config.
+  `vite.config.ts` (that hosting) and `scripts/worker-config.mjs` (Relay's own, H1) generate Worker config.
 - The target transactional store is PostgreSQL (Neon, eu-west-2) reached
   from Workers via Hyperdrive (`server/postgres.ts`). Neon and Hyperdrive
   are not provisioned yet and no data has moved from D1; locally the

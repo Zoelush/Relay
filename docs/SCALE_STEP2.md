@@ -150,8 +150,7 @@ by its row trigger, so the new column is audited with it.
 
 To give bulk and background work their own queues when deploying:
 - create the two queues;
-- set `RELAY_BACKGROUND_QUEUE_NAME` and `RELAY_BULK_QUEUE_NAME`, as the existing queue names are set;
-- regenerate the Worker config (`scripts/worker-config.mjs`).
+- name them as `npm run deploy -- <name> config` does (`docs/HOSTING_STEP1.md`; since H1 they're always bound).
 
 Both consumers share the dead-letter queue.
 

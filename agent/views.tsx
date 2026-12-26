@@ -582,13 +582,19 @@ export function InboxViews({
   // deeper rows already loaded, so a teammate scrolled deep keeps their place and cursor.
   // Resetting here instead reloaded from page one on every notification in the workspace.
   const rowsLoaded = useRef(0);
+  const staleSince = useRef<number | null>(null);
   useEffect(() => {
     rowsLoaded.current = rows.length;
   }, [rows]);
   useEffect(() => {
     if (!revision || !viewId) return;
     const version = generation.current;
+    // Once it's quiet for a moment, but never later than a second after the first change: in a busy
+    // workspace it's never quiet, and the list would stop refreshing (hosting H1).
+    const now = Date.now();
+    staleSince.current ??= now;
     const timer = setTimeout(async () => {
+      staleSince.current = null;
       const q = new URLSearchParams({
         view: viewId,
         sort,
@@ -618,7 +624,7 @@ export function InboxViews({
       } catch {
         // A failed background refresh keeps the rows already shown.
       }
-    }, 300);
+    }, Math.max(0, Math.min(300, staleSince.current + 1000 - now)));
     return () => clearTimeout(timer);
   }, [revision, viewId, sort, order, status]);
   useEffect(() => {

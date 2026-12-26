@@ -9,7 +9,7 @@ export default async function Page() {
   // Phase 16 C3a: a Relay session (password sign-in) opens the inbox; the API checks it on every
   // request and sends the page to /signin when it's ended. Otherwise, the hosting platform's sign-in.
   if (postgresInboxEnabled(env) && (await cookies()).get(SESSION_COOKIE)) return <PostgresInbox />;
-  const user = await requireChatGPTUser("/");
+  const user = await requireChatGPTUser(postgresInboxEnabled(env) ? "/agent" : "/");
   return postgresInboxEnabled(env) ? (
     <PostgresInbox
       hosting={{ email: user.email, signOutHref: chatGPTSignOutPath("/") }}

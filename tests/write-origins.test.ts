@@ -17,6 +17,7 @@ const COOKIE_READERS: Record<string, string> = {
   "server/agent-bridge.ts": "bridgeAgentRequest and bridgeAuthRequest: the page's own origin, never cross-site (below)",
   "app/api/agent/[...path]/route.ts": "hands the session to bridgeAgentRequest",
   "app/page.tsx": "reads only, to choose the inbox; writes nothing",
+  "app/oauth/authorize/page.tsx": "reads only, to show the consent screen or sign-in; its answer goes through bridgeAgentRequest",
   "server/api.ts": "the portal: every POST from its own origin (below)",
   "server/ops-access.ts": "/ops: every POST same-site (below)",
   "server/help-site.tsx": "article feedback: refused from another origin or cross-site (tests/help-search.test.ts)",

@@ -1,5 +1,6 @@
 import { SignJWT } from "jose";
 import { digest, DomainError, assert } from "./db";
+import { answeredHere } from "./no-redirect";
 
 export interface AgentBridgeConfig {
   RELAY_AGENT_INBOX_V1?: string;
@@ -11,7 +12,16 @@ export interface AgentBridgeConfig {
   RELAY_APP_DOMAIN?: string;
   /** Phase 17 L1b: "on" serves self-serve sign-up (`/signup` on the domain, its link at the address). */
   RELAY_SIGNUP?: string;
+  /** Hosting H1: "chatgpt" where the hosting platform signs people in and sets its headers itself (server/platform-signin.ts). */
+  RELAY_PLATFORM_SIGNIN?: string;
+  /** Hosting H1: the core Worker as a service binding. Without it, requests go to RELAY_API_ORIGIN over the internet. */
+  RELAY_API?: { fetch(request: Request): Promise<Response> };
 }
+/** How the bridge reaches the API: the service binding where there is one, else its address. */
+export const apiFetch = (config: AgentBridgeConfig) => (config.RELAY_API ? (request: Request) => config.RELAY_API!.fetch(request) : (request: Request) => fetch(request));
+/** The API's reference, which the API serves at its own address. */
+export const apiReference = (config: AgentBridgeConfig) =>
+  config.RELAY_API_ORIGIN ? new Response(null, { status: 302, headers: { location: new URL("/developers", config.RELAY_API_ORIGIN).href } }) : new Response("Not found", { status: 404 });
 /**
  * Phase 17 L1a: which workspace a request is for, as the proof states it. A host on Relay's domain
  * names its address (the API looks it up); otherwise the one workspace this host is configured
@@ -324,7 +334,7 @@ export async function bridgeAgentRequest(
   request: Request,
   principal: string | undefined,
   config: AgentBridgeConfig,
-  send: (request: Request) => Promise<Response> = fetch,
+  send: (request: Request) => Promise<Response> = apiFetch(config),
   /** Phase 16 C3a: a Relay session (from `sessionCookie`), used in place of the platform's principal. */
   session?: string,
 ) {
@@ -460,10 +470,10 @@ export async function bridgeAgentRequest(
       .setIssuedAt()
       .setExpirationTime("30s")
       .sign(new TextEncoder().encode(config.RELAY_BRIDGE_SECRET!));
-    const response = await send(
+    const response = answeredHere(await send(
       new Request(target, {
         method: request.method,
-        redirect: "error",
+        redirect: "manual",
         // Phase 10 K1: copilot streams for up to a minute, and stops when the teammate does.
         signal:
           path === "copilot"
@@ -476,7 +486,7 @@ export async function bridgeAgentRequest(
         },
         ...(request.method === "POST" ? { body: JSON.stringify(payload) } : {}),
       }),
-    );
+    ));
     const headers = new Headers({
       "cache-control": "private, no-store",
       "x-content-type-options": "nosniff",
@@ -520,7 +530,7 @@ export async function bridgeAgentRequest(
  * give a two-factor challenge, kept in its own HttpOnly cookie (`/auth` only, ten minutes) and sent
  * with `/auth/two-factor` (the code) and `/auth/two-factor-setup` (when it's required).
  */
-export async function bridgeAuthRequest(request: Request, config: AgentBridgeConfig, send: (request: Request) => Promise<Response> = fetch) {
+export async function bridgeAuthRequest(request: Request, config: AgentBridgeConfig, send: (request: Request) => Promise<Response> = apiFetch(config)) {
   const fail = (e: unknown) =>
     Response.json(
       { error: { code: e instanceof DomainError ? e.code : "UNAVAILABLE", message: e instanceof DomainError ? e.message : "Sign-in is unavailable. Try again." } },
@@ -563,9 +573,9 @@ export async function bridgeAuthRequest(request: Request, config: AgentBridgeCon
       .sign(new TextEncoder().encode(config.RELAY_BRIDGE_SECRET!));
     const target = new URL(config.RELAY_API_ORIGIN!);
     target.pathname = (signup ? "/v1/signup/" : "/v1/auth/") + action;
-    const upstream = await send(
-      new Request(target, { method: "POST", redirect: "error", signal: AbortSignal.timeout(15000), headers: { authorization: "Bearer " + proof, "content-type": "application/json" }, body: JSON.stringify(body) }),
-    );
+    const upstream = answeredHere(await send(
+      new Request(target, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(15000), headers: { authorization: "Bearer " + proof, "content-type": "application/json" }, body: JSON.stringify(body) }),
+    ));
     const data = (await upstream.json().catch(() => ({}))) as Record<string, unknown> & { token?: string; expiresAt?: string; challenge?: string };
     const headers = new Headers({ "cache-control": "no-store", "content-type": "application/json" });
     const secure = url.protocol === "https:" ? "; Secure" : "";
@@ -607,7 +617,7 @@ export const SUPPORT_COOKIE = "relay_support";
  * on (303) to `/auth/sso/callback?state=…`, which does carry it. `GET /auth/saml/metadata` is
  * Relay's service provider metadata.
  */
-export async function bridgeSsoRequest(request: Request, config: AgentBridgeConfig, send: (request: Request) => Promise<Response> = fetch) {
+export async function bridgeSsoRequest(request: Request, config: AgentBridgeConfig, send: (request: Request) => Promise<Response> = apiFetch(config)) {
   const url = new URL(request.url);
   const secure = url.protocol === "https:" ? "; Secure" : "";
   const route = `${request.method} ${url.pathname}`;
@@ -634,9 +644,9 @@ export async function bridgeSsoRequest(request: Request, config: AgentBridgeConf
       .sign(new TextEncoder().encode(config.RELAY_BRIDGE_SECRET!));
     const target = new URL(config.RELAY_API_ORIGIN!);
     target.pathname = "/v1/auth/" + action;
-    const upstream = await send(
-      new Request(target, { method: "POST", redirect: "error", signal: AbortSignal.timeout(30000), headers: { authorization: "Bearer " + proof, "content-type": "application/json" }, body: JSON.stringify(body) }),
-    );
+    const upstream = answeredHere(await send(
+      new Request(target, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(30000), headers: { authorization: "Bearer " + proof, "content-type": "application/json" }, body: JSON.stringify(body) }),
+    ));
     return { ok: upstream.ok, status: upstream.status, data: (await upstream.json().catch(() => ({}))) as Record<string, unknown> & { error?: { code?: string } } };
   };
   try {

@@ -68,7 +68,12 @@ function namesRead() {
   add(between(source("workers/storage.ts"), "export interface StorageEnv", "\n}"), field);
   add(between(source("server/agent-bridge.ts"), "export interface AgentBridgeConfig", "\n}"), field);
   add(between(source("workers/status.ts"), "type StatusEnv = {", "};"), /\b([A-Z][A-Z0-9_]+)\??:/g);
-  add(source("scripts/worker-config.mjs"), /process\.env\.([A-Z][A-Z0-9_]+)/g);
+  // The settings: what it reads by name, its needed ones, and those passed on as they are.
+  const config = source("scripts/worker-config.mjs");
+  add(config, /\benv\.([A-Z][A-Z0-9_]+)/g);
+  add(config, /\b(?:id|host)\("([A-Z][A-Z0-9_]+)"\)/g);
+  for (const list of ["const NEEDED = [", "const CORE_VARIABLES = [", "const UPLOADS = ["]) add(between(config, list, "];"), /"([A-Z][A-Z0-9_]+)"/g);
+  add(source("scripts/deploy.ts"), /\b(?:env|secrets|settings)\.([A-Z][A-Z0-9_]+)/g);
   return read;
 }
 
